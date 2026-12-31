@@ -5,7 +5,7 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 icon = "assets/Glow.icns"
 background = "assets/dmg.tiff"
-window_rect = ((240, 160), (640, 400))
+window_rect = ((240, 160), (640, 432))        # 32 of it is the title bar
 default_view = "icon-view"
 show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = False
 icon_size = 112

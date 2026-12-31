@@ -57,7 +57,7 @@ func picture(_ k: CGFloat) -> CGImage {
 
     // Finder writes the names in black or white, whichever the Mac is set to; this shade carries both.
     for x in [CGFloat(170), 470] {
-        c.addPath(CGPath(roundedRect: CGRect(x: x - 58, y: H - 190 - 91, width: 116, height: 24), cornerWidth: 12, cornerHeight: 12, transform: nil))
+        c.addPath(CGPath(roundedRect: CGRect(x: x - 58, y: H - 190 - 86.5, width: 116, height: 24), cornerWidth: 12, cornerHeight: 12, transform: nil))
         c.setFillColor(color(0.44, 0.45, 0.62)); c.fillPath()
     }
 

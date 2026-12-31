@@ -17,7 +17,6 @@ struct Effect: Identifiable {
     static func key(_ kind: CableKind) -> String { "light.\(kind)" }
 
     static let connections: [Effect] = [
-        Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Με καλώδιο ρεύματος", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
         Effect(id: "pairLight", title: "Bluetooth", note: t("Ασύρματα ακουστικά", "Wireless headphones"), tint: Color(red: 0.15, green: 0.55, blue: 1.0), poster: 1.03, into: .pair, out: nil),
         Effect(id: key(.audio), title: t("Ακουστικά", "Headphones"), note: t("Με βύσμα ή USB", "By jack or USB"), tint: Color(red: 1.0, green: 0.30, blue: 0.68), poster: 1.10, into: .usb(kind: .audio, out: false), out: .usb(kind: .audio, out: true)),
         Effect(id: key(.device), title: t("Συσκευή USB", "USB device"), note: t("Ποντίκι, πληκτρολόγιο", "Mouse, keyboard"), tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
@@ -27,6 +26,7 @@ struct Effect: Identifiable {
     ]
 
     static let battery: [Effect] = [
+        Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Μόλις μπει στο ρεύμα", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
         Effect(id: BatteryNews.low.key, title: t("Χαμηλή", "Low"), note: t("Μόλις πέσει στο 20%", "When it falls to 20%"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
         Effect(id: BatteryNews.critical.key, title: t("Πολύ χαμηλή", "Very low"), note: t("Μόλις πέσει στο 10%", "When it falls to 10%"), tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
         Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
@@ -229,127 +229,74 @@ private struct WakeCard: View {
     }
 }
 
-/// What holds for every effect.
-private struct GeneralCard: View {
+/// What holds for every effect, with one of them playing to show it.
+private struct GeneralPage: View {
     @AppStorage("intensity") private var intensity = 1.0
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
     @AppStorage("quietFullScreen") private var quiet = true
+    @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var problem: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 28) {
-            VStack(spacing: 14) {
+        VStack(spacing: 14) {
+            group {
+                EffectPreview(effect: Effect.connections[1], playing: true)
+                    .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                line
                 row(t("Ένταση", "Strength")) {
-                    HStack(spacing: 8) {
-                        Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Look.accent).accessibilityLabel(t("Ένταση", "Strength"))
-                        Text("\(Int((intensity * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
-                    }
+                    Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Look.accent).frame(width: 190).accessibilityLabel(t("Ένταση", "Strength"))
+                    Text("\(Int((intensity * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                 }
+                line
                 row(t("Ταχύτητα", "Speed")) {
                     Picker(t("Ταχύτητα", "Speed"), selection: $speed) {
                         Text(t("Αργά", "Slow")).tag(P.speeds[0]); Text(t("Κανονικά", "Normal")).tag(P.speeds[1]); Text(t("Γρήγορα", "Fast")).tag(P.speeds[2])
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            .frame(maxWidth: .infinity)
-            VStack(spacing: 14) {
-                toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), $out)
-                toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), $quiet)
-                    .help(t("Το ξύπνημα παίζει πάντα.", "Waking up always plays."))
+            group {
+                toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), $out)
+                line
+                toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), $quiet)
+                line
+                toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), Binding(get: { login }, set: setLogin), warn: problem != nil)
             }
-            .frame(maxWidth: .infinity)
-        }
-        .font(.system(size: 13))
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .background(Look.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Look.line))
-    }
-
-    private func row(_ title: String, @ViewBuilder _ control: () -> some View) -> some View {
-        HStack(spacing: 10) { Text(title).frame(width: 70, alignment: .leading); control().frame(maxWidth: .infinity) }.frame(height: 24)
-    }
-
-    private func toggle(_ title: String, _ on: Binding<Bool>) -> some View {
-        HStack { Text(title); Spacer(); Toggle(title, isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent) }.frame(height: 24)
-    }
-}
-
-struct SettingsView: View {
-    static let width: CGFloat = 780
-    @AppStorage("livingLight") private var on = true
-    @AppStorage("livingLightWake") private var wake = true
-    @AppStorage("wakeStyle") private var style = "rotate"
-    @State private var login = SMAppService.mainApp.status == .enabled
-    @State private var problem: String?
-    @Environment(\.accessibilityReduceMotion) private var still
-    private let battery = batteryReading() != nil
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Glow").font(.system(size: 22, weight: .bold))
-                    Text(on ? t("Φως στην άκρη της οθόνης, κάθε φορά που συνδέεις κάτι.", "Light at the edge of the screen when you connect something.") : t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays."))
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.35, green: 0.45, blue: 1.0))
-            }
-            .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 16)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if still {
-                        Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
-                                "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
-                    heading(t("Γενικά", "General"))
-                    GeneralCard()
-                    HStack(spacing: 14) {
-                        heading(t("Ξύπνημα", "Waking up"))
-                        Spacer()
-                        Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { WakeStyle(rawValue: style) == nil }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
-                            .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake)
-                        Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent)
-                    }
-                    .padding(.top, 10)
-                    LazyVGrid(columns: columns, spacing: 14) { ForEach(WakeStyle.allCases, id: \.self) { WakeCard(style: $0, chosen: $style) } }
-                        .disabled(!wake).opacity(wake ? 1 : 0.4)
-                    heading(t("Συνδέσεις", "Connections")).padding(.top, 10)
-                    LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.connections.filter { battery || $0.id != "livingLightPower" }) { Card($0) } }
-                    if battery {
-                        heading(t("Μπαταρία", "Battery")).padding(.top, 10)
-                        LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.battery) { Card($0) } }
-                    }
-                }
-                .padding(.horizontal, 24).padding(.bottom, 20)
-                .disabled(!on).opacity(on ? 1 : 0.35)
-            }
-            .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)      // a visible bar would push the cards aside
-
-            Divider().overlay(Look.line)
             HStack {
-                Toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), isOn: Binding(get: { login }, set: setLogin)).toggleStyle(.checkbox)
-                if let problem { Text(problem).foregroundStyle(.orange).lineLimit(1) }
                 Spacer()
-                Text(t("Έκδοση \(version) · Βασισμένο στο Veylit", "Version \(version) · Based on Veylit")).foregroundStyle(.tertiary)
+                Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
+                    .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
-            .font(.system(size: 12)).padding(.horizontal, 24).frame(height: 44)
         }
-        .frame(width: Self.width)
-        .background(Look.back)
-        .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in login = SMAppService.mainApp.status == .enabled }
     }
 
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+    private var line: some View { Divider().overlay(Look.line) }
 
-    private func heading(_ s: String) -> some View { Text(s).font(.system(size: 15, weight: .semibold)) }
+    private func group(@ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(spacing: 0) { rows() }
+            .padding(.horizontal, 16)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Look.line))
+    }
+
+    private func row(_ title: String, @ViewBuilder _ control: () -> some View) -> some View {
+        HStack(spacing: 10) { Text(title); Spacer(); control() }.font(.system(size: 13)).frame(height: 44)
+    }
+
+    private func toggle(_ title: String, _ note: String, _ on: Binding<Bool>, warn: Bool = false) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13))
+                Text(note).font(.system(size: 11)).foregroundStyle(warn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            }
+            Spacer()
+            Toggle(title, isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent)
+        }
+        .frame(minHeight: 54)
+    }
 
     private func setLogin(_ wanted: Bool) {
         do {
@@ -364,6 +311,136 @@ struct SettingsView: View {
     }
 }
 
+private enum Page: String, CaseIterable {
+    case wake, connections, battery, general
+
+    var title: String {
+        switch self {
+        case .wake: t("Ξύπνημα", "Waking up")
+        case .connections: t("Συνδέσεις", "Connections")
+        case .battery: t("Μπαταρία", "Battery")
+        case .general: t("Γενικά", "General")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .wake: "sunrise.fill"
+        case .connections: "cable.connector"
+        case .battery: "battery.75percent"
+        case .general: "slider.horizontal.3"
+        }
+    }
+}
+
+struct SettingsView: View {
+    static let size = CGSize(width: 800, height: 772)
+    @AppStorage("page") private var page = Page.wake
+    @AppStorage("livingLight") private var on = true
+    @AppStorage("livingLightWake") private var wake = true
+    @AppStorage("wakeStyle") private var style = "rotate"
+    @Environment(\.accessibilityReduceMotion) private var still
+    private let battery = batteryReading() != nil
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider().overlay(Look.line)
+            VStack(alignment: .leading, spacing: 0) {
+                header.padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 14)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if still {
+                            Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
+                                    "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                        }
+                        switch shown {
+                        case .wake: grid { ForEach(WakeStyle.allCases, id: \.self) { WakeCard(style: $0, chosen: $style) } }.disabled(!wake).opacity(wake ? 1 : 0.4)
+                        case .connections: grid { ForEach(Effect.connections) { Card($0) } }
+                        case .battery: grid { ForEach(Effect.battery) { Card($0) } }
+                        case .general: GeneralPage()
+                        }
+                    }
+                    .padding(.horizontal, 24).padding(.bottom, 24)
+                }
+                .id(shown)                                                       // each page starts from its top
+                .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)     // a visible bar would push the cards aside
+                .disabled(!on && shown != .general).opacity(on || shown == .general ? 1 : 0.35)
+            }
+        }
+        .frame(width: Self.size.width)
+        .background(Look.back)
+        .ignoresSafeArea()
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var shown: Page { page == .battery && !battery ? .wake : page }
+
+    private func grid(@ViewBuilder _ cards: () -> some View) -> some View { LazyVGrid(columns: columns, spacing: 14, content: cards) }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(shown.title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(note).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if shown == .wake {
+                Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { WakeStyle(rawValue: style) == nil }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
+                    .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake || !on)
+                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Look.accent).disabled(!on)
+            }
+        }
+        .frame(height: 42)
+    }
+
+    private var note: String {
+        if !on, shown != .general { return t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays.") }
+        return switch shown {
+        case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
+        case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
+        case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40).accessibilityHidden(true)
+                Text("Glow").font(.system(size: 17, weight: .bold))
+            }
+            .padding(.leading, 4).padding(.bottom, 16)
+            ForEach(Page.allCases.filter { battery || $0 != .battery }, id: \.self) { p in
+                Button { page = p } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Look.accent)
+                        Text(p.title).font(.system(size: 13, weight: shown == p ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).frame(height: 32)
+                    .background(shown == p ? Look.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(shown == p ? .isSelected : [])
+            }
+            Spacer()
+            HStack {
+                Text(t("Όλα τα εφέ", "All effects")).font(.system(size: 13))
+                Spacer()
+                Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Look.accent)
+            }
+            .padding(.horizontal, 8)
+            Text(t("Έκδοση \(version)\nΒασισμένο στο Veylit", "Version \(version)\nBased on Veylit")).font(.system(size: 11)).foregroundStyle(.tertiary)
+                .padding(.horizontal, 8).padding(.top, 8)
+        }
+        .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 18)
+        .frame(width: 186).background(Color.white.opacity(0.025))
+    }
+
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+}
+
 @MainActor final class SettingsWindow {
     static let shared = SettingsWindow()
     private(set) var window: NSWindow?
@@ -372,7 +449,7 @@ struct SettingsView: View {
         if let window { return window }
         PreviewStage.shared.load()
         let room = (NSScreen.main?.visibleFrame.height ?? 900) - 40
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: SettingsView.width, height: min(1160, room)),
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: SettingsView.size.width, height: min(SettingsView.size.height, room)),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Glow"
         w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
@@ -383,8 +460,8 @@ struct SettingsView: View {
         let host = NSHostingView(rootView: SettingsView())
         host.sizingOptions = []
         w.contentView = host
-        w.contentMinSize = CGSize(width: SettingsView.width, height: 420)
-        w.contentMaxSize = CGSize(width: SettingsView.width, height: 1160)
+        w.contentMinSize = CGSize(width: SettingsView.size.width, height: 420)
+        w.contentMaxSize = SettingsView.size
         w.center()
         window = w
         return w
@@ -395,11 +472,12 @@ struct SettingsView: View {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Saves a picture of the window without putting it on screen.
+    #if TOOLS
+    /// Saves a picture of the window without putting it on screen. `-page general` picks the page.
     func snapshot(to path: String) {
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
         let w = make(), view = w.contentView!
-        w.contentMaxSize.height = 1640; w.setContentSize(CGSize(width: SettingsView.width, height: 1640))      // all of it, without scrolling
+        w.setContentSize(SettingsView.size)
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -418,6 +496,7 @@ struct SettingsView: View {
         }
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
+    #endif
 }
 
 /// The menu bar mark: a screen with its lower edge lit.

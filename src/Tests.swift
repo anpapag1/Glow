@@ -85,6 +85,29 @@ import Metal
         check(LightRenderer.source.contains("struct U { float \(names); };"), "LightUniforms and the shader's U differ")
         guard let renderer = LightRenderer(format: .bgra8Unorm) else { return check(false, "the shader does not compile") }
 
+        // At one setting everything gives about as much light; what leaves, a little less than what arrives.
+        for r in everything {
+            var fullest = 0.0
+            for t in stride(from: 0, to: LightScore.duration(r), by: 0.05) {
+                fullest = max(fullest, Picture(renderer, r, t, CGSize(width: 1512, height: 982), side: 0, notch: true).light.total)
+            }
+            let wanted: ClosedRange<Double> = switch r {
+            case .wake: 14...34
+            case .glow: 1...2
+            case .unplug, .usb(_, out: true), .screen(.back): 2...3.8
+            default: 3.4...5.5
+            }
+            check(wanted.contains(fullest), "\(r): its light is \(fullest), not in \(wanted)")
+        }
+        // The app keeps one set of values from frame to frame, so nothing in it may pile up.
+        for r in everything {
+            let end = LightScore.duration(r) * 0.6
+            var kept = LightUniforms()
+            for t in [0.1, 0.2, end] { LightScore.apply(r, at: t, to: &kept) }
+            var fresh = LightUniforms(); LightScore.apply(r, at: end, to: &fresh)
+            check(kept.level == fresh.level && kept.gain == fresh.gain, "\(r): grows from frame to frame")
+        }
+
         for (w, h, notch) in [(1512, 982, true), (1920, 1080, false)] {
             let size = CGSize(width: w, height: h)
             for r in everything {
@@ -110,22 +133,24 @@ import Metal
         }
     }
 
+    /// When each effect is seen and gone, and how strong it is: `light` is all of it at its fullest,
+    /// `lit` how bright the lit part is then, `line` the same for the brightest part of it.
     static func timings() {
         guard let renderer = LightRenderer(format: .bgra8Unorm) else { return }
         for r in everything {
-            var seen: Double?, peak = (0, 0.0), gone = 0.0, jump = (0.0, 0.0), before: Double?
-            let step = 1.0 / 60
-            for t in stride(from: 0, to: LightScore.duration(r), by: step) {
-                let f = Picture(renderer, r, t, CGSize(width: 1512, height: 982), side: 0, notch: true)
-                let b = f.brightest, mean = f.mean
-                if b > 40, seen == nil { seen = t }
-                if b > peak.0 { peak = (b, t) }
-                if b > 16 || (r.isWake && f.darkest > 16) { gone = t }
-                if let before, abs(mean - before) > jump.0 { jump = (abs(mean - before), t) }
-                before = mean
+            var seen: Double?, gone = 0.0, jump = (0.0, 0.0), before: Double?, best = Picture.Light(), at = 0.0
+            for t in stride(from: 0, to: LightScore.duration(r), by: 1.0 / 60) {
+                let f = Picture(renderer, r, t, CGSize(width: 1512, height: 982), side: 0, notch: true), l = f.light
+                if l.line > 40, seen == nil { seen = t }
+                if l.line > 16 || (r.isWake && f.darkest > 16) { gone = t }
+                if l.total > best.total { best = l; at = t }
+                if let before, abs(l.total - before) > jump.0 { jump = (abs(l.total - before), t) }
+                before = l.total
             }
-            print("\(r)".padding(toLength: 42, withPad: " ", startingAt: 0),
-                  String(format: "seen %.2f  peak %.2f (%d)  gone %.2f of %.2f  biggest step %.2f at %.2f", seen ?? -1, peak.1, peak.0, gone, LightScore.duration(r), jump.0, jump.1))
+            let name = "\(r)".replacingOccurrences(of: "Glow.", with: "").replacingOccurrences(of: "LightScore.Reaction.", with: "")
+            print(name.padding(toLength: 34, withPad: " ", startingAt: 0),
+                  String(format: "seen %.2f gone %.2f of %.2f | fullest %.2f light %5.2f lit %3.0f line %3.0f area %4.1f%% | step %.2f at %.2f",
+                         seen ?? -1, gone, LightScore.duration(r), at, best.total, best.lit, best.line, best.area * 100, jump.0, jump.1))
         }
     }
 
@@ -156,11 +181,17 @@ import Metal
             return m
         }
         var brightest: Int { most { _ in true } }
-        /// How bright the whole picture is, out of 255; a jump from one frame to the next is a flash.
-        var mean: Double {
-            var sum = 0
-            for i in stride(from: 0, to: px.count, by: 4) { sum += Int(px[i]) + Int(px[i + 1]) + Int(px[i + 2]) }
-            return Double(sum) / Double(px.count / 4 * 3)
+        struct Light { var total = 0.0, lit = 0.0, line = 0.0, area = 0.0 }
+        /// By the strongest colour of each pixel, so that red counts as much as green.
+        var light: Light {
+            var count = [Int](repeating: 0, count: 256)
+            for i in stride(from: 0, to: px.count, by: 4) { count[Int(max(px[i], px[i + 1], px[i + 2]))] += 1 }
+            let all = Double(w * h), n = count[25...].reduce(0, +)
+            var l = Light(area: Double(n) / all)
+            for (v, k) in count.enumerated() { l.total += Double(v * k) / all; if v > 24, n > 0 { l.lit += Double(v * k) / Double(n) } }
+            var left = w * h / 500
+            for v in (0...255).reversed() where left > 0 { let k = min(left, count[v]); l.line += Double(v * k) / Double(w * h / 500); left -= k }
+            return l
         }
         /// The most and the least the desktop is covered anywhere.
         var darkest: Int { stride(from: 3, to: px.count, by: 4).reduce(0) { max($0, Int(px[$1])) } }

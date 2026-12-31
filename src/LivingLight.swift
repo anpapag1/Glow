@@ -108,6 +108,7 @@ struct LightUniforms {
     var gain: Float = Float(P.intensity)                       // how strong all the light is
     var power: Float = 0                                       // 1 low, 2 very low, 3 full, 4 full by MagSafe, 5 full by USB-C; screens: 6 leave, 7 arrive, 8 back
     var seamX: Float = 0, seamY: Float = 0, seamL: Float = 0   // where the other screen touches this one: middle, half length
+    var level: Float = 1                                       // evens the effects out, see LightScore.level
 }
 
 final class LightRenderer: @unchecked Sendable {
@@ -147,7 +148,7 @@ final class LightRenderer: @unchecked Sendable {
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL; };
+    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL,level; };
     struct V { float4 p [[position]]; };
     vertex V lightVertex(uint i [[vertex_id]]) { float2 q=float2((i<<1)&2,i&2); return { float4(q*2-1,0,1) }; }
 
@@ -406,7 +407,7 @@ final class LightRenderer: @unchecked Sendable {
         float wave=sin(dx*0.021-t*17.0)*0.62+sin(dx*0.047-t*29.0)*0.38;
         float y=1.0+amp*(0.5+0.5*wave)*(0.35+0.65*exp(-dx/(span*0.7))), d=abs(b-y);
         L+=mix(c,tip,0.12*beat)*exp(-d*d/(9.0+16.0*beat))*1.5*lit*out*(1.0+0.15*beat)*mix(1.0,u.peak,beat);
-        L+=c*(0.60*exp(-d/(10.0+14.0*beat))+0.22*smoothstep(y+2.0,y-6.0,b)+0.55*beat*exp(-b/26.0))*lit*out*(1.0+0.9*beat);
+        L+=c*(0.60*exp(-d/(8.0+7.0*beat))+0.16*smoothstep(y+2.0,y-6.0,b)+0.30*beat*exp(-b/20.0))*lit*out*(1.0+0.3*beat);
         float hx=(dx-reach)/16.0; L+=tip*exp(-hx*hx)*exp(-d/5.0)*(1.0-smoothstep(0.60,0.75,t)); }
       else if(u.usb>0){
         // contact
@@ -444,9 +445,9 @@ final class LightRenderer: @unchecked Sendable {
         // the line: grows away from the cable, then surges when the transfer is done
         float g=saturate(t/1.05), reach=span*(g*g*(3.0-2.0*g));
         float lit=smoothstep(reach+30.0,reach-30.0,dx);
-        float surge=smoothstep(1.0,1.08,t)*exp(-max(t-1.08,0.0)*5.0), out=1.0-smoothstep(1.25,1.85,t);
+        float surge=smoothstep(0.98,1.12,t)*exp(-max(t-1.08,0.0)*5.0), out=1.0-smoothstep(1.25,1.85,t);
         float flow=0.75+0.5*pow(0.5+0.5*sin(dx*0.045-t*22.0),3.0);          // ripples running in from the cable
-        L+=c*(exp(-b/(2.2+2.5*surge))*1.2+0.45*exp(-b/(12.0+22.0*surge)))*lit*flow*(0.75+0.9*surge)*out;
+        L+=c*(exp(-b/(2.2+1.2*surge))*1.2+0.45*exp(-b/(12.0+9.0*surge)))*lit*flow*(0.80+0.25*surge)*out;
         float hx=(dx-reach)/18.0; L+=tip*exp(-hx*hx)*exp(-b/4.0)*(1.0-smoothstep(0.95,1.05,t)); }
       else {
         // pulled out: the whole line is dragged off after the plug, as with the network
@@ -560,7 +561,7 @@ final class LightRenderer: @unchecked Sendable {
           L+=(exp(-dd/1.8)*0.85+exp(-dd/9.0)*0.30*tone+exp(-abs(d-R*0.55)/3.0)*0.35*tone)*k;
           float c=(an+3.2)*7.0, id=floor(c), h=hash(id*5.1); float2 dr=float2((fract(c)-0.5)*(d+30.0)/7.0,d-R*(0.7+0.75*h));
           L+=mix(tone,pearl,0.6)*exp(-dot(dr,dr)/3.0)*step(0.35,h)*1.4*k; } }
-      L=min(max(L*u.gain,0.0),u.peak);
+      L=min(max(L*u.gain*u.level,0.0),u.peak);
       // A little noise hides banding in the soft glow.
       float n=(hash(dot(in.p.xy,float2(12.9898,78.233)))-0.5)/255.0; float m=max(L.r,max(L.g,L.b)); if(m>0.004) L=max(L+n,0.0);
       return float4(L,max(dark,saturate(m*0.8))); }
@@ -648,8 +649,22 @@ enum LightScore {
         let k = min(max((x - a) / (b - a), 0), 1); return Float(k * k * (3 - 2 * k))
     }
 
+    /// Evens the effects out, so that at one setting they all give about as much light. Measured with `--timings`.
+    static func level(_ r: Reaction) -> Float {
+        switch r {
+        case .wake(.aurora): 0.72
+        case .plugIn: 1.45
+        case .unplug: 1.5
+        case .pair: 0.80
+        case .usb(.network, out: true): 0.68
+        case .screen(.arrive): 1.25
+        case .charged(magSafe: true): 1.15
+        default: 1
+        }
+    }
+
     static func apply(_ r: Reaction, at t: Double, to u: inout LightUniforms) {
-        u.t = Float(t)
+        u.t = Float(t); u.level = level(r)
         switch r {
         case .plugIn:
             // Gathers speed, as if the island is pulling it in, then the tail follows it through.
