@@ -22,7 +22,7 @@ In the settings you can click any picture to try it on your screen, change how s
 
 You need macOS 14 or later, on Apple silicon or Intel.
 
-1. Open `Glow-0.0.1.dmg` and drag Glow to Applications.
+1. Download [Glow-0.0.1.dmg](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
 2. Open it. This build isn't notarized by Apple, so on any Mac but the one that built it, macOS will refuse the first time. Go to System Settings › Privacy & Security, scroll down and choose **Open Anyway**.
 3. The settings open by themselves the first time. After that they're in the menu bar.
 
