@@ -19,7 +19,7 @@ for p in $pids; do wait $p; done
 parts=(); for a in $archs; do parts+=(build/obj/$a${1:+-$1}); done
 lipo -create -output $app/Contents/MacOS/Glow $parts
 
-cp LICENSE assets/Glow.icns $app/Contents/Resources/
+cp LICENSE docs/making-effects.md assets/Glow.icns $app/Contents/Resources/
 cp -R effects $app/Contents/Resources/Effects
 mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
 version=$(<VERSION)

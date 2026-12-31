@@ -222,6 +222,7 @@ struct EffectsPage: View {
                 }
                 .padding(12).background(Skin.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            AskAI()
             if !plugins.all.isEmpty { LazyVGrid(columns: columns, spacing: 14) { ForEach(plugins.all) { installed($0) } } }
             drop
             if !offers.isEmpty {
@@ -290,6 +291,45 @@ struct EffectsPage: View {
             Button(t("Μεταφορά στον Κάδο", "Move to Bin")) { Plugins.shared.remove(folder) }
         } label: { Image(systemName: "ellipsis") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(t("Επιλογές: \(name)", "Options for \(name)"))
+    }
+}
+
+/// Hands an AI everything it needs to make an effect or change a setting.
+private struct AskAI: View {
+    @State private var wish = ""
+    @State private var copied: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(t("Φτιάξ' το με AI", "Make it with AI"), systemImage: "wand.and.rays").font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 10) {
+                TextField(t("Τι θέλεις; π.χ. βροχή από φως όταν βάζω USB", "What would you like? Say, a rain of light when I plug in a USB stick"), text: $wish)
+                    .textFieldStyle(.roundedBorder).font(.system(size: 12)).onSubmit(copyPrompt)
+                Button(action: copyPrompt) { Label(copied == "prompt" ? t("Αντιγράφηκε", "Copied") : t("Αντιγραφή prompt", "Copy prompt"), systemImage: copied == "prompt" ? "checkmark" : "doc.on.doc") }
+                    .buttonStyle(.borderedProminent).tint(Skin.accent)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(t("Κάνε επικόλληση σε όποιο AI θέλεις. Αν μπορεί να τρέχει εντολές στο Mac σου, φτιάχνει το εφέ, το βάζει στο Glow και αλλάζει ρυθμίσεις.",
+                       "Paste it to any AI. One that can run commands on your Mac makes the effect, adds it to Glow and changes settings too."))
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Menu {
+                    Button(t("Εντολή για το Claude Code", "Command for Claude Code")) { copy(MCP.claudeCode, "mcp") }
+                    Button(t("Ρύθμιση JSON για άλλες εφαρμογές", "JSON for other apps")) { copy(MCP.config, "mcp") }
+                } label: { Text(copied == "mcp" ? t("Αντιγράφηκε", "Copied") : t("Σύνδεση MCP", "Connect by MCP")) }
+                    .controlSize(.small).fixedSize()
+            }
+        }
+        .padding(14).background(Skin.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.accent.opacity(0.35)))
+    }
+
+    private func copyPrompt() { copy(MCP.prompt(wish), "prompt") }
+
+    private func copy(_ s: String, _ what: String) {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string)
+        copied = what
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if copied == what { copied = nil } }
     }
 }
 

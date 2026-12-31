@@ -23,6 +23,7 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Effects made by anyone, as a folder with two small files, with their own colours and sliders in Settings
 - [x] Every added effect is checked first: how heavy it is, whether it flashes, whether it goes away at the end
 - [x] The preview follows the file as you save it, and mistakes come with their line
+- [x] An MCP server and a ready prompt, so an AI can [design effects and change settings](docs/ai.md)
 - [x] Three more effects, a starter and a [guide](docs/making-effects.md)
 
 ## What we want

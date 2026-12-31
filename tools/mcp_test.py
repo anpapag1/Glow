@@ -1,0 +1,76 @@
+"""Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
+import base64, json, os, subprocess, sys
+
+glow = sys.argv[1]
+server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+count, bad = 0, 0
+
+def check(ok, what):
+    global count, bad
+    count += 1
+    if not ok: bad += 1; print("FAILED: mcp,", what)
+
+def ask(method, params=None):
+    ask.id += 1
+    server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": ask.id, "method": method, "params": params or {}}) + "\n"); server.stdin.flush()
+    answer = json.loads(server.stdout.readline())
+    assert answer["id"] == ask.id, answer
+    return answer
+ask.id = 0
+
+def call(tool, **arguments):
+    r = ask("tools/call", {"name": tool, "arguments": arguments})["result"]
+    pictures = [base64.b64decode(c["data"]) for c in r["content"] if c["type"] == "image"]
+    return not r["isError"], r["content"][0]["text"], pictures
+
+def refused(what, why, tool, **arguments):
+    ok, text, _ = call(tool, **arguments)
+    check(not ok and why in text, f"{what}: {'accepted' if ok else text}")
+
+check(ask("initialize", {"protocolVersion": "2025-06-18"})["result"]["protocolVersion"] == "2025-06-18", "agreeing on a version")
+check(ask("initialize", {"protocolVersion": "1999"})["result"]["protocolVersion"] == "2025-11-25", "an unknown version")
+check(ask("nonsense")["error"]["code"] == -32601, "an unknown method")
+check(ask("tools/call", {"name": "nonsense"})["error"]["code"] == -32602, "an unknown tool")
+server.stdin.write("not json\n"); server.stdin.flush()
+check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
+tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 9, "the list of tools")
+check("float4 effect(" in call("effect_guide")[1], "the guide")
+
+about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
+code = "float4 effect(float2 p, Glow glow, Controls my) {\n  return float4(my.hue * kit::line(glow.size.y - p.y, my.width) * kit::fade(glow, 0.2, 0.6), 0);\n}\n"
+refused("a mistake", "line 2", "check_effect", json=about, metal=code.replace("my.hue", "my.hew"))
+refused("no metal", "metal", "check_effect", json=about)
+refused("a path for an id", "id", "save_effect", json={**about, "id": "../../x"}, metal=code)
+ok, _, pictures = call("check_effect", json=about, metal=code)
+check(ok and pictures and pictures[0][:4] == b"\x89PNG", "a picture of the effect")
+check("test.rain" not in call("list_effects")[1], "checking an effect doesn't add it")
+check(call("save_effect", json=about, metal=code)[0], "adding an effect")
+check("test.rain" in call("list_effects")[1] and "my.hue" in call("read_effect", id="test.rain")[1], "reading it back")
+refused("the same id again", "already", "save_effect", json=about, metal=code)
+
+ok, text, _ = call("customise", card="usb-stick", effect="test.rain", colours=["#FF8800"], strength=1.2, controls={"width": 20, "hue": "#00FF00"})
+check(ok and all(s in text for s in ["plays test.rain", "#FF8800", "1.2", "width = 20", "hue = #00FF00"]), f"customising a card: {text}")
+refused("a control out of range", "from 4", "customise", card="usb-stick", controls={"width": 99})
+refused("an unknown control", "no control", "customise", card="usb-stick", controls={"x": 1})
+refused("an unknown card", "no card", "customise", card="toaster")
+refused("an unknown effect", "no added effect", "customise", card="usb-stick", effect="nobody.home")
+check("plays test.rain" in call("get_settings")[1], "a refused change changes something")
+check("its own effect" in call("customise", card="usb-stick", reset=True)[1], "putting a card back")
+ok, text, _ = call("change_settings", cards={"bluetooth": False}, wake_effect="aurora")
+check(ok and "off bluetooth" in text and "wake_effect: aurora" in text, f"changing settings: {text}")
+refused("a wrong switch", "true or false", "change_settings", wake="yes")
+refused("half a change", "no card", "change_settings", wake_effect="neon", cards={"toaster": True})
+check("wake_effect: aurora" in call("get_settings")[1], "a change that was refused was made in part")
+refused("too strong", "from 0.4", "change_settings", strength=50)
+refused("nothing", "Nothing", "change_settings")
+refused("an edge effect for waking", "waking", "change_settings", wake_effect="test.rain")
+call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
+server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")
+
+# The same from the command line.
+r = subprocess.run([glow, "--tool", "check_effect", "-AppleLanguages", "(en)"], input=json.dumps({"json": about, "metal": code}), capture_output=True, text=True)
+path = r.stdout.strip().split("Picture: ")[-1]
+check(r.returncode == 0 and os.path.isfile(path), "from the command line"); os.path.isfile(path) and os.remove(path)
+check(subprocess.run([glow, "--tool", "read_effect"], input='{"id":"nobody"}', capture_output=True, text=True).returncode == 1, "a failure from the command line")
+print(f"{count - bad} passed, {bad} failed"); sys.exit(bad > 0)

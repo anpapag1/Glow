@@ -470,6 +470,22 @@ enum Inspector {
             .filter { $0.pathExtension == ending }.sorted { $0.path < $1.path }.first { (try? Manifest.read(Plugin.read($0).json))?.id == id }
     }
 
+    /// Puts the two files of an effect that has been checked where they belong.
+    @discardableResult
+    nonisolated static func install(_ json: Data, _ metal: String, id: String) throws -> URL {
+        let fm = FileManager.default, home = home(of: id) ?? folder.appendingPathComponent("\(id).\(ending)", isDirectory: true)
+        do {
+            let fresh = folder.appendingPathComponent(".new-\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: fresh) }
+            try json.write(to: fresh.appendingPathComponent(Plugin.files[0])); try Data(metal.utf8).write(to: fresh.appendingPathComponent(Plugin.files[1]))
+            // The one it replaces may be someone's own work: to the Bin, never gone for good.
+            if fm.fileExists(atPath: home.path) { try discard(home) }
+            try fm.moveItem(at: fresh, to: home)
+        } catch { throw Problem("Δεν αποθηκεύτηκε: \(error.localizedDescription)", "It couldn't be saved: \(error.localizedDescription)") }
+        return home
+    }
+
     /// Looks a folder over and, if it's fit, copies its two files in. Nothing else in the folder comes along.
     func add(_ source: URL, _ then: @escaping @MainActor (Result<Plugin, Problem>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
@@ -478,19 +494,7 @@ enum Inspector {
                 let (json, metal, mark) = try Plugin.read(source)
                 let p = try Plugin.make(Manifest.read(json), metal, mark: mark, folder: source)
                 _ = try Inspector.check(p)
-                let fm = FileManager.default, old = Self.home(of: p.id), home = old ?? Self.folder.appendingPathComponent("\(p.id).\(Self.ending)", isDirectory: true)
-                // Already where it belongs.
-                if home.standardizedFileURL.path != source.standardizedFileURL.path {
-                do {
-                    let fresh = Self.folder.appendingPathComponent(".new-\(UUID().uuidString)", isDirectory: true)
-                    try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
-                    defer { try? fm.removeItem(at: fresh) }
-                    try json.write(to: fresh.appendingPathComponent(Plugin.files[0])); try Data(metal.utf8).write(to: fresh.appendingPathComponent(Plugin.files[1]))
-                    // The one it replaces may be someone's own work: to the Bin, never gone for good.
-                    if fm.fileExists(atPath: home.path) { try Self.discard(home) }
-                    try fm.moveItem(at: fresh, to: home)
-                } catch { throw Problem("Δεν αποθηκεύτηκε: \(error.localizedDescription)", "It couldn't be saved: \(error.localizedDescription)") }
-                }
+                if Self.home(of: p.id)?.standardizedFileURL.path != source.standardizedFileURL.path { try Self.install(json, metal, id: p.id) }
                 result = .success(p)
             } catch { result = .failure(error as? Problem ?? Problem(error.localizedDescription, error.localizedDescription)) }
             DispatchQueue.main.async { MainActor.assumeIsolated {

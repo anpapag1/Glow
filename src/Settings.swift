@@ -89,6 +89,7 @@ struct Effect: Identifiable {
     @Published private var renderer: LightRenderer?
     private var texture: MTLTexture?
     private var loading = false
+    var ready: Bool { renderer != nil }
 
     func load() {
         guard renderer == nil, !loading else { return }

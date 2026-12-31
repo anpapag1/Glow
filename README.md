@@ -82,6 +82,8 @@ preview follows as you go.
 
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
+**Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
+
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement.
 
 **Private:** it never goes online and asks for no permissions. All it saves is your settings and the effects you add.
@@ -113,6 +115,9 @@ The second part of the loop is what you see when you unplug. Phones that share p
 An effect is a folder with two small files, and Glow draws it again each time you save. The [guide](docs/making-effects.md) has all of
 it. Glow looks over every effect before accepting it, and turns away the ones that are too heavy or that flash. An effect can only draw:
 it can't read files, use the network or see your screen.
+
+Don't want to write code? Glow has an MCP server inside it, so an AI can design an effect, look at pictures of it, improve it and add it
+for you. [How to connect one](docs/ai.md).
 
 ### Settings
 
@@ -154,6 +159,7 @@ You need Xcode or its command line tools. There's no project file.
 | `src/Settings.swift`, `Customizer.swift` | The settings window and its live previews |
 | `src/Look.swift` | How someone has changed an effect |
 | `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
+| `src/MCP.swift` | The tools an AI uses, and the prompt to copy |
 | `effects/` | The ones that come with Glow, and the one new effects start from |
 | `src/Tests.swift` | What `test.sh` checks |
 

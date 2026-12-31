@@ -52,7 +52,18 @@ extension Comparable {
     @Published private var all: [String: Look]
 
     private init() {
-        all = P.defaults.string(forKey: "looks").flatMap { try? JSONDecoder().decode([String: Look].self, from: Data($0.utf8)) } ?? [:]
+        all = Self.saved()
+    }
+
+    private static func saved() -> [String: Look] {
+        P.defaults.string(forKey: "looks").flatMap { try? JSONDecoder().decode([String: Look].self, from: Data($0.utf8)) } ?? [:]
+    }
+
+    /// Another copy of Glow, one that an AI is using, may have changed them.
+    func reload() {
+        P.defaults.synchronize()
+        let now = Self.saved()
+        if now != all { all = now }
     }
 
     subscript(id: String) -> Look {
@@ -64,6 +75,7 @@ extension Comparable {
         }
     }
 
+    var changedIDs: [String] { Array(all.keys) }
     func isChanged(_ id: String) -> Bool { all[id] != nil }
 }
 

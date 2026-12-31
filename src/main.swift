@@ -113,6 +113,12 @@ func onACPower() -> Bool? {
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
             if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
         }
+        // An AI changed something, or was asked to show it.
+        add(dnc, MCP.changed) { Looks.shared.reload(); Plugins.shared.load() }
+        observers.append(dnc.addObserver(forName: MCP.play, object: nil, queue: .main) { n in
+            let id = n.object as? String ?? ""
+            MainActor.assumeIsolated { if LivingLight.shared.isIdle { Effect.any(id)?.play() } }
+        })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
             for light in [LivingLight.shared, .lock, .far] { light.screensChanged() }
         }
@@ -160,6 +166,10 @@ func onACPower() -> Bool? {
     @objc func pause() { P.defaults.set(!P.livingLight, forKey: "livingLight") }
     @objc func quit() { NSApp.terminate(nil) }
 }
+
+// Started by an AI's app rather than by the person: talk, and never show anything.
+if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
+if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS
 MainActor.assumeIsolated { Tools.run(CommandLine.arguments) }

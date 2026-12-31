@@ -12,6 +12,8 @@ The quickest start is **Settings › More effects › New effect**. Glow makes a
 Open `effect.metal` in any text editor, change something and save: the preview in Settings follows. If there's a mistake, the same page
 tells you the line.
 
+You can also have an AI make it: see [Glow and AI](https://github.com/anpapag1/Glow/blob/main/docs/ai.md).
+
 ## The function
 
 ```metal
