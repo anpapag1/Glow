@@ -1,0 +1,25 @@
+#!/bin/zsh
+# Makes the README's pictures again, from the effects themselves. Fetches Pillow into build/venv the first time.
+set -e
+cd "$(dirname "$0")/.."
+./build.sh tools
+glow=build/tools/Glow.app/Contents/MacOS/Glow
+same=(-intensity 1 -speed 1 -wakeStyle rotate -AppleLanguages '(en)')       # not the settings of whoever runs this
+build/venv/bin/python -c "import PIL" 2>/dev/null || { python3 -m venv build/venv; build/venv/bin/python -m pip -q --disable-pip-version-check install pillow; }
+mkdir -p docs/images
+$glow --banner docs/images/banner.png $same & pids=($!)
+for page in wake connections battery general; do $glow --snapshot docs/images/settings-$page.png -page $page $same > /dev/null & pids+=($!); done
+for group in wake connections battery; do
+  ( dir=build/film/$group; rm -rf $dir; mkdir -p $dir
+    $glow --film $dir --group $group $same
+    build/venv/bin/python - $dir docs/images/$group.webp <<'PY'
+import glob, sys
+from PIL import Image
+frames = [Image.open(f).convert("RGB") for f in sorted(glob.glob(sys.argv[1] + "/*.png"))]
+frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=33, loop=0, quality=80, method=4)
+PY
+  ) & pids+=($!)
+done
+for p in $pids; do wait $p; done
+sips -Z 1000 docs/images/settings-*.png > /dev/null
+rm -rf build/film

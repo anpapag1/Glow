@@ -3,6 +3,7 @@
 //   --test             everything that can be checked by itself
 //   --render <folder>  four moments of every effect, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
+//   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
 //   --snapshot <png>   the settings window, as a picture
 //   --timings          when each effect is first seen, at its brightest, and gone
 //   --list             what is plugged in now, as Glow sees it
@@ -17,6 +18,8 @@ import Metal
         }
         if arguments.contains("--test") { Tests.run() }
         if let dir = value("--render") { renderFrames(to: dir); exit(0) }
+        if let dir = value("--film") { Pictures.film(value("--group") ?? "wake", to: dir); exit(0) }
+        if let path = value("--banner") { Pictures.banner(to: path, icon: "assets/Glow.icns"); exit(0) }
         if let path = value("--aurora") { render(.wake(.aurora), at: 0.62, size: CGSize(width: 1440, height: 960), alone: true, to: path); exit(0) }
         if let path = value("--snapshot") {
             _ = NSApplication.shared

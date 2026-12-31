@@ -1,59 +1,141 @@
-# Glow
+<p align="center">
+  <img src="docs/images/banner.png" alt="Glow" width="100%">
+</p>
 
-Plug something into your Mac and the edge of the screen lights up, on the side where the cable went in. That's the whole app. It sits in the menu bar and stays out of the way until there's something to show.
+# Glow — Light at the edge of your Mac
+
+![Swift](https://img.shields.io/badge/Swift-AppKit_+_SwiftUI-F05138?style=flat&logo=swift&logoColor=white)
+![Metal](https://img.shields.io/badge/Metal-one_shader-0A84FF?style=flat&logo=apple&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-14%2B-000000?style=flat&logo=macos&logoColor=white)
+![Universal](https://img.shields.io/badge/Universal-Apple_silicon_+_Intel-5E5CE6?style=flat)
+[![Download](https://img.shields.io/github/v/release/anpapag1/Glow?style=flat&label=Download&color=FF3D9A)](https://github.com/anpapag1/Glow/releases/latest)
+![License](https://img.shields.io/badge/License-MIT-purple?style=flat)
 
 [Ελληνικά](README.el.md)
 
-![The six ways to wake up](docs/wake.png)
+<p align="center">
+  <img src="docs/images/wake.webp" alt="Silk, Ripple, Sunrise, Neon, Pixel and Aurora playing side by side" width="100%">
+</p>
 
-## What sets it off
+---
 
-**Waking up.** Six ways for the desktop to come back: Silk, Ripple, Sunrise, Neon, Pixel and Aurora. Keep one, or let them take turns.
+I had an app that did a hundred things around the notch, and I kept it for one of them: the light that ran along the edge of the
+screen when the Mac woke up or started charging. Everything else was in the way.
 
-**Connecting.** Bluetooth headphones, wired headphones, USB devices, USB sticks and phones, Ethernet, and a second display, where the light runs across from one screen to the other. Most of them have a short goodbye for when you unplug.
+So I kept the light and threw out the rest. Then I wanted it for the USB port, for headphones, for the network cable. Glow is what
+came of that. You plug something in, and the edge of the screen answers from the side where the cable went in.
 
-**The battery.** Charging, 20%, 10%, and full. A full battery looks different over MagSafe than over USB-C.
+---
 
-![Connections](docs/connections.png)
+## Overview
 
-In the settings you can click any picture to try it on your screen, change how strong and how fast everything is, and switch off whatever you don't like. Glow keeps quiet during full-screen films and games. If Reduce Motion is on in macOS, you get a soft glow at the notch and no movement.
+Glow is a small menu bar app. It has no Dock icon and draws nothing until something happens; then a short piece of light runs along
+the edge of the screen and it goes quiet again. Clicks go straight through it.
 
-## Installing
+Every effect is drawn live by one Metal shader. The pictures on this page aren't mock-ups: the app renders them itself, with the
+same code that draws on your screen.
 
-You need macOS 14 or later, on Apple silicon or Intel.
+---
 
-1. Download [Glow-0.0.1.dmg](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
-2. Open it. This build isn't notarized by Apple, so on any Mac but the one that built it, macOS will refuse the first time. Go to System Settings › Privacy & Security, scroll down and choose **Open Anyway**.
+## Features
+
+**Six ways to wake up:** Silk, Ripple, Sunrise, Neon, Pixel and Aurora. Keep one, or let them take turns.
+
+**It knows the side:** on a MacBook Air or a 2021 MacBook Pro, the light starts from the side you plugged into. On other Macs it
+comes from both sides, or from the middle.
+
+**Each connection has its own look:** a circuit for a USB device, blocks of data for a drive, packets for Ethernet, a shaking string
+for headphones.
+
+**A second display:** the light travels round your screen, crosses over where the two meet, and carries on across the new one.
+
+**The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones.
+
+**Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
+
+**Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement.
+
+**Private:** it never goes online and asks for no permissions. All it saves is your settings.
+
+---
+
+## The effects
+
+### Connecting
+
+<p align="center">
+  <img src="docs/images/connections.webp" alt="Bluetooth, headphones, USB device, USB stick, Ethernet and external display" width="100%">
+</p>
+
+The second part of the loop is what you see when you unplug. Phones that share photos count as storage, so they get the USB stick.
+
+### Battery
+
+<p align="center">
+  <img src="docs/images/battery.webp" alt="Charging, low, very low and full" width="80%">
+</p>
+
+### Settings
+
+| Waking up | Connections |
+|---|---|
+| ![Waking up](docs/images/settings-wake.png) | ![Connections](docs/images/settings-connections.png) |
+
+| Battery | General |
+|---|---|
+| ![Battery](docs/images/settings-battery.png) | ![General](docs/images/settings-general.png) |
+
+---
+
+## Install
+
+1. Download the DMG from the [latest release](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
+2. Open Glow. It isn't notarized by Apple, so macOS will block it the first time. Go to **System Settings › Privacy & Security**,
+   scroll down and choose **Open Anyway**.
 3. The settings open by themselves the first time. After that they're in the menu bar.
 
 To remove it, quit Glow and drag it to the Bin.
 
-## Privacy
-
-Glow never goes online and asks for no permissions. It listens to what macOS already announces about power, USB, sound, network links and displays, and all it saves is your settings.
+---
 
 ## Good to know
 
-- Left or right is known for certain only on MacBook Airs and the 2021 MacBook Pros. On other Macs the light comes from both sides, or from the middle.
-- Phones that share photos over USB count as storage, so they get the USB stick effect.
 - For a few seconds after waking, Glow ignores USB and Ethernet, because docks drop out in sleep and come back by themselves.
-- Drawing over the lock screen and spotting full-screen apps rely on parts of macOS that Apple doesn't document. If a future version changes them, those two features may stop working. It also means Glow can't go on the Mac App Store.
-- This is 0.0.1. The low, critical and full battery effects and the second display have been tested with made-up readings, not yet with the real thing.
+- Drawing over the lock screen and spotting full-screen apps rely on parts of macOS that Apple doesn't document. A future version
+  could break those two.
+- This is an early version. The battery warnings, the full battery and the second display have been tested with made-up readings, not
+  yet with the real thing. If one looks wrong, please open an issue.
 
-## Building it
+---
+
+## Build it yourself
 
 You need Xcode or its command line tools. There's no project file.
 
 ```sh
-./build.sh      # build/Glow.app
-./test.sh       # draws every effect off screen and checks it
-./release.sh    # tests, builds, and packs dist/Glow-<version>.dmg
+./build.sh            # build/Glow.app
+./test.sh             # draws every effect off screen and checks it
+./release.sh          # tests, builds and packs dist/Glow-<version>.dmg
+./tools/pictures.sh   # makes the pictures on this page again
 ```
 
-The effects are one Metal shader in `src/LivingLight.swift`, with their timing in `LightScore` just below it. After changing one, `build/tools/Glow.app/Contents/MacOS/Glow --timings` prints how long each effect lasts and how much light it gives, which is how they're kept even.
+| Where | What |
+|---|---|
+| `src/LivingLight.swift` | The shader, the timing of each effect (`LightScore`) and the windows they're drawn in |
+| `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift` | Noticing that something happened |
+| `src/Settings.swift` | The settings window and its live previews |
+| `src/Tests.swift` | What `test.sh` checks |
 
-`release.sh` explains at the top how to sign and notarize with your own Developer ID.
+After changing an effect, run `build/tools/Glow.app/Contents/MacOS/Glow --timings`. It prints how long each one lasts and how much
+light it gives, which is how they're kept even. To sign and notarize with your own Developer ID, see the top of `release.sh`.
 
-## Thanks
+---
 
-The light engine and several of the effects come from [Veylit](https://github.com/code-savan/veylit), a much bigger app that does a lot more around the notch. Glow keeps the light and adds its own. Both are under the [MIT license](LICENSE).
+## Credits
+
+The light engine and several of the effects come from [Veylit](https://github.com/code-savan/veylit), the app I started from. If you
+want the notch to do more than glow, go and look at it.
+
+## License
+
+[MIT](LICENSE), for Veylit's code and for Glow's.
