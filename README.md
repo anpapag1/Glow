@@ -17,6 +17,28 @@
 
 ---
 
+## Install
+
+**With Homebrew:**
+
+```sh
+brew install --cask anpapag1/tap/glow
+```
+
+Glow isn't notarized by Apple, so the cask removes macOS's download flag and it opens right away. That also means macOS doesn't check
+it first; the source is all here if you'd rather look or build it yourself. Update with `brew upgrade --cask glow`.
+
+**With the DMG:**
+
+1. Download it from the [latest release](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
+2. Open Glow. macOS will block it the first time. Go to **System Settings › Privacy & Security**, scroll down and choose
+   **Open Anyway**.
+
+The settings open by themselves the first time. After that they're in the menu bar. To remove Glow, quit it and drag it to the Bin, or
+run `brew uninstall --cask glow`.
+
+---
+
 I recently bought a new MacBook and went looking for things to put on it. That's how I stumbled upon
 [Veylit](https://github.com/code-savan/veylit). It looked very nice, and I loved the animations and all the effects.
 
@@ -86,28 +108,6 @@ The second part of the loop is what you see when you unplug. Phones that share p
 | Battery | General |
 |---|---|
 | ![Battery](docs/images/settings-battery.png) | ![General](docs/images/settings-general.png) |
-
----
-
-## Install
-
-**With Homebrew:**
-
-```sh
-brew install --cask anpapag1/tap/glow
-```
-
-Glow isn't notarized by Apple, so the cask removes macOS's download flag and it opens right away. That also means macOS doesn't check
-it first; the source is all here if you'd rather look or build it yourself. Update with `brew upgrade --cask glow`.
-
-**With the DMG:**
-
-1. Download it from the [latest release](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
-2. Open Glow. macOS will block it the first time. Go to **System Settings › Privacy & Security**, scroll down and choose
-   **Open Anyway**.
-
-The settings open by themselves the first time. After that they're in the menu bar. To remove Glow, quit it and drag it to the Bin, or
-run `brew uninstall --cask glow`.
 
 ---
 
