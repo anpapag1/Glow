@@ -1,12 +1,13 @@
 // Lets an AI design effects and change the settings. It speaks MCP over standard input and output:
 //   Glow --mcp            a server, for an app that knows MCP
 //   Glow --tool <name>    one tool from the command line, with its arguments as JSON on standard input
+//   Glow --signal <name>  sets off the rules that wait for that signal
 // It opens no port and needs no network: the AI's app starts it, talks to it and closes it.
 // What it writes goes through the same checks as an effect somebody drops on the settings.
 import AppKit
 
 @MainActor enum MCP {
-    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play")
+    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal")
     private static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     struct Answer { var text: String, picture: Data? = nil }
@@ -16,32 +17,51 @@ import AppKit
     static func serve() -> Never {
         while let line = readLine() {
             guard !line.allSatisfy(\.isWhitespace) else { continue }
-            guard let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { reply(NSNull(), error: -32700, "That isn't a JSON-RPC message."); continue }
-            guard let id = message["id"], !(id is NSNull), let method = message["method"] as? String else { continue }     // nothing to answer
-            let params = message["params"] as? [String: Any] ?? [:]
-            autoreleasepool {
-                switch method {
-                case "initialize":
-                    let asked = params["protocolVersion"] as? String ?? ""
-                    reply(id, ["protocolVersion": versions.contains(asked) ? asked : versions[0], "capabilities": ["tools": [String: Any]()],
-                               "serverInfo": ["name": "glow", "title": "Glow", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"],
-                               "instructions": instructions])
-                case "ping": reply(id, [:])
-                case "tools/list": reply(id, ["tools": tools.map(\.listing)])
-                case "tools/call":
-                    let name = params["name"] as? String ?? ""
-                    guard let tool = tools.first(where: { $0.name == name }) else { reply(id, error: -32602, "There is no tool called \(name)."); return }
-                    do {
-                        let a = try tool.run(Arguments(params["arguments"] as? [String: Any] ?? [:]))
-                        var content: [[String: Any]] = [["type": "text", "text": a.text]]
-                        if let p = a.picture { content.append(["type": "image", "data": p.base64EncodedString(), "mimeType": "image/png"]) }
-                        reply(id, ["content": content, "isError": false])
-                    } catch { reply(id, ["content": [["type": "text", "text": say(error)]], "isError": true]) }
-                default: reply(id, error: -32601, "Glow doesn't know \(method).")
-                }
-            }
+            let given = parse(Data(line.utf8))
+            if let message = given as? [String: Any] { answer(message) }
+            else if let several = given as? [[String: Any]], !several.isEmpty {       // the version of March 2025 has these
+                batch = []
+                several.forEach(answer)
+                let all = batch ?? []
+                batch = nil
+                if !all.isEmpty { write(all) }
+            } else { reply(NSNull(), error: -32700, "That isn't a JSON-RPC message.") }
         }
         exit(0)
+    }
+
+    private static var batch: [[String: Any]]?
+
+    private static func answer(_ message: [String: Any]) {
+        guard let id = message["id"], !(id is NSNull), let method = message["method"] as? String else { return }     // nothing to answer
+        let params = message["params"] as? [String: Any] ?? [:]
+        autoreleasepool {
+            switch method {
+            case "initialize":
+                let asked = params["protocolVersion"] as? String ?? ""
+                reply(id, ["protocolVersion": versions.contains(asked) ? asked : versions[0], "capabilities": ["tools": [String: Any]()],
+                           "serverInfo": ["name": "glow", "title": "Glow", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"],
+                           "instructions": instructions])
+            case "ping": reply(id, [:])
+            case "tools/list": reply(id, ["tools": tools.map(\.listing)])
+            case "tools/call":
+                let name = params["name"] as? String ?? ""
+                guard let tool = tools.first(where: { $0.name == name }) else { reply(id, error: -32602, "There is no tool called \(name)."); return }
+                do {
+                    let a = try run(tool, params["arguments"] as? [String: Any] ?? [:])
+                    var content: [[String: Any]] = [["type": "text", "text": a.text]]
+                    if let p = a.picture { content.append(["type": "image", "data": p.base64EncodedString(), "mimeType": "image/png"]) }
+                    reply(id, ["content": content, "isError": false])
+                } catch { reply(id, ["content": [["type": "text", "text": say(error)]], "isError": true]) }
+            default: reply(id, error: -32601, "Glow doesn't know \(method).")
+            }
+        }
+    }
+
+    private static func run(_ tool: Tool, _ given: [String: Any]) throws -> Answer {
+        let known = (tool.input["properties"] as? [String: Any] ?? [:]).keys.sorted()
+        if let odd = given.keys.sorted().first(where: { !known.contains($0) }) { throw wrong("\(tool.name) doesn't take “\(odd)”. It takes: \(known.isEmpty ? "nothing" : known.joined(separator: ", ")).") }
+        return try tool.run(Arguments(given))
     }
 
     static func once(_ name: String) -> Never {
@@ -49,9 +69,9 @@ import AppKit
             print("Tools: " + tools.map(\.name).joined(separator: ", ")); exit(2)
         }
         let input = isatty(0) == 1 ? Data() : FileHandle.standardInput.readDataToEndOfFile()
-        guard let given = input.allSatisfy({ $0 <= 32 }) ? [:] : try? JSONSerialization.jsonObject(with: input) as? [String: Any] else { print("The arguments aren't a JSON object."); exit(2) }
+        guard let given = input.allSatisfy({ $0 <= 32 }) ? [:] : parse(input) as? [String: Any] else { print("The arguments aren't a JSON object."); exit(2) }
         do {
-            let a = try tool.run(Arguments(given))
+            let a = try run(tool, given)
             print(a.text)
             if let p = a.picture {
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("glow-\(UUID().uuidString.prefix(8)).png")
@@ -61,11 +81,17 @@ import AppKit
         } catch { print(say(error)); exit(1) }
     }
 
+    /// A number too large to hold, 1e999, reads as infinity, and writing that back would end the program.
+    private static func parse(_ d: Data) -> Any? {
+        (try? JSONSerialization.jsonObject(with: d)).flatMap { JSONSerialization.isValidJSONObject($0) ? $0 : nil }
+    }
+
     private static func say(_ e: Error) -> String { (e as? Problem)?.text ?? e.localizedDescription }
     private static func reply(_ id: Any, _ result: [String: Any]) { send(["jsonrpc": "2.0", "id": id, "result": result]) }
     private static func reply(_ id: Any, error: Int, _ text: String) { send(["jsonrpc": "2.0", "id": id, "error": ["code": error, "message": text]]) }
-    private static func send(_ m: [String: Any]) {
-        guard let d = try? JSONSerialization.data(withJSONObject: m, options: [.withoutEscapingSlashes]) else { return }
+    private static func send(_ m: [String: Any]) { if batch != nil { batch?.append(m) } else { write(m) } }
+    private static func write(_ m: Any) {
+        guard JSONSerialization.isValidJSONObject(m), let d = try? JSONSerialization.data(withJSONObject: m, options: [.withoutEscapingSlashes]) else { return }
         FileHandle.standardOutput.write(d + [10])
     }
 
@@ -75,7 +101,7 @@ import AppKit
         let name: String, title: String, about: String, input: [String: Any], reads: Bool
         let run: @MainActor (Arguments) throws -> Answer
         var listing: [String: Any] {
-            ["name": name, "title": title, "description": about, "inputSchema": input, "annotations": ["title": title, "readOnlyHint": reads, "destructiveHint": false, "openWorldHint": false]]
+            ["name": name, "title": title, "description": about, "inputSchema": input, "annotations": ["title": title, "readOnlyHint": reads, "destructiveHint": ["remove_rule", "save_effect"].contains(name), "openWorldHint": false]]
         }
     }
 
@@ -115,7 +141,8 @@ import AppKit
     Glow plays short light effects at the edge of a Mac's screen when something is plugged in, the battery changes or the Mac wakes up. \
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
-    save_effect, customise and change_settings change the person's Mac: do what they asked for and say what you changed.
+    To play something when an app opens, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
+    Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
 
     /// The cards, by names that are easy to say.
@@ -156,7 +183,7 @@ import AppKit
             return Answer(text: "Added “\(p.manifest.name)” (\(p.id)) in \(home.path). " + (p.manifest.kind == .wake ? "To use it: change_settings with wake_effect \"\(p.id)\"." : "To use it: customise with a card and effect \"\(p.id)\"."), picture: picture(p, out: false, Look()))
         },
         Tool(name: "customise", title: "Change an effect", about: "Changes what a card plays or how: another effect, its colours, strength, speed, or an added effect's own controls. Only what you give is changed. reset: true puts the card back first.",
-             input: object(["card": string("A card (\(cards.map(\.name).joined(separator: ", "))), or a wake effect: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")) or the id of an added one"),
+             input: object(["card": string("A card (\(cards.map(\.name).joined(separator: ", "))), or a wake effect: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")) or the id of an added one, or a rule as rule:<id>"),
                             "effect": string("Cards only: the id of an added effect, the name of another card to play its effect, or “own”"),
                             "colours": ["type": "array", "items": ["type": "string"], "maxItems": 2, "description": "One or two colours like #FF8800: by the cable, and at the far end. An empty list for its own."] as [String: Any],
                             "strength": number("1 is normal", Look.strengths), "speed": number("1 is normal", Look.speeds),
@@ -168,14 +195,85 @@ import AppKit
                             "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
+        Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
+        Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
+             input: object(["id": string("Of the rule to change, without “rule:”"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
+                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off")]), reads: false, run: setRule),
+        Tool(name: "remove_rule", title: "Remove a rule", about: "Removes a rule for good. Only when the person asked for it.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: false) { a in
+            Rules.shared.reload(); Looks.shared.reload()
+            let id = try a.need("id")
+            guard let r = Rules.shared.rule(id) else { throw wrong("There is no rule with the id “\(id)”.") }
+            Rules.shared.remove(id); tell()
+            return Answer(text: "Removed: \(r.effect.title)")
+        },
+        Tool(name: "send_signal", title: "Send a signal", about: "Sets off the rules that wait for a signal, on the person's screen. Glow has to be running.", input: object(["name": string("The signal's name")], ["name"]), reads: false) { a in try post(a.need("name")) },
         Tool(name: "play", title: "Play on the screen", about: "Plays a card or a wake effect once on the person's real screen, as it is set. Glow has to be running. Only when they ask to see it.",
              input: object(["card": string("As in customise")], ["card"]), reads: false) { a in
             let id = try card(a.need("card"))
-            guard !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty else { throw Problem("Glow isn't running. Ask the person to open it.", "Glow isn't running. Ask the person to open it.") }
+            guard P.livingLight else { throw wrong("All effects are off; change_settings turns them on with effects.") }
+            guard running else { throw Problem("Glow isn't running. Ask the person to open it.", "Glow isn't running. Ask the person to open it.") }
             DistributedNotificationCenter.default().postNotificationName(play, object: id, userInfo: nil, deliverImmediately: true)
             return Answer(text: "Asked Glow to play it.")
         },
     ]
+
+    // MARK: rules
+
+    static func signalCommand(_ name: String) -> String { "'\(program)' --signal \(name)" }
+
+    private static var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty }
+
+    @discardableResult private static func post(_ name: String) throws -> Answer {
+        Rules.shared.reload()
+        guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }) else {
+            throw Problem("Κανένας κανόνας δεν περιμένει το σήμα «\(name)».", "No rule is waiting for the signal “\(name)”.")
+        }
+        guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
+        DistributedNotificationCenter.default().postNotificationName(signal, object: name, userInfo: nil, deliverImmediately: true)
+        return Answer(text: "Sent.")
+    }
+
+    /// From the command line. Says nothing when it's fine, so that it can sit at the end of any script.
+    static func send(_ name: String) -> Never {
+        do { try post(name); exit(0) } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
+    }
+
+    private static func options(_ a: Arguments) throws -> Answer {
+        // The list of open apps only moves on while the run loop runs, and this program spends its time waiting for a line.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { a in a.bundleIdentifier.map { "- \($0): \(a.localizedName ?? $0)" } }.sorted()
+        return Answer(text: "Kinds:\n- app: value is a bundle id\n- device: value is an id from the list below\n- camera, microphone, wifi, vpn: no value\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+    }
+
+    private static func setRule(_ a: Arguments) throws -> Answer {
+        Rules.shared.reload()
+        let id = try a.text("id"), old = id.flatMap(Rules.shared.rule)
+        if id != nil, old == nil { throw wrong("There is no rule with the id “\(id!)”. Leave the id out for a new one.") }
+        guard var r = try old ?? a.text("kind").flatMap(When.Kind.init(rawValue:)).map({ Rule(id: Rules.shared.newID(), name: "", when: When($0)) }) else { throw wrong("“kind” has to be one of \(When.Kind.allCases.map(\.rawValue).joined(separator: ", ")).") }
+        if old != nil, let k = try a.text("kind") {
+            guard let kind = When.Kind(rawValue: k) else { throw wrong("There is no kind “\(k)”.") }
+            if kind != r.when.kind { r.when = When(kind) }
+        }
+        if let v = try a.text("value"), v != r.when.value {
+            r.when.value = v
+            r.when.label = r.when.kind == .device ? USB.devices().first { $0.id == v }?.name ?? (v.hasPrefix("bt:") ? String(v.dropFirst(3)) : nil)
+                : r.when.kind == .app ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: v).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } : nil
+        }
+        if let e = try a.flag("ends") {
+            guard !e || r.when.hasEnd else { throw wrong("“ends” doesn't go with \(r.when.kind.rawValue).") }
+            r.when.ends = e
+        }
+        if let n = try a.text("name") { r.name = String(n.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+        if let on = try a.flag("on") { r.on = on }
+        try Rules.shared.set(r)
+        tell()
+        return Answer(text: "Done. " + line(r) + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
+    }
+
+    private static func line(_ r: Rule) -> String {
+        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+    }
 
     // MARK: what they do
 
@@ -207,6 +305,11 @@ import AppKit
     private static func card(_ name: String) throws -> String {
         if let c = cards.first(where: { $0.name == name }) { return c.id }
         if WakeStyle(rawValue: name) != nil { return name }
+        if name.hasPrefix("rule:") {
+            Rules.shared.reload()
+            guard Rules.shared.rule(String(name.dropFirst(5))) != nil else { throw wrong("There is no rule “\(name)”. get_settings lists them.") }
+            return name
+        }
         guard Plugins.home(of: name) != nil else { throw wrong("There is no card “\(name)”. The cards: \(cards.map(\.name).joined(separator: ", ")). The wake effects: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), and added ones by id.") }
         return "plugin:" + (try added(name, .wake)).id
     }
@@ -225,7 +328,7 @@ import AppKit
     }
 
     private static func customise(_ a: Arguments) throws -> Answer {
-        let id = try card(a.need("card")), wake = !cards.contains { $0.id == id }
+        let id = try card(a.need("card")), wake = !cards.contains { $0.id == id } && !id.hasPrefix("rule:")
         Looks.shared.reload()
         var look = try a.flag("reset") == true ? Look() : Looks.shared[id]
         if let e = try a.text("effect") {
@@ -301,7 +404,9 @@ import AppKit
         var s = switches.map { "\($0.0): \(P.bool($0.1, true))" }
         s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("wake_effect: \(name(P.wakeStyle))")
         s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
-        let wakes = Looks.shared.changedIDs.filter { id in !cards.contains { $0.id == id } }.sorted()
+        Rules.shared.reload()
+        if !Rules.shared.all.isEmpty { s.append("\nRules:"); s += Rules.shared.all.map { "- " + line($0) } }
+        let wakes = Looks.shared.changedIDs.filter { id in !id.hasPrefix("rule:") && !cards.contains { $0.id == id } }.sorted()
         if !wakes.isEmpty { s.append("\nChanged wake effects:"); s += wakes.map { "- " + line($0) } }
         return s.joined(separator: "\n")
     }
@@ -345,7 +450,12 @@ import AppKit
 
     // MARK: getting connected
 
-    static var program: String { Bundle.main.executablePath ?? "/Applications/Glow.app/Contents/MacOS/Glow" }
+    /// Opened from the disk image, or from a folder macOS hides it in until it is moved, its own path won't be there tomorrow.
+    static var program: String {
+        let home = "/Applications/Glow.app/Contents/MacOS/Glow"
+        guard let here = Bundle.main.executablePath, !here.contains("/AppTranslocation/"), !here.hasPrefix("/Volumes/") else { return home }
+        return here
+    }
     static var claudeCode: String { "claude mcp add --scope user glow -- '\(program)' --mcp" }
     static var config: String { "{\n  \"mcpServers\": {\n    \"glow\": {\n      \"command\": \"\(program)\",\n      \"args\": [\"--mcp\"]\n    }\n  }\n}" }
 
@@ -367,7 +477,7 @@ import AppKit
            To keep Glow connected from now on: \(claudeCode)
         3. If you can do neither, write the two files, effect.json and effect.metal, each in full in its own code block. I'll press New effect in Glow's settings and paste them in.
 
-        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
+        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. To play it when something else happens (an app opens, one certain device, a time of day, a script that finishes), use rule_options and set_rule. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
 
         ----- The guide -----
 

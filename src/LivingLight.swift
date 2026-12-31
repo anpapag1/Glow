@@ -971,9 +971,9 @@ final class LivingLight: NSObject {
 
     /// Plays what a card has been set to. `own` is its own effect.
     @discardableResult
-    func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil) -> Bool {
+    func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil) -> Bool {
         let s = Shown.of(id, own, out: out)
-        var from = side(for: id, out: out)
+        var from = known ?? side(for: id, out: out)
         if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
         // Without a cable, a card's own effect has always been drawn for side 0.
         return play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam)
@@ -994,6 +994,14 @@ final class LivingLight: NSObject {
         guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
         if let side { usbSide = side }
         if show(Effect.key(kind), .usb(kind: kind, out: out), out: out), !Self.gentle { cableShown = (kind, out) }
+    }
+
+    /// Whether a rule may play now, leaving aside what is on screen.
+    var hearsRules: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && IslandController.shared?.quietForLight == false }
+
+    /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
+    func play(_ r: Rule, side: Float) -> Bool {
+        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, r.effect.into, side: side)
     }
 
     /// Where the USB-C charger is.

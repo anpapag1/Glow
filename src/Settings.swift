@@ -43,7 +43,7 @@ struct Effect: Identifiable {
     @MainActor static var wakes: [Effect] { WakeStyle.allCases.map(wake) + Plugins.shared.wakes.map(plugin) }
 
     /// Any card there is, by its id.
-    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } }
+    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? Rules.shared.all.first { $0.key == id }?.effect }
 
     /// The same card with what it has been set to play.
     @MainActor var shown: Effect {
@@ -176,7 +176,7 @@ struct EffectPreview: View {
     }
 
     @ViewBuilder private func frame(_ moment: (LightScore.Reaction, Double)?, _ look: Look, _ e: Effect) -> some View {
-        if let moment, let image = stage.image(moment.0, at: moment.1, look: look, from: effect.id == Displays.key ? 1 : e.into.isWake || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0) {
+        if let moment, let image = stage.image(moment.0, at: moment.1, look: look, from: effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0) {
             Image(decorative: image, scale: 1).resizable()
         } else {
             Color.clear
@@ -244,7 +244,7 @@ private struct PlayHint: View {
 }
 
 /// Lit when the effect has been changed.
-private struct CustomizeButton: View {
+struct CustomizeButton: View {
     let id: String, title: String, action: () -> Void
     @ObservedObject private var looks = Looks.shared
     var body: some View {
@@ -366,13 +366,14 @@ private struct GeneralPage: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, effects, general
+    case wake, connections, battery, rules, effects, general
 
     var title: String {
         switch self {
         case .wake: t("Ξύπνημα", "Waking up")
         case .connections: t("Συνδέσεις", "Connections")
         case .battery: t("Μπαταρία", "Battery")
+        case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
         case .general: t("Γενικά", "General")
         }
@@ -382,6 +383,7 @@ private enum Page: String, CaseIterable {
         case .wake: "sunrise.fill"
         case .connections: "cable.connector"
         case .battery: "battery.75percent"
+        case .rules: "bolt.fill"
         case .effects: "sparkles"
         case .general: "gearshape"
         }
@@ -417,6 +419,7 @@ struct SettingsView: View {
                         case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { editing = e.id } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { editing = e.id } } }
                         case .battery: grid { ForEach(Effect.battery) { e in Card(e) { editing = e.id } } }
+                        case .rules: RulesPage { editing = $0.key }
                         case .effects: EffectsPage()
                         case .general: GeneralPage()
                         } }
@@ -468,6 +471,7 @@ struct SettingsView: View {
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
+        case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
         }

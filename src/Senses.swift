@@ -1,0 +1,270 @@
+// What the rules listen to. Each of these is only on while some rule needs it, and none asks for a permission:
+// they say that a camera or a network is in use, never what is in it.
+import AppKit
+import CoreAudio
+import CoreMediaIO
+import Network
+import SystemConfiguration
+
+@MainActor final class Senses {
+    static let shared = Senses()
+    private(set) var listening = false
+    private var apps: Apps?
+    private var camera: Camera?, microphone: Microphone?, wifi: WiFi?, vpn: VPN?
+    private var timer: Timer?, since = Date()
+
+    /// Turns on what the rules need and turns off the rest. Call it again when they change.
+    func listen() {
+        listening = true
+        let kinds = Set(Rules.shared.all.filter(\.on).map(\.when.kind))
+        func hear(_ kind: When.Kind) -> @MainActor (Bool) -> Void {
+            { on in
+                // Networks and cameras drop out in sleep and come back by themselves.
+                guard !LivingLight.lock.justWoke(8) else { return }
+                Rules.shared.happened(kind, ends: !on)
+            }
+        }
+        if kinds.contains(.camera) { camera = camera ?? Camera(hear(.camera)) } else { camera = nil }
+        if kinds.contains(.microphone) { microphone = microphone ?? Microphone(hear(.microphone)) } else { microphone = nil }
+        if kinds.contains(.wifi) { wifi = wifi ?? WiFi(hear(.wifi)) } else { wifi = nil }
+        if kinds.contains(.vpn) { vpn = vpn ?? VPN(hear(.vpn)) } else { vpn = nil }
+        if kinds.contains(.app) { apps = apps ?? Apps { Rules.shared.happened(.app, $0, ends: $1) } } else { apps = nil }
+        plan()
+    }
+
+    /// The Mac woke up or was unlocked: "every 50 minutes" is about time spent in front of it.
+    func woke() { since = Date(); if listening { plan() } }
+    func clockChanged() {
+        NSTimeZone.resetSystemTimeZone()
+        since = min(since, Date())
+        if listening { plan() }
+    }
+
+    // MARK: time
+
+    /// The next moment a rule about time falls due after `now`, and which rules those are.
+    nonisolated static func next(_ rules: [Rule], after now: Date, since: Date, calendar: Calendar = .current) -> (at: Date, rules: [Rule])? {
+        let due: [(Date, Rule)] = rules.filter(\.on).compactMap { r in
+            if let m = r.when.clock { return calendar.nextDate(after: now, matching: DateComponents(hour: m / 60, minute: m % 60, second: 0), matchingPolicy: .nextTime).map { ($0, r) } }
+            guard r.when.kind == .every, let n = Int(r.when.value), n > 0 else { return nil }
+            let step = Double(n) * 60, passed = max(0, now.timeIntervalSince(since))
+            return (since.addingTimeInterval((floor(passed / step) + 1) * step), r)
+        }
+        guard let first = due.map(\.0).min() else { return nil }
+        return (first, due.filter { $0.0.timeIntervalSince(first) < 1 }.map(\.1))
+    }
+
+    private func plan() {
+        timer?.invalidate(); timer = nil
+        guard let next = Self.next(Rules.shared.all, after: Date(), since: since) else { return }
+        let t = Timer(fire: next.at, interval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                // Late means that the Mac was asleep; then the moment has passed.
+                if Date().timeIntervalSince(next.at) < 60 {
+                    for r in next.rules where Rules.shared.happened(r.when.kind, r.when.value) { break }
+                }
+                Senses.shared.plan()
+            }
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+}
+
+/// Calls back when an answer changes, once it has held still for a moment. What already holds at the start is not news.
+@MainActor private final class Settled {
+    private var known: Bool?, waiting: DispatchWorkItem?
+    private let delay: Double, changed: @MainActor (Bool) -> Void
+    init(_ delay: Double, _ changed: @escaping @MainActor (Bool) -> Void) { self.delay = delay; self.changed = changed }
+
+    func now(_ on: Bool) {
+        guard let was = known else { known = on; return }
+        waiting?.cancel(); waiting = nil
+        guard on != was else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.known = on; self?.changed(on) } }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    deinit { waiting?.cancel() }
+}
+
+/// Apps that open and close, the ones in the menu bar too, which NSWorkspace sends no notification for.
+@MainActor final class Apps {
+    private var watching: NSKeyValueObservation?, known: Set<String> = []
+    private static var open: Set<String> { Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)) }
+
+    init(_ changed: @escaping @MainActor (_ id: String, _ closed: Bool) -> Void) {
+        known = Self.open
+        watching = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let was = self.known, now = Self.open
+                    self.known = now
+                    for id in now.subtracting(was).sorted() { changed(id, false) }
+                    for id in was.subtracting(now).sorted() { changed(id, true) }
+                }
+            }
+        }
+    }
+}
+
+@MainActor private final class WiFi {
+    private let monitor = NWPathMonitor(requiredInterfaceType: .wifi), state: Settled
+    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(1.5, changed)
+        monitor.pathUpdateHandler = { [weak self] path in MainActor.assumeIsolated { self?.state.now(path.status == .satisfied) } }
+        monitor.start(queue: .main)
+    }
+    deinit { monitor.cancel() }
+}
+
+/// A tunnel with an IPv4 address of its own. macOS keeps several without one, for its own use.
+@MainActor private final class VPN {
+    private let state: Settled
+    private var store: SCDynamicStore?, source: CFRunLoopSource?
+    private static let pattern = "State:/Network/Interface/(utun|ipsec|ppp)[0-9]+/IPv4" as CFString
+
+    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(1.5, changed)
+        var context = SCDynamicStoreContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        store = SCDynamicStoreCreate(nil, "Glow VPN" as CFString, { _, _, info in
+            guard let info else { return }
+            MainActor.assumeIsolated { Unmanaged<VPN>.fromOpaque(info).takeUnretainedValue().look() }
+        }, &context)
+        guard let store else { return }
+        SCDynamicStoreSetNotificationKeys(store, nil, [Self.pattern] as CFArray)
+        source = SCDynamicStoreCreateRunLoopSource(nil, store, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        look()
+    }
+    private func look() { state.now((SCDynamicStoreCopyKeyList(store, Self.pattern) as? [String])?.isEmpty == false) }
+    deinit { if let source { CFRunLoopSourceInvalidate(source) } }
+}
+
+// Functions and not blocks: Swift wraps a block anew each time it is passed, so the system never finds the one to remove.
+// They are called on the system's own threads.
+private func cameraChanged(_: CMIOObjectID, _: UInt32, _: UnsafePointer<CMIOObjectPropertyAddress>?, _: UnsafeMutableRawPointer?) -> OSStatus {
+    DispatchQueue.main.async { MainActor.assumeIsolated { Camera.current?.look() } }
+    return noErr
+}
+private func microphoneChanged(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioObjectPropertyAddress>, _: UnsafeMutableRawPointer?) -> OSStatus {
+    DispatchQueue.main.async { MainActor.assumeIsolated { Microphone.current?.look() } }
+    return noErr
+}
+
+/// Whether any app is using a camera.
+@MainActor private final class Camera {
+    private let state: Settled
+    private var heard: [(id: CMIOObjectID, address: CMIOObjectPropertyAddress)] = []
+    fileprivate static weak var current: Camera?
+
+    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(0.5, changed)
+        Self.current = self
+        listen(CMIOObjectID(kCMIOObjectSystemObject), Self.address(kCMIOHardwarePropertyDevices))
+        look()
+    }
+
+    private static func address(_ s: Int) -> CMIOObjectPropertyAddress {
+        CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(s), mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal), mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+    }
+
+    private func listen(_ id: CMIOObjectID, _ address: CMIOObjectPropertyAddress) {
+        guard !heard.contains(where: { $0.id == id }) else { return }
+        var a = address
+        if CMIOObjectAddPropertyListener(id, &a, cameraChanged, nil) == noErr { heard.append((id, a)) }
+    }
+
+    fileprivate func look() {
+        var a = Self.address(kCMIOHardwarePropertyDevices), size: UInt32 = 0, used: UInt32 = 0
+        let system = CMIOObjectID(kCMIOObjectSystemObject)
+        guard CMIOObjectGetPropertyDataSize(system, &a, 0, nil, &size) == noErr else { return }
+        var ids = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
+        guard ids.isEmpty || CMIOObjectGetPropertyData(system, &a, 0, nil, size, &used, &ids) == noErr else { return }
+        heard.removeAll { h in h.id != system && !ids.contains(h.id) }
+        var on = false
+        for id in ids {
+            var running = Self.address(kCMIODevicePropertyDeviceIsRunningSomewhere), value: UInt32 = 0
+            listen(id, running)
+            if CMIOObjectGetPropertyData(id, &running, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value) == noErr, value != 0 { on = true }
+        }
+        state.now(on)
+    }
+    deinit { for var h in heard { CMIOObjectRemovePropertyListener(h.id, &h.address, cameraChanged, nil) } }
+}
+
+/// Whether any app is listening to a microphone. Looks at the apps and not at the devices, which also run for playing sound.
+@MainActor final class Microphone {
+    fileprivate let state: Settled
+    private var heard: [(id: AudioObjectID, address: AudioObjectPropertyAddress)] = []
+    fileprivate static weak var current: Microphone?
+
+    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(0.5, changed)
+        Self.current = self
+        listen(AudioObjectID(kAudioObjectSystemObject), Self.address(kAudioHardwarePropertyProcessObjectList))
+        look()
+    }
+
+    private static func address(_ s: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: s, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private func listen(_ id: AudioObjectID, _ address: AudioObjectPropertyAddress) {
+        guard !heard.contains(where: { $0.id == id }) else { return }
+        var a = address
+        if AudioObjectAddPropertyListener(id, &a, microphoneChanged, nil) == noErr { heard.append((id, a)) }
+    }
+
+    /// Parts of macOS listen all the time, for Siri and the like; that isn't someone using the microphone.
+    private static func isSystem(_ id: AudioObjectID) -> Bool {
+        var a = address(kAudioProcessPropertyPID), pid: pid_t = 0, size = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &pid) == noErr else { return false }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+        return isSystem(path: String(cString: path))
+    }
+
+    /// FaceTime and Safari listen by way of such a part, so those two do count.
+    static func isSystem(path: String) -> Bool {
+        guard !path.contains("avconferenced"), !path.contains("WebKit") else { return false }
+        return ["/System/Library/", "/usr/libexec/", "/usr/sbin/"].contains { path.hasPrefix($0) }
+    }
+
+    fileprivate func look() {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var a = Self.address(kAudioHardwarePropertyProcessObjectList), size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &size) == noErr else { return }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard ids.isEmpty || AudioObjectGetPropertyData(system, &a, 0, nil, &size, &ids) == noErr else { return }
+        heard.removeAll { h in h.id != system && !ids.contains(h.id) }
+        var on = false
+        for id in ids {
+            var running = Self.address(kAudioProcessPropertyIsRunningInput), value: UInt32 = 0, n = UInt32(MemoryLayout<UInt32>.size)
+            listen(id, running)
+            if AudioObjectGetPropertyData(id, &running, 0, nil, &n, &value) == noErr, value != 0, !Self.isSystem(id) { on = true }
+        }
+        state.now(on)
+    }
+    deinit { for var h in heard { AudioObjectRemovePropertyListener(h.id, &h.address, microphoneChanged, nil) } }
+}
+
+#if TOOLS
+extension Senses {
+    /// What each sense says now, for checking by hand.
+    static func list() {
+        var said: [String] = []
+        let all: [AnyObject] = [Camera { said.append("camera \($0)") }, Microphone { said.append("microphone \($0)") }, WiFi { said.append("wifi \($0)") }, VPN { said.append("vpn \($0)") }]
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let names = ["camera", "microphone", "wifi", "vpn"]
+        for (n, s) in zip(names, [(all[0] as! Camera).on, (all[1] as! Microphone).on, (all[2] as! WiFi).on, (all[3] as! VPN).on]) { print("\(n):", s.map { $0 ? "in use" : "off" } ?? "unknown") }
+    }
+}
+extension Settled { var current: Bool? { known } }
+extension Camera { var on: Bool? { state.current } }
+extension Microphone { fileprivate var on: Bool? { state.current } }
+extension WiFi { var on: Bool? { state.current } }
+extension VPN { var on: Bool? { state.current } }
+#endif

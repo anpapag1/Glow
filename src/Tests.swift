@@ -20,7 +20,7 @@ import Metal
     static func run(_ part: String?) -> Never {
         if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); settings(); looks(); manifests() }
+        if rules { battery(); seams(); settings(); looks(); manifests(); rules_() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")
@@ -102,6 +102,35 @@ import Metal
             check(abs(own.darkest - dyed.darkest) <= 3 || !r.isWake, "\(r): painting it changes the cover")
             let sum = dyed.sums
             check(sum.r >= sum.g && sum.r >= sum.b, "\(r): painted red it isn't red (\(sum))")
+        }
+    }
+
+    // MARK: rules
+
+    private static func rules_() {
+        let good: [When] = [When(.signal, "build-done"), When(.device, "05ac:12a8"), When(.app, "com.apple.Music", ends: true), When(.camera), When(.time, "18:00"), When(.time, "7:05"), When(.every, "50")]
+        for w in good { check(w.problem == nil, "rule \(w) is refused") }
+        for w in [When(.signal, ""), When(.signal, "a b"), When(.signal, "x;rm"), When(.signal, "x\n"), When(.device), When(.app), When(.time, "25:00"), When(.time, "18"), When(.time, "-1:00"), When(.every, "1"), When(.every, "x")] { check(w.problem != nil, "rule \(w) is accepted") }
+        let r = Rule(id: "a", name: "A", when: good[2])
+        check((try? JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(r))) == r, "a rule doesn't survive being saved")
+
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Athens")!
+        func at(_ d: Int, _ h: Int, _ m: Int, _ s: Int = 0, month: Int = 6) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d, hour: h, minute: m, second: s))! }
+        let six = Rule(id: "six", name: "", when: When(.time, "18:00")), often = Rule(id: "often", name: "", when: When(.every, "50"))
+        func next(_ rules: [Rule], _ now: Date, since: Date) -> (Date, [String])? { Senses.next(rules, after: now, since: since, calendar: cal).map { ($0.at, $0.rules.map(\.id)) } }
+        check(next([six], at(1, 12, 0), since: at(1, 9, 0)).map { $0 == (at(1, 18, 0), ["six"]) } == true, "six o'clock today")
+        check(next([six], at(1, 18, 0), since: at(1, 9, 0))?.0 == at(2, 18, 0), "six o'clock doesn't come twice")
+        check(next([often], at(1, 9, 0), since: at(1, 9, 0))?.0 == at(1, 9, 50) && next([often], at(1, 9, 50), since: at(1, 9, 0))?.0 == at(1, 10, 40), "every 50 minutes")
+        check(next([six, often], at(1, 17, 20), since: at(1, 16, 20)).map { $0 == (at(1, 18, 0), ["six", "often"]) } == true, "two at once")
+        var off = six; off.on = false
+        check(next([off], at(1, 12, 0), since: at(1, 9, 0)) == nil, "a rule that is off still has a time")
+        // The clocks go forward from 3 to 4 on this night, so 3:30 doesn't exist.
+        check(next([Rule(id: "n", name: "", when: When(.time, "3:30"))], at(29, 1, 0, month: 3), since: at(29, 0, 0, month: 3))?.0 == at(29, 4, 0, month: 3), "a time that is skipped by the clocks")
+
+        for (path, system) in [("/System/Library/CoreServices/MediaRemoteUIService.app/Contents/MacOS/MediaRemoteUIService", true), ("/usr/libexec/corespeechd", true), ("/usr/libexec/avconferenced", false),
+                               ("/Applications/zoom.us.app/Contents/MacOS/zoom.us", false), ("/System/Applications/VoiceMemos.app/Contents/MacOS/VoiceMemos", false),
+                               ("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU", false)] {
+            check(Microphone.isSystem(path: path) == system, "who is listening: \(path)")
         }
     }
 
@@ -226,6 +255,27 @@ import Metal
         check(Shown.of(card, into).reaction == into, "a plugin that is gone leaves its card with nothing")
         Looks.shared[card] = Look()
         check(!Looks.shared.isChanged(card), "a look that was put back is still kept")
+
+        // Rules: which one an event wakes, and that taking one away takes its look too.
+        P.defaults.removeObject(forKey: "rules"); Rules.shared.reload()
+        let rules = Rules.shared
+        try! rules.set(Rule(id: "mine", name: "My drive", when: When(.device, "1234:5678")))
+        try! rules.set(Rule(id: "zoom", name: "", when: When(.app, "us.zoom.xos", ends: true)))
+        try! rules.set(Rule(id: "cam", name: "", on: false, when: When(.camera)))
+        check(rules.matching(.device, "1234:5678").map(\.id) == ["mine"] && rules.matching(.device, "1234:5679").isEmpty && rules.matching(.device, "1234:5678", ends: true).isEmpty, "rules for a device")
+        check(rules.matching(.app, "us.zoom.xos").isEmpty && rules.matching(.app, "us.zoom.xos", ends: true).map(\.id) == ["zoom"], "rules for an app")
+        let drive = rules.rule("mine")!, zoom = rules.rule("zoom")!, now = Date()
+        check(!rules.rests(zoom, at: now), "a rule rests before it has played")
+        rules.note("zoom", at: now); rules.note("mine", at: now)
+        check(rules.rests(zoom, at: now + 4.9) && !rules.rests(zoom, at: now + 5) && !rules.rests(zoom, at: now - 60) && !rules.rests(drive, at: now + 1), "the pause between two plays")
+        check(rules.matching(.camera).isEmpty, "a rule that is off is woken")
+        Looks.shared["rule:mine"].effect = "plugin:glow.tide"
+        check(Effect.any("rule:mine")?.shown.into != LightScore.Reaction.glow(warm: false), "a rule doesn't play what it was given")
+        rules.remove("mine")
+        check(rules.rule("mine") == nil && !Looks.shared.isChanged("rule:mine"), "removing a rule")
+        P.defaults.set(#"[{"id":"new","name":"","on":true,"when":{"kind":"telepathy"}},{"id":"ok","name":"","on":true,"when":{"kind":"wifi"}}]"#, forKey: "rules"); rules.reload()
+        check(rules.all.map(\.id) == ["ok"], "a rule from a newer Glow takes the others with it")
+        P.defaults.removeObject(forKey: "rules"); rules.reload()
 
         // The same id again: the old folder, with whatever else was in it, is in the Bin and not lost.
         let mine = home.appendingPathComponent("glow.tide.gloweffect"), other = bin.deletingLastPathComponent().appendingPathComponent("other.gloweffect")

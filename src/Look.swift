@@ -70,6 +70,7 @@ extension Comparable {
         get { all[id] ?? Look() }
         set {
             guard newValue != self[id] else { return }
+            reload()                     // so that a change an AI made a moment ago stays
             all[id] = newValue == Look() ? nil : newValue
             if let data = try? JSONEncoder().encode(all) { P.defaults.set(String(decoding: data, as: UTF8.self), forKey: "looks") }
         }

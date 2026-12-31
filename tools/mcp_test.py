@@ -31,10 +31,16 @@ check(ask("initialize", {"protocolVersion": "2025-06-18"})["result"]["protocolVe
 check(ask("initialize", {"protocolVersion": "1999"})["result"]["protocolVersion"] == "2025-11-25", "an unknown version")
 check(ask("nonsense")["error"]["code"] == -32601, "an unknown method")
 check(ask("tools/call", {"name": "nonsense"})["error"]["code"] == -32602, "an unknown tool")
+for huge in ('{"jsonrpc":"2.0","id":-1e400,"method":"ping"}', '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"check_effect","arguments":{"json":{"duration":-1e400},"metal":""}}}'):
+    server.stdin.write(huge + "\n"); server.stdin.flush()
+    check(json.loads(server.stdout.readline() or "{}").get("error", {}).get("code") == -32700, "a number that is too large")
+server.stdin.write('[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/x"},{"jsonrpc":"2.0","id":2,"method":"ping"}]\n'); server.stdin.flush()
+check([m["id"] for m in json.loads(server.stdout.readline())] == [1, 2], "several messages at once")
+refused("an argument that doesn't exist", "colours", "customise", card="usb-stick", colors=["#FF0000"])
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 9, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 13, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -66,6 +72,22 @@ refused("too strong", "from 0.4", "change_settings", strength=50)
 refused("nothing", "Nothing", "change_settings")
 refused("an edge effect for waking", "waking", "change_settings", wake_effect="test.rain")
 call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
+ok, text, _ = call("rule_options")
+check(ok and "Open apps:" in text and "--signal" in text, "what rules can wait for")
+ok, text, _ = call("set_rule", kind="signal", value="build-done", name="Build")
+check(ok and "rule:" in text and "--signal build-done" in text, f"adding a rule: {text}")
+rule = text.split("rule:")[1].split()[0]
+check("test.rain" in call("customise", card="rule:" + rule, effect="test.rain")[1] and "build-done; plays test.rain" in call("get_settings")[1], "giving a rule an effect")
+refused("a bad signal", "lowercase", "set_rule", kind="signal", value="a; rm -rf")
+refused("a bad time", "18:00", "set_rule", kind="time", value="late")
+refused("an end that makes no sense", "ends", "set_rule", id=rule, ends=True)
+refused("an unknown rule", "no rule", "set_rule", id="nobody", on=False)
+refused("a signal nobody waits for", "No rule", "send_signal", name="nothing")
+refused("a signal with Glow closed", "running", "send_signal", name="build-done")
+check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")
+check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
+r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
+check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")
 server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")
 
 # The same from the command line.

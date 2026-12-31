@@ -6,12 +6,12 @@ import IOKit.usb
 @MainActor final class USB {
     static let shared = USB()
     private var port: IONotificationPortRef?
-    private var known: [UInt64: (kind: CableKind, side: Float)] = [:]        // what each attached device turned out to be
+    private var known: [UInt64: (kind: CableKind, side: Float, model: String)] = [:]        // what each attached device turned out to be
     private var waiting: Set<UInt64> = []          // attached, not yet known what they are
-    private var changed: ((_ kind: CableKind, _ out: Bool, _ side: Float) -> Void)?
+    private var changed: ((_ kind: CableKind, _ out: Bool, _ side: Float, _ model: String) -> Void)?
     private var added: io_iterator_t = 0, removed: io_iterator_t = 0
 
-    func watch(_ changed: @escaping (_ kind: CableKind, _ out: Bool, _ side: Float) -> Void) {
+    func watch(_ changed: @escaping (_ kind: CableKind, _ out: Bool, _ side: Float, _ model: String) -> Void) {
         self.changed = changed
         port = IONotificationPortCreate(kIOMainPortDefault)
         guard let port else { return }
@@ -30,7 +30,7 @@ import IOKit.usb
             IORegistryEntryGetRegistryEntryID(device, &entry)
             let id = entry
             if Self.number(device, "bDeviceClass") == 9 { IOObjectRelease(device); continue }   // hubs
-            if quietly { known[id] = (Self.kind(of: device), Self.side(of: device)); IOObjectRelease(device); continue }
+            if quietly { known[id] = (Self.kind(of: device), Self.side(of: device), Self.id(of: device)); IOObjectRelease(device); continue }
             waiting.insert(id)
             identify(device, id, tries: 30)
         }
@@ -42,11 +42,11 @@ import IOKit.usb
         guard waiting.contains(id) else { IOObjectRelease(device); return }      // already pulled out again
         let kind = Self.kind(of: device)
         if kind == .storage || seen || tries == 0 {
-            let side = Self.side(of: device)
+            let side = Self.side(of: device), model = Self.id(of: device)
             IOObjectRelease(device)
             waiting.remove(id)
-            known[id] = (kind, side)
-            changed?(kind, false, side)
+            known[id] = (kind, side, model)
+            changed?(kind, false, side, model)
             return
         }
         let found = !Self.interfaceClasses(device).isEmpty      // one more look after the first, for the rest of them
@@ -73,12 +73,30 @@ import IOKit.usb
             IORegistryEntryGetRegistryEntryID(device, &id)
             IOObjectRelease(device)
             waiting.remove(id)
-            if let was = known.removeValue(forKey: id) { changed?(was.kind, true, was.side) }
+            if let was = known.removeValue(forKey: id) { changed?(was.kind, true, was.side, was.model) }
         }
     }
 
     private static func number(_ entry: io_registry_entry_t, _ key: String) -> Int? {
         IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int
+    }
+
+    /// Its make and model, "05ac:12a8". Two of the same model are the same to a rule; serial numbers stay unread.
+    private static func id(of device: io_registry_entry_t) -> String { String(format: "%04x:%04x", number(device, "idVendor") ?? 0, number(device, "idProduct") ?? 0) }
+
+    /// What is plugged in now, hubs left out.
+    static func devices() -> [(id: String, name: String)] {
+        var it: io_iterator_t = 0, found: [(id: String, name: String)] = []
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(it) }
+        while case let d = IOIteratorNext(it), d != 0 {
+            defer { IOObjectRelease(d) }
+            let id = id(of: d)
+            guard number(d, "bDeviceClass") != 9, !found.contains(where: { $0.id == id }) else { continue }
+            let name = IORegistryEntryCreateCFProperty(d, "USB Product Name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
+            found.append((id, name?.trimmingCharacters(in: .whitespaces) ?? id))
+        }
+        return found
     }
 
     private static func kind(of device: io_registry_entry_t) -> CableKind {

@@ -31,6 +31,7 @@ import Metal
     }
 
     private static func list() {
+        Senses.list()
         USB.shared.list(); Wired.shared.list(); Displays.shared.list()
         print("headphone socket in use:", Headphones.inJack())
         print("battery:", batteryReading().map { "\($0)" } ?? "none")

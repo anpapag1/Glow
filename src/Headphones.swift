@@ -8,7 +8,7 @@ import Foundation
     private var last = Date.distantPast
     private var jackIn = false
 
-    func watch(_ connected: @escaping @MainActor () -> Void, jack: @escaping @MainActor (_ out: Bool) -> Void) {
+    func watch(_ connected: @escaping @MainActor () -> Void, named: @escaping @MainActor (_ name: String, _ out: Bool) -> Bool, jack: @escaping @MainActor (_ out: Bool) -> Void) {
         known = Self.current()
         jackIn = Self.inJack()
         var address = Self.address(kAudioHardwarePropertyDevices)
@@ -18,8 +18,11 @@ import Foundation
                 if plugged != self.jackIn { self.jackIn = plugged; jack(!plugged) }
                 // One pair of headphones shows up as several devices; answer the first, skip the rest.
                 let now = Self.current()
-                let new = !now.subtracting(self.known).isEmpty
+                let added = now.subtracting(self.known), gone = self.known.subtracting(now), new = !added.isEmpty
                 self.known = now
+                // A rule for this very pair goes before what every pair gets.
+                if added.map({ named($0, false) }).contains(true) { self.last = Date(); return }
+                if gone.map({ named($0, true) }).contains(true) { return }
                 guard new, Date().timeIntervalSince(self.last) > 2 else { return }
                 self.last = Date()
                 connected()

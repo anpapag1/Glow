@@ -80,13 +80,16 @@ for headphones.
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
 preview follows as you go.
 
+**Your own rules:** play an effect when an app opens, when you connect one certain device, when the camera comes on, every 50 minutes, or
+when a script says it's done. [How rules work](docs/rules.md).
+
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
 
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement.
 
-**Private:** it never goes online and asks for no permissions. All it saves is your settings and the effects you add.
+**Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
 
 ---
 
@@ -118,6 +121,12 @@ it can't read files, use the network or see your screen.
 
 Don't want to write code? Glow has an MCP server inside it, so an AI can design an effect, look at pictures of it, improve it and add it
 for you. [How to connect one](docs/ai.md).
+
+### Rules
+
+<p align="center">
+  <img src="docs/images/settings-rules.png" alt="Rules: a break every 50 minutes, a finished build, the camera, one certain drive" width="60%">
+</p>
 
 ### Settings
 
@@ -159,6 +168,7 @@ You need Xcode or its command line tools. There's no project file.
 | `src/Settings.swift`, `Customizer.swift` | The settings window and its live previews |
 | `src/Look.swift` | How someone has changed an effect |
 | `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
+| `src/Rules.swift`, `Senses.swift`, `RulesPage.swift` | Playing an effect when something else happens |
 | `src/MCP.swift` | The tools an AI uses, and the prompt to copy |
 | `effects/` | The ones that come with Glow, and the one new effects start from |
 | `src/Tests.swift` | What `test.sh` checks |

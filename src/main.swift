@@ -71,7 +71,7 @@ func onACPower() -> Bool? {
     var item: NSStatusItem!
     var observers: [NSObjectProtocol] = []
     var alert: NSObjectProtocol?
-    private var ready = false, waiting: URL?
+    private var ready = false, waiting: URL?, asked = Date.distantPast
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // Without this macOS naps an idle menu bar app, and it hears about a cable late.
@@ -80,12 +80,16 @@ func onACPower() -> Bool? {
         if SystemModel.shared.plugged { LivingLight.noteChargerSide() }        // once it is out, the port can't be asked
         LivingLight.shared.prepare()
         Plugins.shared.load()
-        Headphones.shared.watch({ LivingLight.shared.connected() }, jack: { LivingLight.shared.cable(.audio, out: $0, side: USB.jackSide) })
-        USB.shared.watch { LivingLight.shared.cable($0, out: $1, side: $2) }
+        Headphones.shared.watch({ LivingLight.shared.connected() }, named: { Rules.shared.happened(.device, "bt:" + $0, ends: $1) }, jack: { LivingLight.shared.cable(.audio, out: $0, side: USB.jackSide) })
+        USB.shared.watch { kind, out, side, model in
+            // A rule for this very device goes before what every device gets.
+            if !Rules.shared.happened(.device, model, ends: out, side: side) { LivingLight.shared.cable(kind, out: out, side: side) }
+        }
+        Senses.shared.listen()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
-        Wired.shared.watch { LivingLight.shared.cable(.network, out: $0) }
+        Wired.shared.watch { if !Rules.shared.deviceJustPlayed { LivingLight.shared.cable(.network, out: $0) } }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = menuBarIcon()
@@ -113,11 +117,23 @@ func onACPower() -> Bool? {
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
             if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
         }
+        add(ws, NSWorkspace.didWakeNotification) { Senses.shared.woke() }
+        add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
+        for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Senses.shared.clockChanged() } }
+        observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
+            let name = n.object as? String ?? ""
+            MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
+        })
         // An AI changed something, or was asked to show it.
-        add(dnc, MCP.changed) { Looks.shared.reload(); Plugins.shared.load() }
+        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); self.item.button?.appearsDisabled = !P.livingLight }
         observers.append(dnc.addObserver(forName: MCP.play, object: nil, queue: .main) { n in
             let id = n.object as? String ?? ""
-            MainActor.assumeIsolated { if LivingLight.shared.isIdle { Effect.any(id)?.play() } }
+            MainActor.assumeIsolated {
+                // Any program can send this, so it keeps to the same limits as everything else, and to one in three seconds.
+                guard LivingLight.shared.isIdle, LivingLight.shared.hearsRules, abs(self.asked.timeIntervalSinceNow) > 3 else { return }
+                self.asked = Date()
+                Effect.any(id)?.play()
+            }
         })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
             for light in [LivingLight.shared, .lock, .far] { light.screensChanged() }
@@ -169,6 +185,7 @@ func onACPower() -> Bool? {
 
 // Started by an AI's app rather than by the person: talk, and never show anything.
 if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
+if let i = CommandLine.arguments.firstIndex(of: "--signal") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS

@@ -24,6 +24,7 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Every added effect is checked first: how heavy it is, whether it flashes, whether it goes away at the end
 - [x] The preview follows the file as you save it, and mistakes come with their line
 - [x] An MCP server and a ready prompt, so an AI can [design effects and change settings](docs/ai.md)
+- [x] [Rules](docs/rules.md): an effect for one app or device, the camera, the microphone, Wi‑Fi, a VPN, a time, or a signal from a script
 - [x] Three more effects, a starter and a [guide](docs/making-effects.md)
 
 ## What we want
@@ -40,9 +41,7 @@ These work with made-up readings and still need the real thing.
 ### Later
 
 - [ ] The right side on more MacBook Pros than the 2021 ones
-- [ ] An effect for joining a Wi-Fi network
 - [ ] A list of effects people have made
-- [ ] Effects that depend on what was plugged in, such as one mouse or one drive
 - [ ] Notarization by Apple, so the DMG opens without a trip to System Settings. It costs $99 a year, so it waits until enough people
       use Glow
 
