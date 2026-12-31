@@ -144,6 +144,12 @@ light it gives, which is how they're kept even. To sign and notarize with your o
 
 ---
 
+## What comes next
+
+Effects made by anyone, as plugins, are the big one. The [roadmap](ROADMAP.md) has the rest.
+
+---
+
 ## Credits
 
 The light engine and some of the animations come from [Veylit](https://github.com/code-savan/veylit). Glow wouldn't exist without it.
