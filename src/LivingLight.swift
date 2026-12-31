@@ -504,7 +504,7 @@ final class LightRenderer: @unchecked Sendable {
       const float t=u.t; const float3 green=float3(0.12,0.86,0.40);
       bool both=u.side>1.5; float x=both?min(p.x,u.W-p.x):u.side>0.5?u.W-p.x:p.x, b=u.H-p.y;
       float n=both?5.0:10.0, w=u.W/10.0, id=clamp(floor(x/w),0.0,n-1.0);
-      float at=0.10+1.05*id/n, lit=smoothstep(at,at+0.22,t), fresh=lit*(1.0-smoothstep(at+0.15,at+0.65,t));   // when this cell fills
+      float at=0.10+1.05*id/n, lit=smoothstep(at-0.08,at+0.14,t), fresh=lit*(1.0-smoothstep(at+0.15,at+0.65,t));   // when this cell fills
       float whole=smoothstep(1.35,1.70,t), swell=whole*(1.0-smoothstep(1.70,2.15,t));
       float gap=mix(7.0,-6.0,whole), e=abs(x-(id+0.5)*w)-(w*0.5-gap);                          // past the end of the cell when positive
       float fill=smoothstep(3.0,-3.0,e), near=smoothstep(26.0,-26.0,e);
@@ -585,6 +585,14 @@ enum LightScore {
         case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing)
         enum Crossing: Int { case leave, arrive, back }
         var isWake: Bool { if case .wake = self { true } else { false } }
+        /// What Reduce Motion gets instead: a soft glow round the island, warm when something leaves or runs low.
+        var still: Reaction {
+            switch self {
+            case .glow: self
+            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back): .glow(warm: true)
+            default: .glow(warm: false)
+            }
+        }
     }
 
     /// When the light reaches the island and the battery should appear.
@@ -595,10 +603,10 @@ enum LightScore {
         case .plugIn: 1.45
         case .unplug: 0.9
         case .wake(.silk): 1.25
-        case .wake(.ripple): 1.15
+        case .wake(.ripple): 0.95
         case .wake(.sunrise): 1.35
-        case .wake(.neon): 1.60
-        case .wake(.pixel): 1.70
+        case .wake(.neon): 1.30
+        case .wake(.pixel): 1.55
         case .wake(.aurora): 1.60
         case .glow: 0.9
         case .pair: 2.1
@@ -661,7 +669,8 @@ enum LightScore {
             u.halo = 0.7 * (1 - ramp(0, 0.28, t))
         case .wake(let style):
             u.wakeOn = 1; u.style = style.index
-            let k = min(t / (duration(r) - 0.2), 1)
+            // How long the whole reveal takes. Some are clear of the screen before the end of it.
+            let whole = [.ripple: 0.95, .neon: 1.40, .pixel: 1.50][style] ?? duration(r) - 0.2, k = min(t / whole, 1)
             switch style {
             case .silk: u.wake = Float(1 - pow(1 - k, 2.3))
             case .ripple: u.wake = Float(0.35 * k + 0.65 * k * k * (3 - 2 * k))
@@ -712,6 +721,7 @@ final class LivingLight: NSObject {
 
     private var space: LockSpace?
     private var waiting: DispatchWorkItem?
+    private var guarding: Timer?
     /// The screen was off: draw on black, then turn it off again.
     private(set) var dim = false
     private var dimmedAt = Date.distantPast
@@ -756,7 +766,8 @@ final class LivingLight: NSObject {
         if let c = IslandController.shared {
             let locked = LockCards.isLocked
             // macOS may light the screen for the charger before it tells anyone about it.
-            let asleep = CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) != 0
+            guard c.lightScreen != nil else { Self.lock.finish(); finish(); showBattery(); return }
+            let asleep = c.displayAsleep
             let dark = already || (P.livingLightDark && (asleep || Self.lock.litByCharger))
             if locked || dark || asleep {
                 if P.livingLightLocked, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
@@ -766,7 +777,13 @@ final class LivingLight: NSObject {
             }
         }
         guard P.livingLightPower, let c = IslandController.shared, !c.quietForLight, coveredAt == nil else { showBattery(); return }
-        let r: LightScore.Reaction = Self.gentle ? .glow(warm: !plugged) : (plugged ? .plugIn : .unplug)
+        if reaction?.isWake == true {                      // let the desktop come back first
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                MainActor.assumeIsolated { if SystemModel.shared.plugged == plugged { self.powerChanged(plugged: plugged, showBattery: showBattery) } }
+            }
+            return
+        }
+        let r: LightScore.Reaction = plugged ? .plugIn : .unplug
         if play(r), r == .plugIn { onArrival = showBattery } else { showBattery() }
     }
 
@@ -778,9 +795,9 @@ final class LivingLight: NSObject {
     private func playLocked(plugged: Bool, wake: Bool) {
         renderer = renderer ?? Self.shared.renderer
         guard renderer != nil else { Self.shared.prepare(); return }
-        if wake, let c = IslandController.shared {
+        if wake {
             // Black goes up while the screen is still off, so nothing else is seen when it lights.
-            guard blackout(on: c.lightScreen) else { finish(); return }
+            guard let screen = IslandController.shared?.lightScreen, blackout(on: screen) else { finish(); return }
             var id = IOPMAssertionID(0)
             IOPMAssertionDeclareUserActivity("Glow charging light" as CFString, kIOPMUserActiveLocal, &id)
         }
@@ -788,14 +805,14 @@ final class LivingLight: NSObject {
         whenVisible(tries: 40, settle: wake ? 0.45 : 0) {
             let light = LivingLight.lock
             guard SystemModel.shared.plugged == plugged,
-                  light.play(LivingLight.gentle ? .glow(warm: !plugged) : (plugged ? .plugIn : .unplug)) else { light.complete(); return }
+                  light.play(plugged ? .plugIn : .unplug) else { light.complete(); return }
         }
     }
 
     /// Runs `then` once the display is on and nothing else is being drawn; gives up after four seconds.
     private func whenVisible(tries: Int, settle: Double, _ then: @escaping @MainActor () -> Void) {
         guard tries > 0, let c = IslandController.shared else { finish(); return }
-        let ready = CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) == 0 && (dim || LockCards.isLocked || Self.shared.isIdle)
+        let ready = !c.displayAsleep && (dim || LockCards.isLocked || Self.shared.isIdle)
         if ready && settle == 0 { waiting = nil; then(); return }
         let work = DispatchWorkItem {
             MainActor.assumeIsolated { LivingLight.lock.whenVisible(tries: tries - 1, settle: ready ? 0 : settle, then) }
@@ -805,6 +822,9 @@ final class LivingLight: NSObject {
     }
 
     func screenLit() { litAt = Date() }
+
+    /// Docks and adapters drop out in sleep and come back after it, which isn't someone plugging them in.
+    func justWoke(_ seconds: Double) -> Bool { Date().timeIntervalSince(litAt) < seconds }
 
     /// The screen came on a moment ago and nobody touched the Mac.
     private var litByCharger: Bool { Date().timeIntervalSince(litAt) < 1.5 && !Self.touched(since: litAt.addingTimeInterval(-1)) }
@@ -844,7 +864,7 @@ final class LivingLight: NSObject {
     private func awaitDark(tries: Int) {
         guard dim else { return }
         guard tries > 0, let c = IslandController.shared, !Self.touched(since: dimmedAt),
-              CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) == 0 else { finish(); return }
+              !c.displayAsleep else { finish(); return }
         let work = DispatchWorkItem { MainActor.assumeIsolated { LivingLight.lock.awaitDark(tries: tries - 1) } }
         waiting = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
@@ -869,7 +889,16 @@ final class LivingLight: NSObject {
     /// A wireless device just linked. Stays quiet if anything else is on screen.
     func connected() {
         guard P.livingLight, P.bool("pairLight", true), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return }
-        play(Self.gentle ? .glow(warm: false) : .pair)
+        play(.pair)
+    }
+
+    /// Where the charger is. Kept, because once it is out no port can say it was there.
+    private static var chargerSide: Float = 2
+    static func noteChargerSide() {
+        guard let screen = IslandController.shared?.lightScreen else { return }
+        let id = IslandController.displayID(screen)
+        if CGDisplayIsBuiltin(id) != 0, case .usbC(let side)? = ChargePort.current() { chargerSide = side }
+        else { chargerSide = ChargerSide.current(on: id).rawValue }
     }
 
     /// Where the network cable is; kept so that pulling it out plays from the same side.
@@ -884,7 +913,7 @@ final class LivingLight: NSObject {
             // A hub brings several devices at once: don't start over for each, only for something more telling.
             replacing = leaving == out ? kind.rawValue > current.rawValue : current != .network || kind == .network
         }
-        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.gentle, let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
+        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
         if let side { usbSide = side }
         play(.usb(kind: kind, out: out))
     }
@@ -896,7 +925,6 @@ final class LivingLight: NSObject {
     func battery(_ n: BatteryNews) -> Bool {
         guard P.livingLight, P.bool(n.key, true) else { return true }
         guard let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return false }
-        if Self.gentle { return play(.glow(warm: n != .full)) }
         guard n == .full, let port = ChargePort.current() else { return play(.battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
         return play(.charged(magSafe: port == .magSafe))
@@ -904,10 +932,11 @@ final class LivingLight: NSObject {
 
     /// Puts the veil up while nobody can see the desktop.
     func cover() {
+        Self.far.finish()
         guard P.livingLightWake, !Self.gentle, coveredAt == nil, renderer != nil,
-              let c = IslandController.shared else { return }
+              let screen = IslandController.shared?.lightScreen else { return }
         finish()
-        makePanel(on: c.lightScreen).backgroundColor = .black
+        makePanel(on: screen).backgroundColor = .black
         panel?.orderFrontRegardless()
         coveredAt = Date()
     }
@@ -919,13 +948,32 @@ final class LivingLight: NSObject {
         guard P.livingLightWake, !Self.gentle, play(.wake(nextWake())) else { finish(); return }
     }
 
-    /// The veil must never outlive the lock screen, even if macOS skips a
-    /// notification. Called on wake and whenever the pointer moves.
+    /// Looks after the veil for as long as it is up and the screen is lit. Stops by itself.
+    func watchCover() {
+        guarding?.invalidate()
+        guarding = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                let light = LivingLight.shared
+                guard light.coveredAt != nil, IslandController.shared?.displayAsleep == false else { timer.invalidate(); return }
+                light.failsafe()
+            }
+        }
+        guarding?.tolerance = 0.2
+    }
+
+    /// A screen came, went or changed size. Nothing may stay behind on the wrong one.
+    func screensChanged() {
+        guard let panel else { return }
+        if coveredAt != nil {
+            if let screen = IslandController.shared?.lightScreen { panel.setFrame(screen.frame, display: true) } else { finish() }
+        } else if !NSScreen.screens.contains(where: { $0.frame == panel.frame }) { finish() }
+    }
+
+    /// The veil must never outlive the lock screen, even if macOS skips a notification.
     func failsafe() {
         guard let since = coveredAt, Date().timeIntervalSince(since) > 1, !LockCards.isLocked else { return }
-        // The touch that wakes the Mac arrives before the screen lights up;
-        // lifting now would play the veil in the dark.
-        if let c = IslandController.shared, CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) != 0 { return }
+        // Lifting it before the screen lights up would play in the dark.
+        if IslandController.shared?.displayAsleep != false { return }
         uncover()
     }
 
@@ -937,18 +985,13 @@ final class LivingLight: NSObject {
         return WakeStyle.allCases[abs(turn) % WakeStyle.allCases.count]
     }
 
-    func previewPower() {
-        guard renderer != nil else { prepare(); return }
-        if Self.gentle { play(.glow(warm: false)); return }
-        play(.plugIn)
-    }
-
     /// Dims the screen first, so it looks as it will on wake.
     func previewWake(_ style: WakeStyle? = nil) {
         guard renderer != nil else { prepare(); return }
-        guard !Self.gentle, coveredAt == nil, let c = IslandController.shared else { return }
+        if Self.gentle { play(.glow(warm: false)); return }
+        guard coveredAt == nil, let screen = IslandController.shared?.lightScreen else { return }
         finish()
-        let p = makePanel(on: c.lightScreen)
+        let p = makePanel(on: screen)
         p.backgroundColor = .black; p.alphaValue = 0
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.25; p.animator().alphaValue = 1 }
@@ -965,14 +1008,18 @@ final class LivingLight: NSObject {
     // MARK: drawing
 
     func playBeside(_ r: LightScore.Reaction, on screen: NSScreen, seam: Seam) {
+        guard !Self.gentle else { return }                 // the glow is for the island only
         renderer = renderer ?? Self.shared.renderer
         play(r, on: screen, seam: seam)
     }
 
     @discardableResult
-    func play(_ r: LightScore.Reaction, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
-        guard let renderer, let c = IslandController.shared else { prepare(); return false }
-        let screen = other ?? c.lightScreen, size = screen.frame.size
+    func play(_ asked: LightScore.Reaction, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
+        guard let renderer else { Self.shared.prepare(); return false }
+        guard let c = IslandController.shared, let screen = other ?? c.lightScreen else { finish(); return false }
+        let r = Self.gentle ? asked.still : asked
+        if self === Self.shared { Self.far.finish() }      // half an effect on the other screen makes no sense
+        let size = screen.frame.size
         let reuse = r.isWake || dim ? panel : nil          // keep the cover up until the first frame is ready
         if reuse == nil { finish() } else { stopDrawing() }
         let p = reuse ?? makePanel(on: screen)
@@ -989,7 +1036,8 @@ final class LivingLight: NSObject {
         base.pillX = Float(pill.midX - screen.frame.minX); base.pillY = Float(screen.frame.maxY - pill.maxY)
         base.pillW = Float(pill.width); base.pillH = Float(pill.height); base.pillR = Float(min(IslandModel.shared.cornerRadius, pill.height / 2))
         switch r {                                         // the lookup is slow, so only for the charger
-        case .plugIn, .unplug: base.side = ChargerSide.current(on: IslandController.displayID(screen)).rawValue
+        case .plugIn: Self.noteChargerSide(); base.side = Self.chargerSide
+        case .unplug: base.side = Self.chargerSide
         default: break
         }
         if case .usb(.network, let out) = r {

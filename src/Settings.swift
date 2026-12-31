@@ -20,8 +20,8 @@ struct Effect: Identifiable {
         Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Με καλώδιο ρεύματος", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
         Effect(id: "pairLight", title: "Bluetooth", note: t("Ασύρματα ακουστικά", "Wireless headphones"), tint: Color(red: 0.15, green: 0.55, blue: 1.0), poster: 1.03, into: .pair, out: nil),
         Effect(id: key(.audio), title: t("Ακουστικά", "Headphones"), note: t("Με βύσμα ή USB", "By jack or USB"), tint: Color(red: 1.0, green: 0.30, blue: 0.68), poster: 1.10, into: .usb(kind: .audio, out: false), out: .usb(kind: .audio, out: true)),
-        Effect(id: key(.device), title: t("Συσκευή USB", "USB device"), note: t("Ποντίκι, κινητό κ.ά.", "Mouse, phone and so on"), tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
-        Effect(id: key(.storage), title: "USB stick", note: t("Και εξωτερικοί δίσκοι", "External drives too"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 0.52, into: .usb(kind: .storage, out: false), out: .usb(kind: .storage, out: true)),
+        Effect(id: key(.device), title: t("Συσκευή USB", "USB device"), note: t("Ποντίκι, πληκτρολόγιο", "Mouse, keyboard"), tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
+        Effect(id: key(.storage), title: "USB stick", note: t("Δίσκοι και κινητά", "Drives and phones"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 0.52, into: .usb(kind: .storage, out: false), out: .usb(kind: .storage, out: true)),
         Effect(id: key(.network), title: "Ethernet", note: t("Καλώδιο ή tethering", "Cable or tethering"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 0.46, into: .usb(kind: .network, out: false), out: .usb(kind: .network, out: true)),
         Effect(id: Displays.key, title: t("Εξωτερική οθόνη", "External display"), note: t("HDMI ή USB-C", "HDMI or USB-C"), tint: Color(red: 0.55, green: 0.42, blue: 1.0), poster: 0.80, into: .screen(.leave), out: .screen(.back)),
     ]
@@ -104,6 +104,7 @@ struct EffectPreview: View {
     let effect: Effect
     let playing: Bool
     @ObservedObject private var stage = PreviewStage.shared
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var began = Date()
     @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
 
@@ -111,7 +112,7 @@ struct EffectPreview: View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            if playing {
+            if playing, !still {
                 TimelineView(.animation(minimumInterval: 1 / 60)) { now in frame(effect.moment(at: now.date.timeIntervalSince(began) * P.speed)) }
             } else {
                 frame((effect.into, effect.poster)).id(intensity)
@@ -255,6 +256,7 @@ private struct GeneralCard: View {
             VStack(spacing: 14) {
                 toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), $out)
                 toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), $quiet)
+                    .help(t("Το ξύπνημα παίζει πάντα.", "Waking up always plays."))
             }
             .frame(maxWidth: .infinity)
         }
@@ -280,6 +282,8 @@ struct SettingsView: View {
     @AppStorage("wakeStyle") private var style = "rotate"
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
+    @Environment(\.accessibilityReduceMotion) private var still
+    private let battery = batteryReading() != nil
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
 
     var body: some View {
@@ -298,6 +302,11 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if still {
+                        Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
+                                "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
                     heading(t("Γενικά", "General"))
                     GeneralCard()
                     HStack(spacing: 14) {
@@ -311,9 +320,11 @@ struct SettingsView: View {
                     LazyVGrid(columns: columns, spacing: 14) { ForEach(WakeStyle.allCases, id: \.self) { WakeCard(style: $0, chosen: $style) } }
                         .disabled(!wake).opacity(wake ? 1 : 0.4)
                     heading(t("Συνδέσεις", "Connections")).padding(.top, 10)
-                    LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.connections) { Card($0) } }
-                    heading(t("Μπαταρία", "Battery")).padding(.top, 10)
-                    LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.battery) { Card($0) } }
+                    LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.connections.filter { battery || $0.id != "livingLightPower" }) { Card($0) } }
+                    if battery {
+                        heading(t("Μπαταρία", "Battery")).padding(.top, 10)
+                        LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.battery) { Card($0) } }
+                    }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 20)
                 .disabled(!on).opacity(on ? 1 : 0.35)
@@ -325,7 +336,7 @@ struct SettingsView: View {
                 Toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), isOn: Binding(get: { login }, set: setLogin)).toggleStyle(.checkbox)
                 if let problem { Text(problem).foregroundStyle(.orange).lineLimit(1) }
                 Spacer()
-                Text(t("Βασισμένο στο Veylit, MIT", "Based on Veylit, MIT")).foregroundStyle(.tertiary)
+                Text(t("Έκδοση \(version) · Βασισμένο στο Veylit", "Version \(version) · Based on Veylit")).foregroundStyle(.tertiary)
             }
             .font(.system(size: 12)).padding(.horizontal, 24).frame(height: 44)
         }
@@ -336,12 +347,18 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in login = SMAppService.mainApp.status == .enabled }
     }
 
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+
     private func heading(_ s: String) -> some View { Text(s).font(.system(size: 15, weight: .semibold)) }
 
     private func setLogin(_ wanted: Bool) {
         do {
             if wanted { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             problem = nil
+            if wanted, SMAppService.mainApp.status == .requiresApproval {
+                problem = t("Άναψέ το και στις Ρυθμίσεις συστήματος.", "Turn it on in System Settings too.")
+                SMAppService.openSystemSettingsLoginItems()
+            }
         } catch { problem = error.localizedDescription }
         login = SMAppService.mainApp.status == .enabled
     }

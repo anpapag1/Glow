@@ -28,7 +28,6 @@ struct Seam: Equatable {
     nonisolated static let key = "light.screen"
     private var known: [CGDirectDisplayID: Seam] = [:]          // the edge of this screen each one touches
     private var settling: DispatchWorkItem?
-    private var wokeAt = Date.distantPast
 
     func watch() {
         known = Self.outside().mapValues(Self.seam)
@@ -36,9 +35,6 @@ struct Seam: Equatable {
             MainActor.assumeIsolated { Displays.shared.changed() }
         }
     }
-
-    /// Screens drop out and come back around sleep; that isn't someone connecting them.
-    func woke() { wokeAt = Date() }
 
     /// Every screen but the Mac's own. One that mirrors it has no frame of its own.
     private static func outside() -> [CGDirectDisplayID: NSScreen?] {
@@ -68,7 +64,7 @@ struct Seam: Equatable {
     private func settled() {
         let now = Self.outside(), before = known
         known = now.mapValues(Self.seam)
-        guard Date().timeIntervalSince(wokeAt) > 8 else { return }
+        guard !LivingLight.lock.justWoke(8) else { return }            // screens drop out and come back around sleep
         if let new = now.first(where: { before[$0.key] == nil }) {
             show(tries: 10) { self.join(new.value) }
         } else if P.outLight, let gone = before.first(where: { !now.keys.contains($0.key) }) {
@@ -78,7 +74,7 @@ struct Seam: Equatable {
 
     /// The same plug often brings power and USB too; their effect goes first.
     private func show(tries: Int, _ play: @escaping @MainActor () -> Void) {
-        guard P.livingLight, P.bool(Self.key, true), !LivingLight.gentle, let c = IslandController.shared, !c.quietForLight, LivingLight.shared.coveredAt == nil else { return }
+        guard P.livingLight, P.bool(Self.key, true), let c = IslandController.shared, !c.quietForLight, LivingLight.shared.coveredAt == nil else { return }
         if LivingLight.shared.isIdle { play(); return }
         guard tries > 0 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.show(tries: tries - 1, play) } }

@@ -130,9 +130,13 @@ import IOKit.usb
     static var jackSide: Float { model.hasPrefix("MacBookPro18,") ? 0 : onlyLeft ? 1 : 2 }
 
     /// The side the network cable is on.
-    static func networkSide() -> Float {
+    static func networkSide() -> Float { let found = network(); return found.adapter ?? found.other ?? 2 }
+
+    static func hasNetworkDevice() -> Bool { network().adapter != nil }
+
+    private static func network() -> (adapter: Float?, other: Float?) {
         var it: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == KERN_SUCCESS else { return 2 }
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == KERN_SUCCESS else { return (nil, nil) }
         defer { IOObjectRelease(it) }
         var best: Float?, fallback: Float?
         while case let device = IOIteratorNext(it), device != 0 {
@@ -140,7 +144,7 @@ import IOKit.usb
             guard number(device, "bDeviceClass") != 9 else { continue }
             if isNetwork(device) { best = side(of: device) } else { fallback = side(of: device) }
         }
-        return best ?? fallback ?? 2
+        return (best, fallback)
     }
 
     /// RNDIS, or the standard USB Ethernet kinds.

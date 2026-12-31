@@ -35,11 +35,14 @@ enum LockCards {
 /// Stands in for Veylit's island: the light runs into the notch, or the top middle without one.
 @MainActor final class IslandController {
     static let shared: IslandController? = IslandController()
-    var lightScreen: NSScreen {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
+    /// The Mac's own screen, or else the one with the menu bar. None while a closed Mac has nothing connected.
+    var lightScreen: NSScreen? {
+        let all = NSScreen.screens
+        return all.first { $0.safeAreaInsets.top > 0 } ?? all.first { CGDisplayIsBuiltin(Self.displayID($0)) != 0 } ?? all.first
     }
     var lightPill: CGRect {
-        let s = lightScreen, h = s.safeAreaInsets.top
+        guard let s = lightScreen else { return .zero }
+        let h = s.safeAreaInsets.top
         var w: CGFloat = 185, mid = s.frame.midX
         if h > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
             w = r.minX - l.maxX; mid = (l.maxX + r.minX) / 2
@@ -47,8 +50,10 @@ enum LockCards {
         let height = h > 0 ? h : 24
         return CGRect(x: mid - w / 2, y: s.frame.maxY - height, width: w, height: height)
     }
-    var quietForLight: Bool { LockCards.isLocked || CGDisplayIsAsleep(Self.displayID(lightScreen)) != 0 || (P.quietFullScreen && fullscreenForLight) }
-    var fullscreenForLight: Bool { FullScreen.isActive(on: lightScreen) }
+    var quietForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
+    /// True too when there is no screen at all.
+    var displayAsleep: Bool { lightScreen.map { CGDisplayIsAsleep(Self.displayID($0)) != 0 } ?? true }
     static func displayID(_ screen: NSScreen) -> UInt32 {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
@@ -71,6 +76,7 @@ func onACPower() -> Bool? {
         // Without this macOS naps an idle menu bar app, and it hears about a cable late.
         alert = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waiting for devices")
         SystemModel.shared.plugged = onACPower() ?? false
+        if SystemModel.shared.plugged { LivingLight.noteChargerSide() }        // once it is out, the port can't be asked
         LivingLight.shared.prepare()
         Headphones.shared.watch({ LivingLight.shared.connected() }, jack: { LivingLight.shared.cable(.audio, out: $0, side: USB.jackSide) })
         USB.shared.watch { LivingLight.shared.cable($0, out: $1, side: $2) }
@@ -94,13 +100,20 @@ func onACPower() -> Bool? {
         add(ws, NSWorkspace.screensDidSleepNotification) { LivingLight.shared.cover() }
         add(ws, NSWorkspace.screensDidWakeNotification) {
             LivingLight.lock.screenLit()
-            Displays.shared.woke()
             if !LockCards.isLocked { LivingLight.shared.uncover() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { LivingLight.shared.failsafe() } }
+            LivingLight.shared.watchCover()
         }
-        add(dnc, Notification.Name("com.apple.screenIsLocked")) { LivingLight.shared.cover() }
-        add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { LivingLight.lock.finish(); LivingLight.shared.uncover() }
-        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in MainActor.assumeIsolated { LivingLight.shared.failsafe() } }
+        // Should macOS skip a notification, one of these still gets the cover off.
+        for n in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { add(ws, n) { LivingLight.shared.watchCover() } }
+        add(dnc, Notification.Name("com.apple.screenIsLocked")) { LivingLight.shared.cover(); LivingLight.shared.watchCover() }
+        add(dnc, Notification.Name("com.apple.screenIsUnlocked")) {
+            LivingLight.lock.finish()
+            // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
+            if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
+        }
+        add(.default, NSApplication.didChangeScreenParametersNotification) {
+            for light in [LivingLight.shared, .lock, .far] { light.screensChanged() }
+        }
 
         let source = IOPSNotificationCreateRunLoopSource({ _ in
             MainActor.assumeIsolated {
@@ -112,6 +125,9 @@ func onACPower() -> Bool? {
             }
         }, nil).takeRetainedValue()
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+
+        // There is no Dock icon, so the first time show where everything is.
+        if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); settings() }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

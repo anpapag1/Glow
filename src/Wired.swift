@@ -40,9 +40,11 @@ import SystemConfiguration
         let wifi = Set(all.filter { SCNetworkInterfaceGetInterfaceType($0) == kSCNetworkInterfaceTypeIEEE80211 }
             .compactMap { SCNetworkInterfaceGetBSDName($0) as String? })
         guard let keys = SCDynamicStoreCopyKeyList(store, "State:/Network/Interface/(en|feth)[0-9]+/Link" as CFString) as? [String] else { return [] }
+        // Other software makes feth* too (ZeroTier for one), so there has to be a phone or adapter behind it.
+        let tethered = USB.hasNetworkDevice()
         return Set(keys.compactMap { key in
             let name = String(key.split(separator: "/")[3])
-            guard !wifi.contains(name), let value = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any],
+            guard !wifi.contains(name), tethered || !name.hasPrefix("feth"), let value = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any],
                   value["Active"] as? Bool == true else { return nil }
             return name
         })
