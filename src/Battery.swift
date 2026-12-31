@@ -40,28 +40,6 @@ struct BatteryRules {
         }
     }
 
-    static func test() {
-        func run(_ name: String, _ start: Reading, _ steps: [Reading], missing: Set<Int> = []) {
-            var rules = BatteryRules(start), out: [String] = []
-            for (i, r) in steps.enumerated() {
-                guard let n = rules.news(r) else { continue }
-                if missing.contains(i) { out.append("(\(n) missed)"); continue }
-                rules.shown(n, r); out.append("\(n)@\(r.percent)")
-            }
-            print("\(name): \(out.joined(separator: " "))")
-        }
-        func down(_ p: [Int]) -> [Reading] { p.map { Reading(percent: $0, plugged: false, charged: false) } }
-        func up(_ p: [Int]) -> [Reading] { p.map { Reading(percent: $0, plugged: true, charged: $0 >= 100) } }
-        run("drain 25 to 5", down([25])[0], down(Array((5...24).reversed())))
-        run("jitter", down([25])[0], down([21, 20, 21, 20, 22, 20, 19]))
-        run("asleep past both", down([30])[0], down([8, 7]))
-        run("opened at 15", down([15])[0], down([14, 12, 10, 9]))
-        run("charge, stay, dip", up([90])[0], up([95, 99, 100, 100, 99, 100]))
-        run("opened full", up([100])[0], up([100, 99, 100]))
-        run("two rounds", down([30])[0], down([20, 10]) + up([40, 100]) + down([60, 20, 10]) + up([100]))
-        run("behind a film", down([25])[0], down([20, 19, 18, 17]), missing: [0, 1])
-        run("low but plugged", up([25])[0], up([19, 9, 12]))
-    }
 }
 
 func batteryReading() -> BatteryRules.Reading? {

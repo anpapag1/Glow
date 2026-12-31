@@ -1,21 +1,50 @@
 #!/bin/zsh
+# Builds build/Glow.app for Apple silicon and Intel.
+#   ./build.sh          the app
+#   ./build.sh tools    with the checking tools in it (see test.sh), for this Mac only, into build/tools
+# Signing: ad hoc, which is enough for this Mac. To give the app to others, set GLOW_SIGN_ID to a
+# "Developer ID Application" identity and run release.sh.
 set -e
 cd "$(dirname "$0")"
-rm -rf build && mkdir -p build/Glow.app/Contents/{MacOS,Resources}
-swiftc -O -swift-version 5 -module-name Glow -target arm64-apple-macosx14.0 -o build/Glow.app/Contents/MacOS/Glow src/*.swift
-cp LICENSE assets/Glow.icns build/Glow.app/Contents/Resources/
-cat > build/Glow.app/Contents/Info.plist <<'PLIST'
+out=build; archs=(arm64 x86_64); flags=()
+if [[ $1 == tools ]]; then out=build/tools; archs=($(uname -m)); flags=(-D TOOLS); fi
+app=$out/Glow.app
+rm -rf $app && mkdir -p $app/Contents/{MacOS,Resources} build/obj
+
+pids=()
+for a in $archs; do
+  swiftc -O -swift-version 5 -module-name Glow $flags -target $a-apple-macosx14.0 -o build/obj/$a${1:+-$1} src/*.swift & pids+=($!)
+done
+for p in $pids; do wait $p; done
+parts=(); for a in $archs; do parts+=(build/obj/$a${1:+-$1}); done
+lipo -create -output $app/Contents/MacOS/Glow $parts
+
+cp LICENSE assets/Glow.icns $app/Contents/Resources/
+mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
+version=$(<VERSION)
+cat > $app/Contents/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Glow</string>
-<key>CFBundleIdentifier</key><string>local.glow</string>
+<key>CFBundleIdentifier</key><string>${GLOW_BUNDLE_ID:-local.glow}</string>
 <key>CFBundleName</key><string>Glow</string>
+<key>CFBundleDisplayName</key><string>Glow</string>
 <key>CFBundleIconFile</key><string>Glow</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$version</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>el</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>Based on Veylit, MIT License</string>
 </dict></plist>
 PLIST
-codesign --force --sign - build/Glow.app
+plutil -lint -s $app/Contents/Info.plist
+if [[ -n $GLOW_SIGN_ID ]]; then codesign --force --options runtime --timestamp --sign "$GLOW_SIGN_ID" $app
+else codesign --force --options runtime --sign - $app; fi
+codesign --verify --strict $app

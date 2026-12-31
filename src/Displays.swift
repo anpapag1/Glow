@@ -21,19 +21,11 @@ struct Seam: Equatable {
 
     static func right(of size: CGSize) -> Seam { Seam(x: size.width, y: size.height / 2, half: size.height * 0.35) }
 
-    static func test() {
-        let mac = CGRect(x: 0, y: 0, width: 1512, height: 982)
-        for (name, other) in [("right", CGRect(x: 1512, y: -200, width: 2560, height: 1440)), ("left", CGRect(x: -1920, y: 100, width: 1920, height: 1080)),
-                              ("above", CGRect(x: -500, y: 982, width: 2560, height: 1440)), ("below", CGRect(x: 200, y: -1080, width: 1920, height: 1080)),
-                              ("corner", CGRect(x: 1512, y: 982, width: 1920, height: 1080))] {
-            print(name, "mac:", on(mac, towards: other), "other:", on(other, towards: mac))
-        }
-    }
 }
 
 @MainActor final class Displays {
     static let shared = Displays()
-    static let key = "light.screen"
+    nonisolated static let key = "light.screen"
     private var known: [CGDirectDisplayID: Seam] = [:]          // the edge of this screen each one touches
     private var settling: DispatchWorkItem?
     private var wokeAt = Date.distantPast
@@ -106,7 +98,9 @@ struct Seam: Equatable {
         if let other = Self.outside().values.compactMap({ $0 }).first { join(other) } else { LivingLight.shared.play(.screen(.leave)) }
     }
 
+    #if TOOLS
     func list() {
         for s in NSScreen.screens { print(IslandController.displayID(s), s.localizedName, s.frame, CGDisplayIsBuiltin(IslandController.displayID(s)) != 0 ? "own" : "\(Self.seam(s))") }
     }
+    #endif
 }

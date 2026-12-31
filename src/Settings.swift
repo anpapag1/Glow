@@ -17,19 +17,19 @@ struct Effect: Identifiable {
     static func key(_ kind: CableKind) -> String { "light.\(kind)" }
 
     static let connections: [Effect] = [
-        Effect(id: "livingLightPower", title: "Φόρτιση", note: "Με καλώδιο ρεύματος", tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
-        Effect(id: "pairLight", title: "Bluetooth", note: "Ασύρματα ακουστικά", tint: Color(red: 0.15, green: 0.55, blue: 1.0), poster: 1.03, into: .pair, out: nil),
-        Effect(id: key(.audio), title: "Ακουστικά", note: "Με βύσμα ή USB", tint: Color(red: 1.0, green: 0.30, blue: 0.68), poster: 1.10, into: .usb(kind: .audio, out: false), out: .usb(kind: .audio, out: true)),
-        Effect(id: key(.device), title: "Συσκευή USB", note: "Ποντίκι, κινητό κ.ά.", tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
-        Effect(id: key(.storage), title: "USB stick", note: "Και εξωτερικοί δίσκοι", tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 0.52, into: .usb(kind: .storage, out: false), out: .usb(kind: .storage, out: true)),
-        Effect(id: key(.network), title: "Ethernet", note: "Καλώδιο ή tethering", tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 0.46, into: .usb(kind: .network, out: false), out: .usb(kind: .network, out: true)),
-        Effect(id: Displays.key, title: "Εξωτερική οθόνη", note: "HDMI ή USB-C", tint: Color(red: 0.55, green: 0.42, blue: 1.0), poster: 0.80, into: .screen(.leave), out: .screen(.back)),
+        Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Με καλώδιο ρεύματος", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
+        Effect(id: "pairLight", title: "Bluetooth", note: t("Ασύρματα ακουστικά", "Wireless headphones"), tint: Color(red: 0.15, green: 0.55, blue: 1.0), poster: 1.03, into: .pair, out: nil),
+        Effect(id: key(.audio), title: t("Ακουστικά", "Headphones"), note: t("Με βύσμα ή USB", "By jack or USB"), tint: Color(red: 1.0, green: 0.30, blue: 0.68), poster: 1.10, into: .usb(kind: .audio, out: false), out: .usb(kind: .audio, out: true)),
+        Effect(id: key(.device), title: t("Συσκευή USB", "USB device"), note: t("Ποντίκι, κινητό κ.ά.", "Mouse, phone and so on"), tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
+        Effect(id: key(.storage), title: "USB stick", note: t("Και εξωτερικοί δίσκοι", "External drives too"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 0.52, into: .usb(kind: .storage, out: false), out: .usb(kind: .storage, out: true)),
+        Effect(id: key(.network), title: "Ethernet", note: t("Καλώδιο ή tethering", "Cable or tethering"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 0.46, into: .usb(kind: .network, out: false), out: .usb(kind: .network, out: true)),
+        Effect(id: Displays.key, title: t("Εξωτερική οθόνη", "External display"), note: t("HDMI ή USB-C", "HDMI or USB-C"), tint: Color(red: 0.55, green: 0.42, blue: 1.0), poster: 0.80, into: .screen(.leave), out: .screen(.back)),
     ]
 
     static let battery: [Effect] = [
-        Effect(id: BatteryNews.low.key, title: "Χαμηλή", note: "Μόλις πέσει στο 20%", tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
-        Effect(id: BatteryNews.critical.key, title: "Πολύ χαμηλή", note: "Μόλις πέσει στο 10%", tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
-        Effect(id: BatteryNews.full.key, title: "Γεμάτη", note: "Με MagSafe ή USB-C", tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
+        Effect(id: BatteryNews.low.key, title: t("Χαμηλή", "Low"), note: t("Μόλις πέσει στο 20%", "When it falls to 20%"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
+        Effect(id: BatteryNews.critical.key, title: t("Πολύ χαμηλή", "Very low"), note: t("Μόλις πέσει στο 10%", "When it falls to 10%"), tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
+        Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
     ]
 
     static func wake(_ s: WakeStyle) -> Effect {
@@ -171,8 +171,8 @@ private struct Card: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Κλικ για να παίξει στην οθόνη")
-            .accessibilityLabel("Παίξε το εφέ \(effect.title) στην οθόνη")
+            .help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
+            .accessibilityLabel(t("Παίξε το εφέ \(effect.title) στην οθόνη", "Play the \(effect.title) effect on the screen"))
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(effect.title).font(.system(size: 13, weight: .semibold))
@@ -207,8 +207,8 @@ private struct WakeCard: View {
             // Playing it doesn't pick it: that's the row below.
             Button { LivingLight.shared.previewWake(style) } label: { EffectPreview(effect: effect, playing: over).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .help("Κλικ για να παίξει στην οθόνη")
-                .accessibilityLabel("Παίξε το \(style.name) στην οθόνη")
+                .help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
+                .accessibilityLabel(t("Παίξε το \(style.name) στην οθόνη", "Play \(style.name) on the screen"))
             HStack(spacing: 6) {
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle").foregroundStyle(picked ? effect.tint : .secondary)
                 Text(style.name).fontWeight(.semibold)
@@ -238,23 +238,23 @@ private struct GeneralCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             VStack(spacing: 14) {
-                row("Ένταση") {
+                row(t("Ένταση", "Strength")) {
                     HStack(spacing: 8) {
-                        Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Look.accent).accessibilityLabel("Ένταση")
+                        Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Look.accent).accessibilityLabel(t("Ένταση", "Strength"))
                         Text("\(Int((intensity * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
                     }
                 }
-                row("Ταχύτητα") {
-                    Picker("Ταχύτητα", selection: $speed) {
-                        Text("Αργά").tag(P.speeds[0]); Text("Κανονικά").tag(P.speeds[1]); Text("Γρήγορα").tag(P.speeds[2])
+                row(t("Ταχύτητα", "Speed")) {
+                    Picker(t("Ταχύτητα", "Speed"), selection: $speed) {
+                        Text(t("Αργά", "Slow")).tag(P.speeds[0]); Text(t("Κανονικά", "Normal")).tag(P.speeds[1]); Text(t("Γρήγορα", "Fast")).tag(P.speeds[2])
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .frame(maxWidth: .infinity)
             VStack(spacing: 14) {
-                toggle("Εφέ και στην αποσύνδεση", $out)
-                toggle("Παύση σε πλήρη οθόνη", $quiet)
+                toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), $out)
+                toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), $quiet)
             }
             .frame(maxWidth: .infinity)
         }
@@ -288,31 +288,31 @@ struct SettingsView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Glow").font(.system(size: 22, weight: .bold))
-                    Text(on ? "Φως στην άκρη της οθόνης, κάθε φορά που συνδέεις κάτι." : "Σε παύση. Κανένα εφέ δεν παίζει.")
+                    Text(on ? t("Φως στην άκρη της οθόνης, κάθε φορά που συνδέεις κάτι.", "Light at the edge of the screen when you connect something.") : t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("Όλα τα εφέ", isOn: $on).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.35, green: 0.45, blue: 1.0))
+                Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.35, green: 0.45, blue: 1.0))
             }
             .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 16)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    heading("Γενικά")
+                    heading(t("Γενικά", "General"))
                     GeneralCard()
                     HStack(spacing: 14) {
-                        heading("Ξύπνημα")
+                        heading(t("Ξύπνημα", "Waking up"))
                         Spacer()
-                        Toggle("Εναλλάξ όλα", isOn: Binding(get: { WakeStyle(rawValue: style) == nil }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
+                        Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { WakeStyle(rawValue: style) == nil }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
                             .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake)
-                        Toggle("Ξύπνημα", isOn: $wake).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent)
+                        Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent)
                     }
                     .padding(.top, 10)
                     LazyVGrid(columns: columns, spacing: 14) { ForEach(WakeStyle.allCases, id: \.self) { WakeCard(style: $0, chosen: $style) } }
                         .disabled(!wake).opacity(wake ? 1 : 0.4)
-                    heading("Συνδέσεις").padding(.top, 10)
+                    heading(t("Συνδέσεις", "Connections")).padding(.top, 10)
                     LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.connections) { Card($0) } }
-                    heading("Μπαταρία").padding(.top, 10)
+                    heading(t("Μπαταρία", "Battery")).padding(.top, 10)
                     LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.battery) { Card($0) } }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 20)
@@ -322,10 +322,10 @@ struct SettingsView: View {
 
             Divider().overlay(Look.line)
             HStack {
-                Toggle("Άνοιγμα στην εκκίνηση", isOn: Binding(get: { login }, set: setLogin)).toggleStyle(.checkbox)
+                Toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), isOn: Binding(get: { login }, set: setLogin)).toggleStyle(.checkbox)
                 if let problem { Text(problem).foregroundStyle(.orange).lineLimit(1) }
                 Spacer()
-                Text("Βασισμένο στο Veylit, MIT").foregroundStyle(.tertiary)
+                Text(t("Βασισμένο στο Veylit, MIT", "Based on Veylit, MIT")).foregroundStyle(.tertiary)
             }
             .font(.system(size: 12)).padding(.horizontal, 24).frame(height: 44)
         }

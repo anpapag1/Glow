@@ -48,9 +48,11 @@ import SystemConfiguration
         })
     }
 
+    #if TOOLS
     /// Prints the live wired links, for checking the detection.
     func list() {
         store = SCDynamicStoreCreate(nil, "Glow" as CFString, nil, nil)
         print("wired: \(active().sorted())")
     }
+    #endif
 }

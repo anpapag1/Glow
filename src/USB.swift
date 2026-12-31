@@ -111,21 +111,23 @@ import IOKit.usb
         return String(cString: buf)
     }()
 
+    private static let onlyLeft = ChargerSide.portsOnlyOnLeft(model: model)
+
     /// Which side of the Mac a device is plugged into, through a hub too: 0 left, 1 right, 2 not known.
     /// The top byte of its location is the port, counting from 0.
     private static func side(of device: io_registry_entry_t) -> Float {
-        if model.hasPrefix("MacBookAir") { return 0 }
+        if onlyLeft { return 0 }
         guard model.hasPrefix("MacBookPro18,"), let location = number(device, "locationID") else { return 2 }
         return location >> 24 < 2 ? 0 : 1                                  // ports 1 and 2 left, 3 right
     }
 
     /// The side of a USB-C port by the number macOS gives it, counting from 1.
     static func side(ofPort n: Int) -> Float {
-        model.hasPrefix("MacBookAir") ? 0 : model.hasPrefix("MacBookPro18,") ? (n < 3 ? 0 : 1) : 2
+        onlyLeft ? 0 : model.hasPrefix("MacBookPro18,") ? (n < 3 ? 0 : 1) : 2
     }
 
     /// The headphone socket's side: left on the 14 and 16 inch MacBook Pro, right on the Air.
-    static var jackSide: Float { model.hasPrefix("MacBookPro18,") ? 0 : model.hasPrefix("MacBookAir") ? 1 : 2 }
+    static var jackSide: Float { model.hasPrefix("MacBookPro18,") ? 0 : onlyLeft ? 1 : 2 }
 
     /// The side the network cable is on.
     static func networkSide() -> Float {
@@ -155,6 +157,7 @@ import IOKit.usb
         return found
     }
 
+    #if TOOLS
     /// Prints what is plugged in now, for checking the detection.
     func list() {
         var it: io_iterator_t = 0
@@ -168,4 +171,5 @@ import IOKit.usb
         }
         print("devices: \(count), network side: \(Self.networkSide())")
     }
+    #endif
 }

@@ -144,7 +144,7 @@ final class LightRenderer: @unchecked Sendable {
         e.endEncoding()
     }
 
-    private static let source = """
+    static let source = """
     #include <metal_stdlib>
     using namespace metal;
     struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL; };
@@ -263,7 +263,7 @@ final class LightRenderer: @unchecked Sendable {
       float2 c=mix(float2(u.pillX,u.pillY+u.pillH*0.5),float2(u.W,u.H)*0.5,e);
       float2 size=mix(float2(u.pillW,u.pillH)*0.5,float2(u.W,u.H)*0.5+40.0,e);
       float r=min(mix(u.pillR,56.0,saturate(e*5.0)),min(size.x,size.y));
-      float d=box(p-c,size,r), over=smoothstep(-2.0,2.0,d), o=max(d,0.0), w=max(-d,0.0), out_=step(0.0,d);
+      float d=box(p-c,size,r), over=mix(1.0,smoothstep(-2.0,2.0,d),smoothstep(0.0,0.06,g)), o=max(d,0.0), w=max(-d,0.0), out_=step(0.0,d);
       float3 tone=mark(p.x/u.W);
       float3 L=mix(tone,pearl,0.22)*exp(-abs(d)/2.6)*0.62;
       L+=tone*(exp(-o/22.0)*0.30+exp(-o/120.0)*0.14)*out_;
@@ -284,7 +284,7 @@ final class LightRenderer: @unchecked Sendable {
     // Wake: the night lifts, with northern lights hanging from its edge.
     static float4 aurora(float2 p, constant U& u, float g){
       float H=u.H, x=p.x/u.W, live=smoothstep(0.0,0.12,g), fade=1.0-smoothstep(0.84,1.0,g);
-      float hem=mix(H*1.12,-H*0.14,g)+H*(0.13*(n1(x*3.1+u.t*0.55)-0.5)+0.05*sin(x*9.0+u.t*2.2))*live;
+      float hem=mix(H*1.17,-H*0.14,g)+H*(0.13*(n1(x*3.1+u.t*0.55)-0.5)+0.05*sin(x*9.0+u.t*2.2))*live;
       float a=hem-p.y, over=smoothstep(-H*0.02,H*0.16,a);                     // above the hem it is still night
       float fold=x*26.0+3.2*n1(x*5.0+u.t*0.7)+u.t*0.6;
       float ray=0.30+0.70*pow(n1(fold*1.7),1.6), fine=0.65+0.35*n1(fold*9.0-u.t*1.5);
@@ -334,7 +334,7 @@ final class LightRenderer: @unchecked Sendable {
           float env=exp(-s/300.0)*smoothstep(0.0,34.0,s)*side*smoothstep(age*1500.0+40.0,age*1500.0-60.0,s);
           float thick=3.0+64.0*max(wave,0.0)*kick;
           L+=mix(light,blue,saturate(s/300.0))*(exp(-d*d/(thick*thick))*1.0+exp(-d/thick)*0.45)*env*min(kick*2.2,1.0); } }
-      return L; }
+      return L*smoothstep(238.0,165.0,d); }                       // gone by the end of the strip it is drawn in
 
     // Network. Packets run both ways along the bottom edge, with a port's two link lights in the corners.
     static float3 network(float2 p, constant U& u){
@@ -615,6 +615,27 @@ enum LightScore {
         return u.H - 26 + 1.5708 * 26 + max(0, toIsland - u.pillW / 2 - 26)
     }
 
+    static let stripDepth: CGFloat = 112
+
+    /// The parts of the screen an effect draws in, from the top left, in points.
+    static func strips(for r: Reaction, size: CGSize, side: Float) -> [CGRect] {
+        let d = stripDepth, w = size.width, h = size.height
+        func bottom(_ tall: CGFloat) -> CGRect { CGRect(x: 0, y: h - tall, width: w, height: tall) }
+        let top = CGRect(x: 0, y: 0, width: w, height: d)
+        func sides(_ tall: CGFloat) -> [CGRect] { [CGRect(x: 0, y: d, width: d, height: tall), CGRect(x: w - d, y: d, width: d, height: tall)] }
+        switch r {
+        case .wake: return [CGRect(origin: .zero, size: size)]
+        case .usb, .battery(.low), .battery(.critical), .charged(magSafe: false): return [bottom(220)]
+        case .pair: return [CGRect(x: 0, y: 0, width: w, height: 240)]
+        case .glow: return [top]
+        case .plugIn, .unplug:
+            let both = sides(h - d)
+            return [top] + (side != ChargerSide.right.rawValue ? [both[0]] : []) + (side != ChargerSide.left.rawValue ? [both[1]] : [])
+        case .battery(.full), .screen: return [top, bottom(d)] + sides(h - 2 * d)
+        case .charged(magSafe: true): return [top, bottom(220)] + sides(h - d - 220)       // room for the rings in the corner
+        }
+    }
+
     static func ramp(_ a: Double, _ b: Double, _ x: Double) -> Float {
         let k = min(max((x - a) / (b - a), 0), 1); return Float(k * k * (3 - 2 * k))
     }
@@ -711,8 +732,6 @@ final class LivingLight: NSObject {
     private var pace = 1.0, noHalo = false
     private var onArrival: (@MainActor () -> Void)?
     private var awake: NSObjectProtocol?
-
-    static let stripDepth: CGFloat = 112
 
     static var gentle: Bool { Motion.reduceMotion }
 
@@ -980,24 +999,7 @@ final class LivingLight: NSObject {
 
         base.peak = Float(pow(min(max(screen.maximumPotentialExtendedDynamicRangeColorComponentValue, 1), 3), 1 / 2.2))
 
-        // Rects from the top left, in points.
-        let d = Self.stripDepth, whole = CGRect(origin: .zero, size: size)
-        let top = CGRect(x: 0, y: 0, width: size.width, height: d)
-        let left = CGRect(x: 0, y: d, width: d, height: size.height - d)
-        let right = CGRect(x: size.width - d, y: d, width: d, height: size.height - d)
-        let rects: [CGRect]
-        switch r {
-        case .wake: rects = [whole]
-        case .usb: rects = [CGRect(x: 0, y: size.height - 220, width: size.width, height: 220)]
-        case .pair: rects = [CGRect(x: 0, y: 0, width: size.width, height: 240)]
-        case .glow: rects = [top]
-        case .battery(.full), .charged(magSafe: true), .screen:                              // all four edges, without overlapping
-            let low = r == .charged(magSafe: true) ? 220 : d, tall = size.height - d - low        // room for the rings in the corner
-            rects = [top, CGRect(x: 0, y: size.height - low, width: size.width, height: low),
-                     CGRect(x: 0, y: d, width: d, height: tall), CGRect(x: size.width - d, y: d, width: d, height: tall)]
-        case .battery, .charged: rects = [CGRect(x: 0, y: size.height - 220, width: size.width, height: 220)]
-        case .plugIn, .unplug: rects = [top] + (base.side != ChargerSide.right.rawValue ? [left] : []) + (base.side != ChargerSide.left.rawValue ? [right] : [])
-        }
+        let rects = LightScore.strips(for: r, size: size, side: base.side)
         let scale = r.isWake ? 1 : screen.backingScaleFactor
         CATransaction.begin(); CATransaction.setDisableActions(true)
         strips = rects.map { rect in
