@@ -17,9 +17,17 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] A DMG and a Homebrew install
 - [x] Tests that draw every effect and check its length, its strength and that nothing stays on the screen
 
+**0.1.0**
+
+- [x] Change any effect: its colours, strength and speed, or which effect plays
+- [x] Effects made by anyone, as a folder with two small files, with their own colours and sliders in Settings
+- [x] Every added effect is checked first: how heavy it is, whether it flashes, whether it goes away at the end
+- [x] The preview follows the file as you save it, and mistakes come with their line
+- [x] Three more effects, a starter and a [guide](docs/making-effects.md)
+
 ## What we want
 
-### Next: 0.0.2, tried on real hardware
+### Next: tried on real hardware
 
 These work with made-up readings and still need the real thing.
 
@@ -28,23 +36,12 @@ These work with made-up readings and still need the real thing.
 - [ ] A full-screen film, to see that Glow stays quiet
 - [ ] A Mac without a notch
 
-### Then: 0.1.0, effects made by anyone
-
-An effect becomes a folder with two files: `effect.json` (name, author, colour, length, when it plays) and `effect.metal` (one function
-that says what colour each point of the screen is). A trial showed that Glow can load one in about 12 ms.
-
-- [ ] Drop a folder on the settings and it shows up as a card next to the built-in ones
-- [ ] Choose which effect plays for each kind of connection
-- [ ] Check every effect before accepting it: how heavy it is, how bright, whether it flashes; and always fade it out at its end
-- [ ] Say which line is wrong when an effect doesn't compile
-- [ ] Redraw the preview when the file is saved, so making one is quick
-- [ ] Two examples and a short guide
-
 ### Later
 
 - [ ] The right side on more MacBook Pros than the 2021 ones
 - [ ] An effect for joining a Wi-Fi network
 - [ ] A list of effects people have made
+- [ ] Effects that depend on what was plugged in, such as one mouse or one drive
 - [ ] Notarization by Apple, so the DMG opens without a trip to System Settings. It costs $99 a year, so it waits until enough people
       use Glow
 

@@ -20,6 +20,7 @@ parts=(); for a in $archs; do parts+=(build/obj/$a${1:+-$1}); done
 lipo -create -output $app/Contents/MacOS/Glow $parts
 
 cp LICENSE assets/Glow.icns $app/Contents/Resources/
+cp -R effects $app/Contents/Resources/Effects
 mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
 version=$(<VERSION)
 cat > $app/Contents/Info.plist <<PLIST
@@ -27,7 +28,7 @@ cat > $app/Contents/Info.plist <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Glow</string>
-<key>CFBundleIdentifier</key><string>${GLOW_BUNDLE_ID:-local.glow}</string>
+<key>CFBundleIdentifier</key><string>${GLOW_BUNDLE_ID:-local.glow${1:+.$1}}</string>
 <key>CFBundleName</key><string>Glow</string>
 <key>CFBundleDisplayName</key><string>Glow</string>
 <key>CFBundleIconFile</key><string>Glow</string>
@@ -37,6 +38,18 @@ cat > $app/Contents/Info.plist <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>el</string></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>io.github.anpapag1.gloweffect</string>
+<key>UTTypeDescription</key><string>Glow effect</string>
+<key>UTTypeConformsTo</key><array><string>com.apple.package</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>gloweffect</string></array></dict>
+</dict></array>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Glow effect</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>io.github.anpapag1.gloweffect</string></array>
+</dict></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>LSUIElement</key><true/>

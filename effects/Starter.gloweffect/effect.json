@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "starter",
+  "name": "Starter",
+  "about": "A soft line of light, to start from",
+  "kind": "edge",
+  "edges": ["bottom"],
+  "duration": 1.8,
+  "leaving": 0.9,
+  "color": "#8C99FF",
+  "controls": [
+    { "id": "hue", "name": "Colour", "color": "#5A7BFF" },
+    { "id": "width", "name": "Thickness", "min": 4, "max": 40, "value": 14 }
+  ]
+}

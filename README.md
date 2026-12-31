@@ -5,7 +5,7 @@
 # Glow — Light at the edge of your Mac
 
 ![Swift](https://img.shields.io/badge/Swift-AppKit_+_SwiftUI-F05138?style=flat&logo=swift&logoColor=white)
-![Metal](https://img.shields.io/badge/Metal-one_shader-0A84FF?style=flat&logo=apple&logoColor=white)
+![Metal](https://img.shields.io/badge/Metal-live_effects-0A84FF?style=flat&logo=apple&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-14%2B-000000?style=flat&logo=macos&logoColor=white)
 ![Universal](https://img.shields.io/badge/Universal-Apple_silicon_+_Intel-5E5CE6?style=flat)
 [![Download](https://img.shields.io/github/v/release/anpapag1/Glow?style=flat&label=Download&color=FF3D9A)](https://github.com/anpapag1/Glow/releases/latest)
@@ -56,7 +56,7 @@ in, every kind of device gets its own effect, and the battery has a few too. It 
 Glow is a small menu bar app. It has no Dock icon and draws nothing until something happens; then a short piece of light runs along
 the edge of the screen and it goes quiet again. Clicks go straight through it.
 
-Every effect is drawn live by one Metal shader. The pictures on this page aren't mock-ups: the app renders them itself, with the
+Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
 same code that draws on your screen.
 
 ---
@@ -77,9 +77,14 @@ for headphones.
 
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
 
+**Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
+preview follows as you go.
+
+**Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
+
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement.
 
-**Private:** it never goes online and asks for no permissions. All it saves is your settings.
+**Private:** it never goes online and asks for no permissions. All it saves is your settings and the effects you add.
 
 ---
 
@@ -98,6 +103,16 @@ The second part of the loop is what you see when you unplug. Phones that share p
 <p align="center">
   <img src="docs/images/battery.webp" alt="Charging, low, very low and full" width="80%">
 </p>
+
+### Your own
+
+| Make it yours | Add more |
+|---|---|
+| ![One effect, with its colours, strength and speed](docs/images/settings-customise.png) | ![More effects](docs/images/settings-effects.png) |
+
+An effect is a folder with two small files, and Glow draws it again each time you save. The [guide](docs/making-effects.md) has all of
+it. Glow looks over every effect before accepting it, and turns away the ones that are too heavy or that flash. An effect can only draw:
+it can't read files, use the network or see your screen.
 
 ### Settings
 
@@ -136,7 +151,10 @@ You need Xcode or its command line tools. There's no project file.
 |---|---|
 | `src/LivingLight.swift` | The shader, the timing of each effect (`LightScore`) and the windows they're drawn in |
 | `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift` | Noticing that something happened |
-| `src/Settings.swift` | The settings window and its live previews |
+| `src/Settings.swift`, `Customizer.swift` | The settings window and its live previews |
+| `src/Look.swift` | How someone has changed an effect |
+| `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
+| `effects/` | The ones that come with Glow, and the one new effects start from |
 | `src/Tests.swift` | What `test.sh` checks |
 
 After changing an effect, run `build/tools/Glow.app/Contents/MacOS/Glow --timings`. It prints how long each one lasts and how much
@@ -146,7 +164,7 @@ light it gives, which is how they're kept even. To sign and notarize with your o
 
 ## What comes next
 
-Effects made by anyone, as plugins, are the big one. The [roadmap](ROADMAP.md) has the rest.
+Trying everything on more Macs, and a list of effects people have made. The [roadmap](ROADMAP.md) has the rest.
 
 ---
 

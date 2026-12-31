@@ -109,30 +109,45 @@ struct LightUniforms {
     var power: Float = 0                                       // 1 low, 2 very low, 3 full, 4 full by MagSafe, 5 full by USB-C; screens: 6 leave, 7 arrive, 8 back
     var seamX: Float = 0, seamY: Float = 0, seamL: Float = 0   // where the other screen touches this one: middle, half length
     var level: Float = 1                                       // evens the effects out, see LightScore.level
+    var tint: Float = 0                                        // 1 to paint it in two colours: a by the cable, b at the far end
+    var aR: Float = 0, aG: Float = 0, aB: Float = 0, bR: Float = 0, bG: Float = 0, bB: Float = 0
+    var leaving: Float = 0, length: Float = 1, from: Float = 0                  // for plugins: pulled out, how long it plays, and which side the cable is; colours use that too
 }
 
 final class LightRenderer: @unchecked Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let drawsIn: MTLPixelFormat
 
     /// Half floats let the brightest parts go past white on displays that can.
     static let format = MTLPixelFormat.rgba16Float
+    /// Prefer the low-power GPU so Intel Macs with two don't switch for this.
+    static let gpu = MTLCopyAllDevices().first(where: \.isLowPower) ?? MTLCreateSystemDefaultDevice()
 
     init?(format: MTLPixelFormat = LightRenderer.format) {
-        // Prefer the low-power GPU so Intel Macs with two don't switch for this.
-        guard let d = MTLCopyAllDevices().first(where: \.isLowPower) ?? MTLCreateSystemDefaultDevice(),
-              let q = d.makeCommandQueue(),
-              let lib = try? d.makeLibrary(source: Self.source, options: nil) else { return nil }
-        let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = lib.makeFunction(name: "lightVertex")
-        desc.fragmentFunction = lib.makeFunction(name: "lightFragment")
-        desc.colorAttachments[0].pixelFormat = format
-        guard let p = try? d.makeRenderPipelineState(descriptor: desc) else { return nil }
-        device = d; queue = q; pipeline = p
+        guard let d = Self.gpu, let q = d.makeCommandQueue(),
+              let lib = try? d.makeLibrary(source: Self.source, options: nil),
+              let p = try? Self.pipeline(d, lib, "lightFragment", format) else { return nil }
+        device = d; queue = q; pipeline = p; drawsIn = format
     }
 
-    func encode(_ u: LightUniforms, into texture: MTLTexture, _ buffer: MTLCommandBuffer) {
+    static func pipeline(_ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+        let desc = MTLRenderPipelineDescriptor()
+        desc.vertexFunction = library.makeFunction(name: "lightVertex")
+        desc.fragmentFunction = library.makeFunction(name: fragment)
+        desc.colorAttachments[0].pixelFormat = format
+        return try device.makeRenderPipelineState(descriptor: desc)
+    }
+
+    /// `values` are a plugin's controls.
+    func encode(_ u: LightUniforms, _ r: LightScore.Reaction? = nil, _ values: [Float] = [0], into texture: MTLTexture, _ buffer: MTLCommandBuffer) {
+        var pipe = pipeline
+        if case .custom(let p, _)? = r, let own = p.pipelines[drawsIn] { pipe = own }
+        Self.encode(u, pipe, values, into: texture, buffer)
+    }
+
+    static func encode(_ u: LightUniforms, _ pipeline: MTLRenderPipelineState, _ values: [Float], into texture: MTLTexture, _ buffer: MTLCommandBuffer) {
         var u = u
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
@@ -141,16 +156,29 @@ final class LightRenderer: @unchecked Sendable {
         guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         e.setRenderPipelineState(pipeline)
         e.setFragmentBytes(&u, length: MemoryLayout<LightUniforms>.stride, index: 0)
+        e.setFragmentBytes(values, length: MemoryLayout<Float>.stride * values.count, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }
 
-    static let source = """
+    /// What Glow's own shader and every plugin start with.
+    static let head = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL,level; };
+    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL,level,tint,aR,aG,aB,bR,bG,bB,leaving,length,from; };
     struct V { float4 p [[position]]; };
     vertex V lightVertex(uint i [[vertex_id]]) { float2 q=float2((i<<1)&2,i&2); return { float4(q*2-1,0,1) }; }
+
+    // Paints light in someone's own colours. What was white stays white.
+    static float3 dye(float3 L, float2 p, constant U& u){
+      float hi=max(L.r,max(L.g,L.b)), lo=min(L.r,min(L.g,L.b)); if(u.tint<0.5||hi<1e-4) return L;
+      float x=p.x/u.W, along=u.from>1.5?abs(x-0.5)*2.0:u.from>0.5?1.0-x:x;
+      float3 c=mix(float3(u.aR,u.aG,u.aB),float3(u.bR,u.bG,u.bB),smoothstep(0.05,0.95,along)); c/=max(max(c.r,max(c.g,c.b)),0.05);
+      return hi*mix(float3(1.0),c,smoothstep(0.0,0.5,(hi-lo)/hi)); }
+    """
+
+    static let source = head + """
+
 
     constant float3 mint=float3(0.36,0.98,0.68), pearl=float3(0.96,0.99,1.0), sky=float3(0.42,0.70,1.0), amber=float3(1.0,0.60,0.20);
 
@@ -561,7 +589,7 @@ final class LightRenderer: @unchecked Sendable {
           L+=(exp(-dd/1.8)*0.85+exp(-dd/9.0)*0.30*tone+exp(-abs(d-R*0.55)/3.0)*0.35*tone)*k;
           float c=(an+3.2)*7.0, id=floor(c), h=hash(id*5.1); float2 dr=float2((fract(c)-0.5)*(d+30.0)/7.0,d-R*(0.7+0.75*h));
           L+=mix(tone,pearl,0.6)*exp(-dot(dr,dr)/3.0)*step(0.35,h)*1.4*k; } }
-      L=min(max(L*u.gain*u.level,0.0),u.peak);
+      L=min(max(dye(L,p,u)*u.gain*u.level,0.0),u.peak);
       // A little noise hides banding in the soft glow.
       float n=(hash(dot(in.p.xy,float2(12.9898,78.233)))-0.5)/255.0; float m=max(L.r,max(L.g,L.b)); if(m>0.004) L=max(L+n,0.0);
       return float4(L,max(dark,saturate(m*0.8))); }
@@ -583,18 +611,27 @@ enum CableKind: Int { case device, storage, network, audio }
 /// step through it.
 enum LightScore {
     enum Reaction: Equatable {
-        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing)
+        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing), custom(Plugin, out: Bool)
         enum Crossing: Int { case leave, arrive, back }
-        var isWake: Bool { if case .wake = self { true } else { false } }
+        var isWake: Bool {
+            switch self {
+            case .wake: true
+            case .custom(let p, _): p.manifest.kind == .wake
+            default: false
+            }
+        }
         /// What Reduce Motion gets instead: a soft glow round the island, warm when something leaves or runs low.
         var still: Reaction {
             switch self {
             case .glow: self
-            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back): .glow(warm: true)
+            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back), .custom(_, out: true): .glow(warm: true)
             default: .glow(warm: false)
             }
         }
     }
+
+    /// Whether what a card is about comes in by a port.
+    static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key].contains(id) }
 
     /// When the light reaches the island and the battery should appear.
     static let arrival = 0.5
@@ -614,6 +651,7 @@ enum LightScore {
         case .usb(_, let out): out ? 0.95 : 1.9
         case .charged(let magSafe): magSafe ? 2.75 : 2.6
         case .screen(let c): [.leave: 1.65, .arrive: 2.4][c] ?? 1.25
+        case .custom(let p, let out): p.duration(out: out)
         case .battery(let n): [.low: 2.6, .critical: 2.85][n] ?? 2.25
         }
     }
@@ -635,6 +673,7 @@ enum LightScore {
         switch r {
         case .wake: return [CGRect(origin: .zero, size: size)]
         case .usb, .battery(.low), .battery(.critical), .charged(magSafe: false): return [bottom(220)]
+        case .custom(let p, _): return p.strips(size)
         case .pair: return [CGRect(x: 0, y: 0, width: w, height: 240)]
         case .glow: return [top]
         case .plugIn, .unplug:
@@ -659,6 +698,7 @@ enum LightScore {
         case .usb(.network, out: true): 0.68
         case .screen(.arrive): 1.25
         case .charged(magSafe: true): 1.15
+        case .custom(let p, _): p.level
         default: 1
         }
     }
@@ -707,6 +747,7 @@ enum LightScore {
         case .usb(let kind, let out):
             u.usb = out ? -1 : 1; u.stick = Float(kind.rawValue)
         case .charged(let magSafe): u.power = magSafe ? 4 : 5
+        case .custom(let p, let out): u.leaving = out ? 1 : 0; u.length = Float(p.duration(out: out))
         case .screen(let c): u.power = Float(6 + c.rawValue)
         case .battery(let n):
             u.power = Float(n.rawValue + 1)
@@ -755,6 +796,8 @@ final class LivingLight: NSObject {
     private(set) var frames = 0
     private var run = 0
     private var pace = 1.0, noHalo = false
+    private var values: [Float] = [0], slowFrames = 0          // a plugin's controls, and how often it held things up
+    private var cableShown: (kind: CableKind, out: Bool)?
     private var onArrival: (@MainActor () -> Void)?
     private var awake: NSObjectProtocol?
 
@@ -798,8 +841,7 @@ final class LivingLight: NSObject {
             }
             return
         }
-        let r: LightScore.Reaction = plugged ? .plugIn : .unplug
-        if play(r), r == .plugIn { onArrival = showBattery } else { showBattery() }
+        if show("livingLightPower", plugged ? .plugIn : .unplug, out: !plugged), plugged { onArrival = showBattery } else { showBattery() }
     }
 
     // MARK: over the lock screen
@@ -820,7 +862,7 @@ final class LivingLight: NSObject {
         whenVisible(tries: 40, settle: wake ? 0.45 : 0) {
             let light = LivingLight.lock
             guard SystemModel.shared.plugged == plugged,
-                  light.play(plugged ? .plugIn : .unplug) else { light.complete(); return }
+                  light.show("livingLightPower", plugged ? .plugIn : .unplug, out: !plugged) else { light.complete(); return }
         }
     }
 
@@ -904,7 +946,7 @@ final class LivingLight: NSObject {
     /// A wireless device just linked. Stays quiet if anything else is on screen.
     func connected() {
         guard P.livingLight, P.bool("pairLight", true), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return }
-        play(.pair)
+        show("pairLight", .pair)
     }
 
     /// Where the charger is. Kept, because once it is out no port can say it was there.
@@ -916,6 +958,27 @@ final class LivingLight: NSObject {
         else { chargerSide = ChargerSide.current(on: id).rawValue }
     }
 
+    /// The side the light for a card comes from.
+    private func side(for id: String, out: Bool) -> Float {
+        switch id {                                        // the lookups are slow, and once it's out no port can be asked
+        case "livingLightPower": if !out { Self.noteChargerSide() }; return Self.chargerSide
+        case Effect.key(.network): if !out { cableSide = USB.networkSide() }; return cableSide
+        case Effect.key(.device), Effect.key(.storage), Effect.key(.audio): return usbSide
+        case BatteryNews.full.key: return chargeSide
+        default: return 2
+        }
+    }
+
+    /// Plays what a card has been set to. `own` is its own effect.
+    @discardableResult
+    func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil) -> Bool {
+        let s = Shown.of(id, own, out: out)
+        var from = side(for: id, out: out)
+        if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
+        // Without a cable, a card's own effect has always been drawn for side 0.
+        return play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam)
+    }
+
     /// Where the network cable is; kept so that pulling it out plays from the same side.
     var cableSide: Float = 2
     /// Where the last USB device was; the tests in the menu use it too.
@@ -924,13 +987,13 @@ final class LivingLight: NSObject {
     /// A cable went in or out. A charger or wake effect already on screen wins.
     func cable(_ kind: CableKind, out: Bool, side: Float? = nil) {
         var replacing = false                          // a network adapter is also a USB device; the network wins
-        if case .usb(let current, let leaving) = reaction {
+        if let (current, leaving) = cableShown {
             // A hub brings several devices at once: don't start over for each, only for something more telling.
             replacing = leaving == out ? kind.rawValue > current.rawValue : current != .network || kind == .network
         }
         guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
         if let side { usbSide = side }
-        play(.usb(kind: kind, out: out))
+        if show(Effect.key(kind), .usb(kind: kind, out: out), out: out), !Self.gentle { cableShown = (kind, out) }
     }
 
     /// Where the USB-C charger is.
@@ -940,9 +1003,9 @@ final class LivingLight: NSObject {
     func battery(_ n: BatteryNews) -> Bool {
         guard P.livingLight, P.bool(n.key, true) else { return true }
         guard let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return false }
-        guard n == .full, let port = ChargePort.current() else { return play(.battery(n)) }
+        guard n == .full, let port = ChargePort.current() else { return show(n.key, .battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
-        return play(.charged(magSafe: port == .magSafe))
+        return show(n.key, .charged(magSafe: port == .magSafe))
     }
 
     /// Puts the veil up while nobody can see the desktop.
@@ -960,7 +1023,7 @@ final class LivingLight: NSObject {
     func uncover() {
         guard coveredAt != nil else { return }
         coveredAt = nil
-        guard P.livingLightWake, !Self.gentle, play(.wake(nextWake())) else { finish(); return }
+        guard P.livingLightWake, !Self.gentle, playWake(nextWake()) else { finish(); return }
     }
 
     /// Looks after the veil for as long as it is up and the screen is lit. Stops by itself.
@@ -993,15 +1056,22 @@ final class LivingLight: NSObject {
     }
 
     /// The chosen wake animation, or the next one round when they take turns.
-    private func nextWake() -> WakeStyle {
-        if let picked = WakeStyle(rawValue: P.wakeStyle) { return picked }
+    private func nextWake() -> String {
+        let all = WakeStyle.allCases.map(\.rawValue) + Plugins.shared.wakes.map(\.key)
+        if all.contains(P.wakeStyle) { return P.wakeStyle }
+        if P.wakeStyle != "rotate" { return WakeStyle.silk.rawValue }      // a plugin that is gone
         let turn = UserDefaults.standard.integer(forKey: "wakeTurn")
-        UserDefaults.standard.set((turn + 1) % WakeStyle.allCases.count, forKey: "wakeTurn")
-        return WakeStyle.allCases[abs(turn) % WakeStyle.allCases.count]
+        UserDefaults.standard.set((turn + 1) % all.count, forKey: "wakeTurn")
+        return all[abs(turn) % all.count]
+    }
+
+    private func playWake(_ id: String) -> Bool {
+        let r: LightScore.Reaction = Plugins.shared.plugin(id).map { .custom($0, out: false) } ?? .wake(WakeStyle(rawValue: id) ?? .silk)
+        return play(r, look: Looks.shared[id], from: 2)
     }
 
     /// Dims the screen first, so it looks as it will on wake.
-    func previewWake(_ style: WakeStyle? = nil) {
+    func previewWake(_ id: String) {
         guard renderer != nil else { prepare(); return }
         if Self.gentle { play(.glow(warm: false)); return }
         guard coveredAt == nil, let screen = IslandController.shared?.lightScreen else { return }
@@ -1015,21 +1085,21 @@ final class LivingLight: NSObject {
                 let light = LivingLight.shared
                 guard light.panel === p, light.coveredAt == nil else { return }
                 p.alphaValue = 1
-                if !light.play(.wake(style ?? light.nextWake())) { light.finish() }
+                if !light.playWake(id) { light.finish() }
             }
         }
     }
 
     // MARK: drawing
 
-    func playBeside(_ r: LightScore.Reaction, on screen: NSScreen, seam: Seam) {
+    func playBeside(_ r: LightScore.Reaction, look: Look, on screen: NSScreen, seam: Seam) {
         guard !Self.gentle else { return }                 // the glow is for the island only
         renderer = renderer ?? Self.shared.renderer
-        play(r, on: screen, seam: seam)
+        play(r, look: look, on: screen, seam: seam)
     }
 
     @discardableResult
-    func play(_ asked: LightScore.Reaction, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
+    func play(_ asked: LightScore.Reaction, look: Look = Look(), side: Float = 0, from: Float? = nil, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
         guard let renderer else { Self.shared.prepare(); return false }
         guard let c = IslandController.shared, let screen = other ?? c.lightScreen else { finish(); return false }
         let r = Self.gentle ? asked.still : asked
@@ -1046,20 +1116,13 @@ final class LivingLight: NSObject {
         let pill = c.lightPill
         base = LightUniforms()
         base.W = Float(size.width); base.H = Float(size.height)
-        let touch = seam ?? .right(of: size)
+        base.side = side; base.from = from ?? side
+        if !Self.gentle { look.apply(to: &base) }
+        if case .custom(let p, _) = r { values = p.values(look) } else { values = [0] }
+        let touch = seam ?? (side == 1 ? .left(of: size) : .right(of: size))      // with no other screen, away from the cable
         base.seamX = Float(touch.x); base.seamY = Float(touch.y); base.seamL = Float(touch.half)
         base.pillX = Float(pill.midX - screen.frame.minX); base.pillY = Float(screen.frame.maxY - pill.maxY)
         base.pillW = Float(pill.width); base.pillH = Float(pill.height); base.pillR = Float(min(IslandModel.shared.cornerRadius, pill.height / 2))
-        switch r {                                         // the lookup is slow, so only for the charger
-        case .plugIn: Self.noteChargerSide(); base.side = Self.chargerSide
-        case .unplug: base.side = Self.chargerSide
-        default: break
-        }
-        if case .usb(.network, let out) = r {
-            if !out { cableSide = USB.networkSide() }      // once it's out, the port can't be asked any more
-            base.side = cableSide
-        } else if case .usb = r { base.side = usbSide } else if case .charged = r { base.side = chargeSide }
-
         base.peak = Float(pow(min(max(screen.maximumPotentialExtendedDynamicRangeColorComponentValue, 1), 3), 1 / 2.2))
 
         let rects = LightScore.strips(for: r, size: size, side: base.side)
@@ -1081,8 +1144,10 @@ final class LivingLight: NSObject {
         }
         CATransaction.commit()
 
-        reaction = r; started = nil; frames = 0
-        pace = P.speed; noHalo = r.isWake && c.fullscreenForLight
+        reaction = r; started = nil; frames = 0; slowFrames = 0
+        pace = P.speed * (Self.gentle ? 1 : look.speed)
+        if case .custom = r { pace = min(pace, Inspector.fastest) }
+        noHalo = r.isWake && c.fullscreenForLight
         if self === Self.lock, LockCards.isLocked {
             guard raise(p) else { finish(); return false }
         } else {
@@ -1122,13 +1187,28 @@ final class LivingLight: NSObject {
             var u = base
             u.scale = Float(layer.contentsScale)
             u.ox = Float(layer.frame.minX); u.oy = base.H - Float(layer.frame.maxY)
-            renderer.encode(u, into: drawable.texture, buffer)
+            renderer.encode(u, r, values, into: drawable.texture, buffer)
             buffer.present(drawable)
         }
+        if case .custom(let p, _) = r { guardAgainst(p, buffer) }
         buffer.commit()
         frames += 1
         // The plain cover can go once a drawn veil is on screen in its place.
         if frames == 3, r.isWake { panel?.backgroundColor = .clear }
+    }
+
+    /// A plugin that holds up the graphics card is taken down there and then.
+    private func guardAgainst(_ p: Plugin, _ buffer: MTLCommandBuffer) {
+        let mine = run
+        buffer.addCompletedHandler { b in
+            let failed = b.status == .error
+            guard failed || b.gpuEndTime - b.gpuStartTime > 0.030 else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard self.run == mine, self.reaction != nil else { return }
+                self.slowFrames += failed ? 5 : 1
+                if self.slowFrames >= 5 { self.complete(); Plugins.shared.heldUp(p) }
+            } }
+        }
     }
 
     private func makePanel(on screen: NSScreen) -> LightPanel {
@@ -1157,7 +1237,7 @@ final class LivingLight: NSObject {
         // Cut short before the light arrived: still say what happened.
         if let arrived = onArrival { onArrival = nil; arrived() }
         strips.forEach { $0.removeFromSuperlayer() }; strips = []
-        reaction = nil
+        reaction = nil; cableShown = nil
     }
 
     /// Takes everything down. Nothing of this is left running.

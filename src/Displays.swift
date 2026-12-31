@@ -20,7 +20,7 @@ struct Seam: Equatable {
     }
 
     static func right(of size: CGSize) -> Seam { Seam(x: size.width, y: size.height / 2, half: size.height * 0.35) }
-
+    static func left(of size: CGSize) -> Seam { Seam(x: 0, y: size.height / 2, half: size.height * 0.35) }
 }
 
 @MainActor final class Displays {
@@ -68,7 +68,7 @@ struct Seam: Equatable {
         if let new = now.first(where: { before[$0.key] == nil }) {
             show(tries: 10) { self.join(new.value) }
         } else if P.outLight, let gone = before.first(where: { !now.keys.contains($0.key) }) {
-            show(tries: 10) { LivingLight.shared.play(.screen(.back), seam: gone.value) }
+            show(tries: 10) { LivingLight.shared.show(Self.key, .screen(.back), out: true, seam: gone.value) }
         }
     }
 
@@ -83,15 +83,17 @@ struct Seam: Equatable {
     private func join(_ other: NSScreen?) {
         guard let mine = IslandController.shared?.lightScreen else { return }
         if let other, other == mine {                          // lid closed: this is the only screen
-            LivingLight.shared.play(.screen(.arrive), seam: Self.seam(nil)); return
+            LivingLight.shared.show(Self.key, .screen(.arrive), seam: Self.seam(nil)); return
         }
-        LivingLight.shared.play(.screen(.leave), seam: Self.seam(other))
-        if let other { LivingLight.far.playBeside(.screen(.arrive), on: other, seam: .on(other.frame, towards: mine.frame)) }
+        LivingLight.shared.show(Self.key, .screen(.leave), seam: Self.seam(other))
+        // Only its own effect knows how to cross over.
+        let shown = Shown.of(Self.key, .screen(.leave))
+        if let other, shown.reaction == .screen(.leave) { LivingLight.far.playBeside(.screen(.arrive), look: shown.look, on: other, seam: .on(other.frame, towards: mine.frame)) }
     }
 
     /// For the settings: the real screens if there are two, else a pretend one on the right.
     func demo() {
-        if let other = Self.outside().values.compactMap({ $0 }).first { join(other) } else { LivingLight.shared.play(.screen(.leave)) }
+        if let other = Self.outside().values.compactMap({ $0 }).first { join(other) } else { LivingLight.shared.show(Self.key, .screen(.leave)) }
     }
 
     #if TOOLS

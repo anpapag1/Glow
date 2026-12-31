@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "glow.tide",
+  "name": "Tide",
+  "author": "Glow",
+  "about": "A slow wave that washes in from the cable",
+  "kind": "edge",
+  "edges": ["bottom"],
+  "depth": 160,
+  "duration": 2.4,
+  "leaving": 1.2,
+  "color": "#33C7E6",
+  "poster": 1.0,
+  "controls": [
+    { "id": "shallow", "name": "Foam", "color": "#7DF0E4" },
+    { "id": "deep", "name": "Water", "color": "#1E6BFF" },
+    { "id": "height", "name": "Height", "min": 15, "max": 90, "value": 46 }
+  ]
+}

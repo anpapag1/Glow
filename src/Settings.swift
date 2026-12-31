@@ -32,6 +32,35 @@ struct Effect: Identifiable {
         Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
     ]
 
+    static func card(_ id: String) -> Effect? { (connections + battery).first { $0.id == id } }
+
+    static func plugin(_ p: Plugin) -> Effect {
+        Effect(id: p.key, title: p.manifest.name, note: p.manifest.author ?? "", tint: p.manifest.tone.color, poster: p.poster,
+               into: .custom(p, out: false), out: p.manifest.leaving == nil ? nil : .custom(p, out: true))
+    }
+
+    /// Every way to wake up, the plugins last.
+    @MainActor static var wakes: [Effect] { WakeStyle.allCases.map(wake) + Plugins.shared.wakes.map(plugin) }
+
+    /// Any card there is, by its id.
+    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } }
+
+    /// The same card with what it has been set to play.
+    @MainActor var shown: Effect {
+        guard let pick = Looks.shared[id].effect else { return self }
+        let first = Shown.of(id, into).reaction
+        guard first != into else { return self }
+        let still = Plugins.shared.plugin(pick)?.poster ?? Self.card(pick)?.poster ?? poster
+        return Effect(id: id, title: title, note: note, tint: tint, poster: still, into: first, out: either ? nil : out.map { Shown.of(id, $0, out: true).reaction })
+    }
+
+    /// Plays it on the real screen, as it has been set. `second` asks for the other form, if there is one.
+    @MainActor func play(second: Bool = false) {
+        if into.isWake { LivingLight.shared.previewWake(id); return }
+        if case .screen = into { Displays.shared.demo(); return }
+        LivingLight.shared.show(id, either && second ? out ?? into : into)
+    }
+
     static func wake(_ s: WakeStyle) -> Effect {
         Effect(id: s.rawValue, title: s.name, note: "", tint: Color(red: 0.62, green: 0.66, blue: 1.0), poster: [.ripple: 0.55, .neon: 0.75, .pixel: 0.70, .aurora: 0.72][s] ?? 0.42, into: .wake(s), out: nil)
     }
@@ -77,7 +106,7 @@ struct Effect: Identifiable {
         renderer = r
     }
 
-    func image(_ reaction: LightScore.Reaction, at t: Double) -> CGImage? {
+    func image(_ reaction: LightScore.Reaction, at t: Double, look: Look = Look(), from: Float = 0) -> CGImage? {
         guard let renderer, let texture, let buffer = renderer.queue.makeCommandBuffer() else { return nil }
         var u = LightUniforms()
         u.W = Float(Self.size.width); u.H = Float(Self.size.height)
@@ -85,9 +114,20 @@ struct Effect: Identifiable {
         u.scale = Float(Self.pixels.w) / u.W
         let touch = Seam.right(of: Self.size)
         u.seamX = Float(touch.x); u.seamY = Float(touch.y); u.seamL = Float(touch.half)
+        look.apply(to: &u); u.from = from
         LightScore.apply(reaction, at: t, to: &u)
-        renderer.encode(u, into: texture, buffer)
-        buffer.commit(); buffer.waitUntilCompleted()
+        var values: [Float] = [0]
+        if case .custom(let p, _) = reaction { values = p.values(look) }
+        renderer.encode(u, reaction, values, into: texture, buffer)
+        let done = DispatchSemaphore(value: 0)
+        buffer.addCompletedHandler { _ in done.signal() }
+        buffer.commit()
+        // A plugin that never ends mustn't take the settings with it.
+        guard done.wait(timeout: .now() + 1) == .success, buffer.status == .completed else {
+            adopt(LightRenderer(format: .bgra8Unorm))
+            if case .custom(let p, _) = reaction { DispatchQueue.main.async { Plugins.shared.heldUp(p, badly: true) } }
+            return nil
+        }
         let row = Self.pixels.w * 4
         var data = Data(count: row * Self.pixels.h)
         data.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, Self.pixels.w, Self.pixels.h), mipmapLevel: 0) }
@@ -103,19 +143,23 @@ struct Effect: Identifiable {
 struct EffectPreview: View {
     let effect: Effect
     let playing: Bool
+    var plain = false                    // as it comes, not as it has been set
     @ObservedObject private var stage = PreviewStage.shared
+    @ObservedObject private var looks = Looks.shared
+    @ObservedObject private var plugins = Plugins.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var began = Date()
     @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
 
     var body: some View {
-        ZStack(alignment: .top) {
+        let e = plain ? effect : effect.shown, look = plain ? Look() : looks[effect.id]
+        return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if playing, !still {
-                TimelineView(.animation(minimumInterval: 1 / 60)) { now in frame(effect.moment(at: now.date.timeIntervalSince(began) * P.speed)) }
+                TimelineView(.animation(minimumInterval: 1 / 60)) { now in frame(e.moment(at: now.date.timeIntervalSince(began) * P.speed * look.speed), look, e) }
             } else {
-                frame((effect.into, effect.poster)).id(intensity)
+                frame((e.into, e.poster), look, e).id(intensity)
             }
             GeometryReader { g in
                 let k = g.size.width / PreviewStage.size.width
@@ -130,8 +174,8 @@ struct EffectPreview: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func frame(_ moment: (LightScore.Reaction, Double)?) -> some View {
-        if let moment, let image = stage.image(moment.0, at: moment.1) {
+    @ViewBuilder private func frame(_ moment: (LightScore.Reaction, Double)?, _ look: Look, _ e: Effect) -> some View {
+        if let moment, let image = stage.image(moment.0, at: moment.1, look: look, from: effect.id == Displays.key ? 1 : e.into.isWake || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0) {
             Image(decorative: image, scale: 1).resizable()
         } else {
             Color.clear
@@ -141,7 +185,7 @@ struct EffectPreview: View {
 
 // MARK: - Window
 
-private enum Look {
+enum Skin {
     static let back = Color(red: 0.063, green: 0.067, blue: 0.090)
     static let card = Color.white.opacity(0.055)
     static let line = Color.white.opacity(0.09)
@@ -154,21 +198,22 @@ private struct Card: View {
     @State private var over = false
     @State private var second = false
 
-    init(_ effect: Effect) {
-        self.effect = effect
+    private let customize: () -> Void
+
+    init(_ effect: Effect, customize: @escaping () -> Void) {
+        self.effect = effect; self.customize = customize
         _on = AppStorage(wrappedValue: true, effect.id)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             Button {
-                if case .screen = effect.into { Displays.shared.demo(); return }
-                let other = effect.either && second            // each click shows the other form
-                LivingLight.shared.play(other ? effect.out ?? effect.into : effect.into)
+                effect.play(second: second)                    // each click shows the other form
                 second.toggle()
             } label: {
                 EffectPreview(effect: effect, playing: over)
                     .saturation(on ? 1 : 0).opacity(on ? 1 : 0.45)
+                    .overlay(alignment: .bottomTrailing) { PlayHint().opacity(over ? 1 : 0) }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -180,50 +225,67 @@ private struct Card: View {
                     Text(effect.note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                PlayHint().opacity(over ? 1 : 0)
+                CustomizeButton(id: effect.id, title: effect.title, action: customize)
                 Toggle(effect.title, isOn: $on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(effect.tint)
             }
             .padding(.horizontal, 12).frame(height: 50)
         }
-        .background(Look.card)
+        .background(Skin.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(over ? effect.tint.opacity(0.55) : Look.line))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(over ? effect.tint.opacity(0.55) : Skin.line))
         .onHover { over = $0 }
         .animation(.easeOut(duration: 0.15), value: over)
     }
 }
 
 private struct PlayHint: View {
-    var body: some View { Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true) }
+    var body: some View { Image(systemName: "play.fill").font(.system(size: 11)).foregroundStyle(.white.opacity(0.85)).padding(10).accessibilityHidden(true) }
+}
+
+/// Lit when the effect has been changed.
+private struct CustomizeButton: View {
+    let id: String, title: String, action: () -> Void
+    @ObservedObject private var looks = Looks.shared
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "slider.horizontal.3").font(.system(size: 12)).foregroundStyle(looks.isChanged(id) ? Skin.accent : .secondary)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)"))
+    }
 }
 
 private struct WakeCard: View {
-    let style: WakeStyle
+    let effect: Effect
     @Binding var chosen: String
+    let customize: () -> Void
     @State private var over = false
 
     var body: some View {
-        let effect = Effect.wake(style), picked = chosen == style.rawValue || WakeStyle(rawValue: chosen) == nil
-        VStack(spacing: 0) {
+        let gone = chosen != "rotate" && Effect.any(chosen) == nil          // a plugin that was taken away: silk plays instead
+        let picked = chosen == effect.id || chosen == "rotate" || (gone && effect.id == WakeStyle.silk.rawValue)
+        return VStack(spacing: 0) {
             // Playing it doesn't pick it: that's the row below.
-            Button { LivingLight.shared.previewWake(style) } label: { EffectPreview(effect: effect, playing: over).contentShape(Rectangle()) }
+            Button { effect.play() } label: { EffectPreview(effect: effect, playing: over).overlay(alignment: .bottomTrailing) { PlayHint().opacity(over ? 1 : 0) }.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
-                .accessibilityLabel(t("Παίξε το \(style.name) στην οθόνη", "Play \(style.name) on the screen"))
+                .accessibilityLabel(t("Παίξε το \(effect.title) στην οθόνη", "Play \(effect.title) on the screen"))
+            HStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle").foregroundStyle(picked ? effect.tint : .secondary)
-                Text(style.name).fontWeight(.semibold)
+                Text(effect.title).fontWeight(.semibold).lineLimit(1)
                 Spacer()
-                PlayHint().opacity(over ? 1 : 0)
             }
-            .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 36)
-            .contentShape(Rectangle()).onTapGesture { chosen = style.rawValue }
-            .accessibilityElement(children: .ignore).accessibilityLabel(style.name)
-            .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton).accessibilityAction { chosen = style.rawValue }
+            .font(.system(size: 13)).padding(.leading, 12).frame(height: 36)
+            .contentShape(Rectangle()).onTapGesture { chosen = effect.id }
+            .accessibilityElement(children: .ignore).accessibilityLabel(effect.title)
+            .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton).accessibilityAction { chosen = effect.id }
+            CustomizeButton(id: effect.id, title: effect.title, action: customize).padding(.trailing, 8)
+            }
         }
-        .background(Look.card)
+        .background(Skin.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(picked ? effect.tint.opacity(0.8) : Look.line, lineWidth: picked ? 1.5 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(picked ? effect.tint.opacity(0.8) : Skin.line, lineWidth: picked ? 1.5 : 1))
         .onHover { over = $0 }
         .animation(.easeOut(duration: 0.15), value: over)
     }
@@ -240,16 +302,16 @@ private struct GeneralPage: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            group {
+            Panel {
                 EffectPreview(effect: Effect.connections[1], playing: true)
                     .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
-                line
+                PanelLine()
                 row(t("Ένταση", "Strength")) {
-                    Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Look.accent).frame(width: 190).accessibilityLabel(t("Ένταση", "Strength"))
+                    Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Skin.accent).frame(width: 190).accessibilityLabel(t("Ένταση", "Strength"))
                     Text("\(Int((intensity * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                 }
-                line
+                PanelLine()
                 row(t("Ταχύτητα", "Speed")) {
                     Picker(t("Ταχύτητα", "Speed"), selection: $speed) {
                         Text(t("Αργά", "Slow")).tag(P.speeds[0]); Text(t("Κανονικά", "Normal")).tag(P.speeds[1]); Text(t("Γρήγορα", "Fast")).tag(P.speeds[2])
@@ -257,11 +319,11 @@ private struct GeneralPage: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            group {
+            Panel {
                 toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), $out)
-                line
+                PanelLine()
                 toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), $quiet)
-                line
+                PanelLine()
                 toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), Binding(get: { login }, set: setLogin), warn: problem != nil)
             }
             HStack {
@@ -271,15 +333,6 @@ private struct GeneralPage: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in login = SMAppService.mainApp.status == .enabled }
-    }
-
-    private var line: some View { Divider().overlay(Look.line) }
-
-    private func group(@ViewBuilder _ rows: () -> some View) -> some View {
-        VStack(spacing: 0) { rows() }
-            .padding(.horizontal, 16)
-            .background(Look.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Look.line))
     }
 
     private func row(_ title: String, @ViewBuilder _ control: () -> some View) -> some View {
@@ -293,7 +346,7 @@ private struct GeneralPage: View {
                 Text(note).font(.system(size: 11)).foregroundStyle(warn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             }
             Spacer()
-            Toggle(title, isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Look.accent)
+            Toggle(title, isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Skin.accent)
         }
         .frame(minHeight: 54)
     }
@@ -312,13 +365,14 @@ private struct GeneralPage: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, general
+    case wake, connections, battery, effects, general
 
     var title: String {
         switch self {
         case .wake: t("Ξύπνημα", "Waking up")
         case .connections: t("Συνδέσεις", "Connections")
         case .battery: t("Μπαταρία", "Battery")
+        case .effects: t("Πρόσθετα εφέ", "More effects")
         case .general: t("Γενικά", "General")
         }
     }
@@ -327,7 +381,8 @@ private enum Page: String, CaseIterable {
         case .wake: "sunrise.fill"
         case .connections: "cable.connector"
         case .battery: "battery.75percent"
-        case .general: "slider.horizontal.3"
+        case .effects: "sparkles"
+        case .general: "gearshape"
         }
     }
 }
@@ -338,6 +393,8 @@ struct SettingsView: View {
     @AppStorage("livingLight") private var on = true
     @AppStorage("livingLightWake") private var wake = true
     @AppStorage("wakeStyle") private var style = "rotate"
+    @State private var editing = P.defaults.string(forKey: "customize")         // a card's id; only ever set from the command line
+    @ObservedObject private var plugins = Plugins.shared
     @Environment(\.accessibilityReduceMotion) private var still
     private let battery = batteryReading() != nil
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
@@ -345,7 +402,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider().overlay(Look.line)
+            Divider().overlay(Skin.line)
             VStack(alignment: .leading, spacing: 0) {
                 header.padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 14)
                 ScrollView {
@@ -355,51 +412,62 @@ struct SettingsView: View {
                                     "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
-                        switch shown {
-                        case .wake: grid { ForEach(WakeStyle.allCases, id: \.self) { WakeCard(style: $0, chosen: $style) } }.disabled(!wake).opacity(wake ? 1 : 0.4)
-                        case .connections: grid { ForEach(Effect.connections) { Card($0) } }
-                        case .battery: grid { ForEach(Effect.battery) { Card($0) } }
+                        if let card { CustomizerPage(card: card) } else { switch shown {
+                        case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { editing = e.id } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
+                        case .connections: grid { ForEach(Effect.connections) { e in Card(e) { editing = e.id } } }
+                        case .battery: grid { ForEach(Effect.battery) { e in Card(e) { editing = e.id } } }
+                        case .effects: EffectsPage()
                         case .general: GeneralPage()
-                        }
+                        } }
                     }
                     .padding(.horizontal, 24).padding(.bottom, 24)
                 }
-                .id(shown)                                                       // each page starts from its top
+                .id(card?.id ?? shown.rawValue)                                                       // each page starts from its top
                 .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)     // a visible bar would push the cards aside
-                .disabled(!on && shown != .general).opacity(on || shown == .general ? 1 : 0.35)
+                .disabled(!on && !always).opacity(on || always ? 1 : 0.35)
             }
         }
         .frame(width: Self.size.width)
-        .background(Look.back)
+        .background(Skin.back)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
+        .onChange(of: page) { _, _ in editing = nil }
+        .onAppear { plugins.watch(true) }
     }
 
+    private var card: Effect? { editing.flatMap(Effect.any) }
+    private var always: Bool { shown == .general || shown == .effects }
     private var shown: Page { page == .battery && !battery ? .wake : page }
 
     private func grid(@ViewBuilder _ cards: () -> some View) -> some View { LazyVGrid(columns: columns, spacing: 14, content: cards) }
 
     private var header: some View {
         HStack(spacing: 14) {
+            if card != nil {
+                Button { editing = nil } label: { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 30, height: 30).background(Skin.card, in: Circle()).contentShape(Circle()) }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(t("Πίσω", "Back"))
+            }
             VStack(alignment: .leading, spacing: 3) {
-                Text(shown.title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(card?.title ?? shown.title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
                 Text(note).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-            if shown == .wake {
-                Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { WakeStyle(rawValue: style) == nil }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
+            if shown == .wake, card == nil {
+                Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { style == "rotate" }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
                     .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake || !on)
-                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Look.accent).disabled(!on)
+                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent).disabled(!on)
             }
         }
         .frame(height: 42)
     }
 
     private var note: String {
-        if !on, shown != .general { return t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays.") }
+        if !on, !always { return t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays.") }
+        if card != nil { return t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.") }
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
+        case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
         }
     }
@@ -412,14 +480,14 @@ struct SettingsView: View {
             }
             .padding(.leading, 4).padding(.bottom, 16)
             ForEach(Page.allCases.filter { battery || $0 != .battery }, id: \.self) { p in
-                Button { page = p } label: {
+                Button { page = p; editing = nil } label: {
                     HStack(spacing: 9) {
-                        Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Look.accent)
+                        Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Skin.accent)
                         Text(p.title).font(.system(size: 13, weight: shown == p ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).frame(height: 32)
-                    .background(shown == p ? Look.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(shown == p ? Skin.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(shown == p ? .isSelected : [])
@@ -428,7 +496,7 @@ struct SettingsView: View {
             HStack {
                 Text(t("Όλα τα εφέ", "All effects")).font(.system(size: 13))
                 Spacer()
-                Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Look.accent)
+                Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent)
             }
             .padding(.horizontal, 8)
             Text(t("Έκδοση \(version)\nΒασισμένο στο Veylit", "Version \(version)\nBased on Veylit")).font(.system(size: 11)).foregroundStyle(.tertiary)
@@ -441,7 +509,7 @@ struct SettingsView: View {
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 }
 
-@MainActor final class SettingsWindow {
+@MainActor final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
     private(set) var window: NSWindow?
 
@@ -463,11 +531,16 @@ struct SettingsView: View {
         w.contentMinSize = CGSize(width: SettingsView.size.width, height: 420)
         w.contentMaxSize = SettingsView.size
         w.center()
+        w.delegate = self
         window = w
         return w
     }
 
-    func show() {
+    func windowWillClose(_ n: Notification) { Plugins.shared.watch(false); NSColorPanel.shared.orderOut(nil) }
+
+    func show(page: String? = nil) {
+        if let page { P.defaults.set(page, forKey: "page") }
+        Plugins.shared.watch(true); Plugins.shared.load()
         make().makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -476,6 +549,7 @@ struct SettingsView: View {
     /// Saves a picture of the window without putting it on screen. `-page general` picks the page.
     func snapshot(to path: String) {
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
+        Plugins.shared.loadNow()
         let w = make(), view = w.contentView!
         w.setContentSize(SettingsView.size)
         view.layoutSubtreeIfNeeded()
@@ -483,7 +557,7 @@ struct SettingsView: View {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         // How heavy a moving preview is: every effect, through a whole loop.
-        for e in Effect.connections + Effect.battery + WakeStyle.allCases.map(Effect.wake) {
+        for e in Effect.connections + Effect.battery + Effect.wakes + Plugins.shared.edges.map(Effect.plugin) {
             var drawn = 0, worst = 0.0, sum = 0.0
             for i in 0..<360 {
                 guard let m = e.moment(at: Double(i) / 60) else { continue }

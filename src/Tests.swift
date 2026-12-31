@@ -16,8 +16,13 @@ import Metal
         + BatteryNews.allCases.map { .battery($0) } + [.charged(magSafe: true), .charged(magSafe: false)]
         + [.screen(.leave), .screen(.arrive), .screen(.back)]
 
-    static func run() -> Never {
-        battery(); seams(); settings(); drawing()
+    /// All of it, or one part, so that test.sh can run the parts side by side.
+    static func run(_ part: String?) -> Never {
+        if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
+        let rules = part == nil || part == "rules"
+        if rules { battery(); seams(); settings(); looks(); manifests() }
+        plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
+        if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -78,42 +83,233 @@ import Metal
         }
     }
 
+    // MARK: looks
+
+    private static func looks() {
+        var l = Look(); l.effect = "plugin:a.b"; l.colours = [Tone(1, 0, 0), Tone(0, 0, 1)]; l.strength = 1.3; l.controls = ["a.b": ["hue": [1, 0, 0]]]
+        let data = try! JSONEncoder().encode(l)
+        check((try? JSONDecoder().decode(Look.self, from: data)) == l, "a look doesn't survive being saved")
+        let odd = try? JSONDecoder().decode(Look.self, from: Data(#"{"strength":99,"speed":0,"colours":[{"r":1,"g":1,"b":1},{"r":1,"g":1,"b":1},{"r":1,"g":1,"b":1}]}"#.utf8))
+        check(odd?.strength == Look.strengths.upperBound && odd?.speed == Look.speeds.lowerBound && odd?.colours.count == 2, "a strange look isn't put right")
+        check(Tone(hex: "#FF8000") == Tone(1, 128.0 / 255, 0) && Tone(hex: "#FF80") == nil && Tone(hex: "#GG8000") == nil, "reading colours")
+        // Painting changes the colour and leaves the amount of light and the cover about as they were.
+        guard let renderer = LightRenderer(format: .bgra8Unorm) else { return }
+        var red = Look(); red.colours = [Tone(1, 0, 0), Tone(1, 0, 0)]
+        for r in everything {
+            let size = CGSize(width: 1512, height: 982), t = LightScore.duration(r) * 0.4
+            let own = Picture(renderer, r, t, size, side: 0, notch: true), dyed = Picture(renderer, r, t, size, side: 0, notch: true, look: red)
+            check(abs(own.light.total - dyed.light.total) < 1, "\(r): painting it changes how strong it is")
+            check(abs(own.darkest - dyed.darkest) <= 3 || !r.isWake, "\(r): painting it changes the cover")
+            let sum = dyed.sums
+            check(sum.r >= sum.g && sum.r >= sum.b, "\(r): painted red it isn't red (\(sum))")
+        }
+    }
+
+    // MARK: plugins
+
+    private static func manifests() {
+        func reading(_ change: (inout [String: Any]) -> Void) -> String? {
+            var m: [String: Any] = ["format": 1, "id": "a.b", "name": "A", "kind": "edge", "duration": 1.0]
+            change(&m)
+            do { _ = try Manifest.read(JSONSerialization.data(withJSONObject: m)); return nil } catch { return (error as? Problem)?.text ?? "?" }
+        }
+        check(reading { _ in } == nil, "a plain effect.json is refused: \(reading { _ in } ?? "")")
+        let slider: [String: Any] = ["id": "x", "name": "X", "min": 0, "max": 1]
+        check(reading { $0["controls"] = [slider, ["id": "c", "name": "C", "color": "#112233"]] } == nil, "good controls are refused")
+        let bad: [(String, String, Any?)] = [
+            ("newer format", "format", 2), ("no id", "id", nil), ("path in id", "id", "../x"), ("capital id", "id", "Abc"), ("no name", "name", ""), ("long", "duration", 9.0),
+            ("strange kind", "kind", "boom"), ("deep", "depth", 900), ("no edges", "edges", [String]()), ("late poster", "poster", 3.0), ("colour", "color", "red"), ("long goodbye", "leaving", 8.0),
+            ("twins", "controls", [slider, slider]), ("backwards", "controls", [["id": "x", "name": "X", "min": 1, "max": 0]]), ("code in a control", "controls", [["id": "x; }", "name": "X", "min": 0, "max": 1]]),
+            ("metal word", "controls", [["id": "float", "name": "X", "min": 0, "max": 1]]), ("empty control", "controls", [["id": "x", "name": "X"]]),
+        ]
+        for (name, key, value) in bad { check(reading { $0[key] = value } != nil, "effect.json, \(name): accepted") }
+        check((try? Manifest.read(Data("{".utf8))) == nil, "broken JSON is accepted")
+    }
+
+    private static func plugins(refusals: Bool) {
+        func attempt(_ code: String, kind: String = "edge", check looked: Bool = true) -> (Plugin?, String) {
+            do {
+                let m = try Manifest.read(Data(#"{"format":1,"id":"t.t","name":"T","kind":"\#(kind)","duration":1.5,\#(kind == "edge" ? "\"leaving\":1.0," : "")"controls":[{"id":"k","name":"K","min":0,"max":1,"value":0.5}]}"#.utf8))
+                var p = try Plugin.make(m, code, mark: "", folder: URL(fileURLWithPath: "/"))
+                if looked { p.level = try Inspector.check(p) }
+                return (p, "")
+            } catch { return (nil, (error as? Problem)?.text ?? "\(error)") }
+        }
+        func refuse(_ name: String, _ code: String, _ why: String, kind: String = "edge") {
+            let (p, text) = attempt(code, kind: kind)
+            check(p == nil && text.contains(why), "plugin, \(name): \(p == nil ? "refused with “\(text)”, not “\(why)”" : "accepted")")
+        }
+        func body(_ s: String) -> String { "float4 effect(float2 p, Glow glow, Controls my) {\n\(s)\n}" }
+        if refusals {
+        let good = body("return float4(float3(0.3,0.5,1) * kit::line(glow.size.y - p.y, 14) * kit::fade(glow, 0.2, 0.5), 0);")
+        let (p, why) = attempt("// a colour is #FF8800, or # anything [[else]]\n#define TWO 2.0\n" + good)
+        check(p != nil, "a good plugin is refused: \(why)")
+        refuse("mistake", body("float x = 1.0;\nreturn flaot4(0);"), "3")            // the line in the author's own file
+        refuse("no effect()", "float4 other(float2 p) { return float4(0); }", "float4 effect(")
+        for (n, c) in [("include", "#include </etc/passwd>"), ("split include", "#inc\\\nlude \"x\""), ("spaced split", "#inc\\ \nlude \"x\""), ("comment", "#/* a\n */include \"x\""), ("digraph", "%:include \"x\""),
+                       ("trigraph", "??=include \"x\""), ("pragma", "#pragma once"), ("line", "#line 1 \"x\""), ("attribute", "constant int q [[function_constant(0)]];"), ("odd attribute", "constant int q <:<:function_constant(0):>:>;"), ("hidden attribute", "constant int q [/**/[function_constant(0)]];"), ("pasted", "#define J(a,b) a##b"), ("device", "float f(device float* q) { return *q; }"), ("has include", "#if __has_include(\"x\")\n#endif")] {
+            refuse(n, c + "\n" + good, "#")
+        }
+        refuse("nothing", body("return float4(0);"), t("Δεν φαίνεται", "Nothing shows"))
+        refuse("strobe", body("return float4(float3(step(0.5, fract(glow.time * 8.0))) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
+        refuse("heavy", body("float s = 0; for (int i = 0; i < 40000; i++) s += sin(p.x * i + s); return float4(abs(s) * 0.01);"), t("βαρύ", "heavy"))
+        let edge = "kit::line(glow.size.y - p.y, 30)"
+        refuse("two colours in turn", body("bool a = fract(glow.time * 5.0) < 0.5; return float4(float3(a, 0, !a) * \(edge), 0);"), t("Αναβοσβήνει", "flashes"))
+        refuse("two halves in turn", body("bool a = fract(glow.time * 5.0) < 0.5; return float4(float3(a == (p.x < glow.size.x * 0.5)) * \(edge), 0);"), t("Αναβοσβήνει", "flashes"))
+        refuse("fast at one end", body("return float4(float3(0.5 + 0.5 * cos(glow.time * my.k * 40.0 * step(0.9, my.k))) * \(edge), 0);"), t("άκρη", "one end"))
+        refuse("cover that blinks", body("return float4(float3(0.3), step(0.5, fract(glow.time * 5.0)));"), t("Αναβοσβήνει", "flashes"), kind: "wake")
+        for (n, c) in [("leaving", "glow.leaving"), ("on the right", "glow.side > 0.5 && glow.side < 1.5"), ("at the end", "glow.progress > 0.9"), ("in the preview", "glow.size.x < 1000")] {
+            refuse("heavy \(n)", body("float s = 0; if (\(c)) for (int i = 0; i < 20000; i++) s += sin(p.x * i + s); return float4(float3(0.3) * \(edge) + abs(s) * 0.001, 0);"), t("βαρύ", "heavy"))
+        }
+        // Whatever it asks for, it's gone at the end, stays in its strip, and never hides the desktop unless it's for waking up.
+        guard let renderer = LightRenderer(format: .bgra8Unorm) else { return check(false, "the shader does not compile") }
+        let size = CGSize(width: 1512, height: 982)
+        // Broken numbers count as nothing, for the cover too.
+        if let p = attempt(body("return float4(sqrt(-1.0 - p.x));"), kind: "wake", check: false).0 {
+            check(Picture(renderer, .custom(p, out: false), 0.7, size, side: 0, notch: true).darkest <= 10, "broken numbers hide the desktop")
+        } else { check(false, "broken numbers don't compile") }
+        for kind in ["edge", "wake"] {
+            guard let p = attempt(body("return float4(9, 9, 9, 1);"), kind: kind, check: false).0 else { check(false, "greedy \(kind) doesn't compile"); continue }
+            let r = LightScore.Reaction.custom(p, out: false), last = Picture(renderer, r, 1.496, size, side: 0, notch: true)
+            check(last.brightest <= 10 && last.darkest <= 10, "greedy \(kind): still there at the end (\(last.brightest), \(last.darkest))")
+            if kind == "edge" { check(Picture(renderer, r, 0.7, size, side: 0, notch: true).outside(p.strips(size)) <= 8, "greedy edge: leaves its strip") }
+            else { check(Picture(renderer, r, 0, size, side: 0, notch: true).clearest >= 245, "greedy wake: the desktop shows before it starts") }
+        }
+        check(Inspector.flashes([0, 1, 1, 1, 0], top: 1, rate: 60) <= 1 && Inspector.flashes((0..<60).map { $0 % 10 < 5 ? 1 : 0 }, top: 1, rate: 60) > 3, "counting flashes")
+
+        }
+        // Adding one with an id that is taken finds the one that has it, whatever its folder is called.
+        if ProcessInfo.processInfo.environment["GLOW_EFFECTS"] != nil {
+            check(Plugins.home(of: "glow.tide")?.lastPathComponent == "Tide.gloweffect" && Plugins.home(of: "nobody") == nil, "finding an effect by its id")
+        }
+        // The ones that come with Glow.
+        let folders = (Bundle.main.urls(forResourcesWithExtension: Plugins.ending, subdirectory: "Effects") ?? []).sorted { $0.path < $1.path }
+        check(folders.count >= 4, "the effects that come with Glow are missing")
+        for f in folders {
+            do {
+                var p = try Plugin.load(f); p.level = try Inspector.check(p)
+                own.append(.custom(p, out: false))
+                if p.manifest.leaving != nil { own.append(.custom(p, out: true)) }
+            } catch { check(false, "\(f.lastPathComponent): \((error as? Problem)?.text ?? "\(error)")") }
+        }
+    }
+    /// Bringing effects in, replacing them and turning them away, in a folder of its own.
+    private static func adding() {
+        let fm = FileManager.default, plugins = Plugins.shared, home = Plugins.folder, bin = home.deletingLastPathComponent().appendingPathComponent("bin")
+        guard ProcessInfo.processInfo.environment["GLOW_EFFECTS"] != nil, home.lastPathComponent == "Effects", (try? fm.contentsOfDirectory(atPath: home.path))?.isEmpty ?? true else { return check(false, "adding needs a new GLOW_EFFECTS") }
+        try! fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        Plugins.discard = { try fm.moveItem(at: $0, to: bin.appendingPathComponent(UUID().uuidString)) }
+        P.defaults.removeObject(forKey: "effectsChecked"); P.defaults.removeObject(forKey: "looks")
+        func wait(_ what: String, _ done: () -> Bool) {
+            let end = Date().addingTimeInterval(20)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            check(done(), "adding: \(what)")
+        }
+        func add(_ u: URL) -> Problem? {
+            var result: Result<Plugin, Problem>?
+            plugins.add(u) { result = $0 }
+            wait("no answer for \(u.lastPathComponent)") { result != nil }
+            if case .failure(let p)? = result { return p }
+            return nil
+        }
+        let tide = Bundle.main.url(forResource: "Tide", withExtension: Plugins.ending, subdirectory: "Effects")!
+        check(add(tide) == nil, "adding: Tide is refused")
+        wait("Tide isn't there") { plugins.plugin("plugin:glow.tide") != nil }
+
+        // What a card plays: a plugin, its goodbye, another card's effect, and its own again when the plugin goes.
+        let card = Effect.key(.device), into = LightScore.Reaction.usb(kind: .device, out: false), out = LightScore.Reaction.usb(kind: .device, out: true)
+        Looks.shared[card].effect = "plugin:glow.tide"
+        if case .custom(let p, let leaving) = Shown.of(card, out, out: true).reaction { check(p.id == "glow.tide" && leaving, "the wrong goodbye") } else { check(false, "a card doesn't play the plugin it was given") }
+        Looks.shared[card].effect = "pairLight"
+        check(Shown.of(card, into).reaction == .pair && Shown.of(card, out, out: true).reaction == out, "a card doesn't play another card's effect")
+        Looks.shared[card].effect = "plugin:gone.away"
+        check(Shown.of(card, into).reaction == into, "a plugin that is gone leaves its card with nothing")
+        Looks.shared[card] = Look()
+        check(!Looks.shared.isChanged(card), "a look that was put back is still kept")
+
+        // The same id again: the old folder, with whatever else was in it, is in the Bin and not lost.
+        let mine = home.appendingPathComponent("glow.tide.gloweffect"), other = bin.deletingLastPathComponent().appendingPathComponent("other.gloweffect")
+        try! "mine".write(to: mine.appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
+        try! fm.copyItem(at: tide, to: other)
+        try! (String(contentsOf: other.appendingPathComponent("effect.metal"), encoding: .utf8) + "\n// changed\n").write(to: other.appendingPathComponent("effect.metal"), atomically: true, encoding: .utf8)
+        let before = plugins.plugin("plugin:glow.tide")?.mark
+        check(add(other) == nil, "adding: a new version is refused")
+        wait("the new version isn't there") { plugins.plugin("plugin:glow.tide")?.mark != before && plugins.all.count == 1 }
+        check((try? fm.contentsOfDirectory(at: bin, includingPropertiesForKeys: nil))?.contains { fm.fileExists(atPath: $0.appendingPathComponent("notes.txt").path) } == true, "the folder that was replaced is lost")
+
+        // Taken off after the third time, and back when asked.
+        guard let p = plugins.plugin("plugin:glow.tide") else { return }
+        plugins.heldUp(p); plugins.heldUp(p)
+        check(plugins.plugin(p.key) != nil, "taken off too soon")
+        plugins.heldUp(p)
+        check(plugins.plugin(p.key) == nil, "not taken off")
+        wait("it isn't listed as stopped") { plugins.broken.count == 1 }
+        plugins.retry(p.folder)
+        wait("it doesn't come back when asked") { plugins.plugin(p.key) != nil && plugins.broken.isEmpty }
+
+        // A file saved with a mistake shows it; put right, it's back. This is what someone making one sees.
+        plugins.watch(true)
+        let code = p.folder.appendingPathComponent("effect.metal"), right = try! String(contentsOf: code, encoding: .utf8)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        try! ("oops\n" + right).write(to: code, atomically: true, encoding: .utf8)
+        wait("a mistake isn't noticed") { plugins.broken.first?.reason.contains("effect.metal") == true }
+        try! right.write(to: code, atomically: true, encoding: .utf8)
+        wait("putting it right isn't noticed") { plugins.broken.isEmpty && plugins.all.count == 1 }
+        plugins.watch(false)
+
+        // Two that share an id: one plays, the other says why it doesn't.
+        try! fm.copyItem(at: p.folder, to: home.appendingPathComponent("twin.gloweffect")); plugins.load()
+        wait("twins") { plugins.all.count == 1 && plugins.broken.count == 1 }
+        P.defaults.removeObject(forKey: "effectsChecked"); P.defaults.removeObject(forKey: "looks")
+    }
+    private static var own: [LightScore.Reaction] = []
+    private static func name(_ r: LightScore.Reaction) -> String { if case .custom(let p, let out) = r { "\(p.manifest.name)\(out ? " leaving" : "")" } else { "\(r)" } }
+
     // MARK: drawing
 
-    private static func drawing() {
+    private static func drawing(notched: Bool, plain: Bool) {
         let names = Mirror(reflecting: LightUniforms()).children.compactMap(\.label).joined(separator: ",")
         check(LightRenderer.source.contains("struct U { float \(names); };"), "LightUniforms and the shader's U differ")
         guard let renderer = LightRenderer(format: .bgra8Unorm) else { return check(false, "the shader does not compile") }
 
         // At one setting everything gives about as much light; what leaves, a little less than what arrives.
-        for r in everything {
+        for r in everything + own {
             var fullest = 0.0
             for t in stride(from: 0, to: LightScore.duration(r), by: 0.05) {
                 fullest = max(fullest, Picture(renderer, r, t, CGSize(width: 1512, height: 982), side: 0, notch: true).light.total)
             }
             let wanted: ClosedRange<Double> = switch r {
             case .wake: 14...34
+            case .custom(let p, let out): p.manifest.kind == .wake ? 8...34.5 : out ? 1.5...6 : 3.4...5.5
             case .glow: 1...2
             case .unplug, .usb(_, out: true), .screen(.back): 2...3.8
             default: 3.4...5.5
             }
-            check(wanted.contains(fullest), "\(r): its light is \(fullest), not in \(wanted)")
+            check(wanted.contains(fullest), "\(name(r)): its light is \(fullest), not in \(wanted)")
+        }
+        var strong = Look(); strong.strength = P.intensities.upperBound * Look.strengths.upperBound / P.intensity
+        for r in everything + own where notched {
+            let size = CGSize(width: 1512, height: 982)
+            for side in [Float(0), 1, 2] {
+                let p = Picture(renderer, r, LightScore.duration(r) - 0.004, size, side: side, notch: true, look: strong, strong: true)
+                check(p.brightest <= 16, "\(name(r)) side \(Int(side)): at full strength it's still there at the end (\(p.brightest))")
+            }
         }
         // The app keeps one set of values from frame to frame, so nothing in it may pile up.
-        for r in everything {
+        for r in everything + own {
             let end = LightScore.duration(r) * 0.6
             var kept = LightUniforms()
             for t in [0.1, 0.2, end] { LightScore.apply(r, at: t, to: &kept) }
             var fresh = LightUniforms(); LightScore.apply(r, at: end, to: &fresh)
-            check(kept.level == fresh.level && kept.gain == fresh.gain, "\(r): grows from frame to frame")
+            check(kept.level == fresh.level && kept.gain == fresh.gain, "\(name(r)): grows from frame to frame")
         }
 
-        for (w, h, notch) in [(1512, 982, true), (1920, 1080, false)] {
+        for (w, h, notch) in [(1512, 982, true), (1920, 1080, false)] where notch ? notched : plain {
             let size = CGSize(width: w, height: h)
-            for r in everything {
+            for r in everything + own {
                 for side in [Float(0), 1, 2] {
                     func frame(_ t: Double) -> Picture { Picture(renderer, r, t, size, side: side, notch: notch) }
-                    let end = LightScore.duration(r), name = "\(r) side \(Int(side)) \(w)x\(h)"
+                    let end = LightScore.duration(r), name = "\(Self.name(r)) side \(Int(side)) \(w)x\(h)"
                     let middle = stride(from: 0.1, through: 0.8, by: 0.1).map { frame(end * $0) }
                     check(middle.contains { $0.brightest > 60 }, "\(name): nothing to see")
                     let last = frame(end - 0.004)
@@ -157,7 +353,7 @@ import Metal
     /// One frame, read back.
     struct Picture {
         private let px: [UInt8], w: Int, h: Int
-        init(_ renderer: LightRenderer, _ r: LightScore.Reaction, _ t: Double, _ size: CGSize, side: Float, notch: Bool) {
+        init(_ renderer: LightRenderer, _ r: LightScore.Reaction, _ t: Double, _ size: CGSize, side: Float, notch: Bool, look: Look = Look(), strong: Bool = false) {
             // A quarter of the pixels is plenty for this.
             w = Int(size.width) / 2; h = Int(size.height) / 2
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
@@ -165,12 +361,14 @@ import Metal
             var data = [UInt8](repeating: 0, count: w * h * 4)
             if let tex = renderer.device.makeTexture(descriptor: d), let b = renderer.queue.makeCommandBuffer() {
                 var u = LightUniforms()
-                u.gain = 1; u.side = side; u.scale = 0.5
+                look.apply(to: &u); if !strong { u.gain = 1 }; u.side = side; u.from = side; u.scale = 0.5
                 u.W = Float(size.width); u.H = Float(size.height)
                 u.pillX = u.W / 2; u.pillW = 185; u.pillH = notch ? 32 : 24; u.pillR = 10
                 let s = Seam.right(of: size); u.seamX = Float(s.x); u.seamY = Float(s.y); u.seamL = Float(s.half)
                 LightScore.apply(r, at: t, to: &u)
-                renderer.encode(u, into: tex, b); b.commit(); b.waitUntilCompleted()
+                var values: [Float] = [0]
+                if case .custom(let p, _) = r { values = p.values(look) }
+                renderer.encode(u, r, values, into: tex, b); b.commit(); b.waitUntilCompleted()
                 tex.getBytes(&data, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
             }
             px = data
@@ -179,6 +377,11 @@ import Metal
             var m = 0
             for i in stride(from: 0, to: px.count, by: 4) where keep(i / 4) { m = max(m, Int(px[i]), Int(px[i + 1]), Int(px[i + 2])) }
             return m
+        }
+        var sums: (r: Int, g: Int, b: Int) {
+            var s = (r: 0, g: 0, b: 0)
+            for i in stride(from: 0, to: px.count, by: 4) { s.b += Int(px[i]); s.g += Int(px[i + 1]); s.r += Int(px[i + 2]) }
+            return s
         }
         var brightest: Int { most { _ in true } }
         struct Light { var total = 0.0, lit = 0.0, line = 0.0, area = 0.0 }

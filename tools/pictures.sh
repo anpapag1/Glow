@@ -4,11 +4,15 @@ set -e
 cd "$(dirname "$0")/.."
 ./build.sh tools
 glow=build/tools/Glow.app/Contents/MacOS/Glow
-same=(-intensity 1 -speed 1 -wakeStyle rotate -AppleLanguages '(en)')       # not the settings of whoever runs this
+same=(-intensity 1 -speed 1 -wakeStyle rotate -livingLight YES -looks '"{}"' -AppleLanguages '(en)')       # not the settings of whoever runs this
 build/venv/bin/python -c "import PIL" 2>/dev/null || { python3 -m venv build/venv; build/venv/bin/python -m pip -q --disable-pip-version-check install pillow; }
 mkdir -p docs/images
 $glow --banner docs/images/banner.png $same & pids=($!)
+export GLOW_EFFECTS=$PWD/build/no-effects
 for page in wake connections battery general; do $glow --snapshot docs/images/settings-$page.png -page $page $same > /dev/null & pids+=($!); done
+yours='"{\"light.storage\":{\"effect\":\"plugin:glow.fireflies\",\"colours\":[{\"r\":0.1,\"g\":0.8,\"b\":0.85},{\"r\":0.15,\"g\":0.35,\"b\":1}]}}"'
+GLOW_EFFECTS=$PWD/effects $glow --snapshot docs/images/settings-effects.png $same -page effects > /dev/null & pids+=($!)
+GLOW_EFFECTS=$PWD/effects $glow --snapshot docs/images/settings-customise.png $same -page connections -customize light.storage -looks $yours > /dev/null & pids+=($!)
 for group in wake connections battery; do
   ( dir=build/film/$group; rm -rf $dir; mkdir -p $dir
     $glow --film $dir --group $group $same

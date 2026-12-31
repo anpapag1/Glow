@@ -1,6 +1,6 @@
 #if TOOLS
 // For checking Glow by hand; not in the app itself. None of these draws on the screen.
-//   --test             everything that can be checked by itself
+//   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding (needs an empty GLOW_EFFECTS)
 //   --render <folder>  four moments of every effect, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
@@ -16,7 +16,7 @@ import Metal
         func value(_ flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         }
-        if arguments.contains("--test") { Tests.run() }
+        if arguments.contains("--test") { Tests.run(value("--test")) }
         if let dir = value("--render") { renderFrames(to: dir); exit(0) }
         if let dir = value("--film") { Pictures.film(value("--group") ?? "wake", to: dir); exit(0) }
         if let path = value("--banner") { Pictures.banner(to: path, icon: "assets/Glow.icns"); exit(0) }

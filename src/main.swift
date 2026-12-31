@@ -71,6 +71,7 @@ func onACPower() -> Bool? {
     var item: NSStatusItem!
     var observers: [NSObjectProtocol] = []
     var alert: NSObjectProtocol?
+    private var ready = false, waiting: URL?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // Without this macOS naps an idle menu bar app, and it hears about a cable late.
@@ -78,6 +79,7 @@ func onACPower() -> Bool? {
         SystemModel.shared.plugged = onACPower() ?? false
         if SystemModel.shared.plugged { LivingLight.noteChargerSide() }        // once it is out, the port can't be asked
         LivingLight.shared.prepare()
+        Plugins.shared.load()
         Headphones.shared.watch({ LivingLight.shared.connected() }, jack: { LivingLight.shared.cable(.audio, out: $0, side: USB.jackSide) })
         USB.shared.watch { LivingLight.shared.cable($0, out: $1, side: $2) }
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
@@ -128,6 +130,8 @@ func onACPower() -> Bool? {
 
         // There is no Dock icon, so the first time show where everything is.
         if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); settings() }
+        ready = true
+        if let u = waiting { waiting = nil; DispatchQueue.main.async { Importer.shared.open(u) } }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -145,6 +149,12 @@ func onACPower() -> Bool? {
 
     /// Opening Glow again while it runs brings up its settings.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { settings(); return false }
+
+    /// Effects opened from the Finder.
+    func application(_ app: NSApplication, open urls: [URL]) {
+        guard ready else { waiting = urls.first; return }     // they come before the rest has been set up
+        urls.first.map(Importer.shared.open)
+    }
 
     @objc func settings() { SettingsWindow.shared.show() }
     @objc func pause() { P.defaults.set(!P.livingLight, forKey: "livingLight") }

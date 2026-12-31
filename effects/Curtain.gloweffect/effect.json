@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "glow.curtain",
+  "name": "Curtain",
+  "author": "Glow",
+  "about": "The dark opens from the notch to both sides",
+  "kind": "wake",
+  "duration": 1.35,
+  "color": "#B48CFF",
+  "poster": 0.55,
+  "controls": [
+    { "id": "hue", "name": "Colour", "color": "#9B7BFF" },
+    { "id": "folds", "name": "Folds", "min": 0, "max": 60, "value": 22 }
+  ]
+}
