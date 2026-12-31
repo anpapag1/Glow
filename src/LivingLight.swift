@@ -197,7 +197,7 @@ final class LightRenderer: @unchecked Sendable {
 
     // Wake: silk that hangs over the screen, then is drawn up through the island.
     static float4 silk(float2 q, constant U& u, float g){
-      float H=u.H, live=smoothstep(0.0,0.10,g), a=mix(H*2.4,H*0.04,smoothstep(0.0,0.8,g));      // the folds' vanishing point sinks into the island
+      float H=u.H, live=smoothstep(0.0,0.32,g), a=mix(H*2.4,H*0.04,smoothstep(0.0,0.8,g));      // the folds' vanishing point sinks into the island
       float2 v=float2(q.x,q.y+a); float len=length(v)-a, s=atan2(v.x,v.y)*(a+H*0.5)/H;
       float reach=length(float2(max(u.pillX,u.W-u.pillX),H+a))-a;
       float lag=(n1(s*5.0+3.0)-0.5)*0.17*sin(3.1416*g);
@@ -401,7 +401,7 @@ final class LightRenderer: @unchecked Sendable {
         float hit=exp(-t*7.0)*smoothstep(0.0,0.04,t);
         L+=tip*exp(-dx*dx/(90.0*90.0))*(exp(-b/5.0)*2.0+0.8*exp(-b/34.0))*hit*1.9*u.peak;
         float g=saturate(t/0.75), reach=(span+60.0)*(1.0-pow(1.0-g,2.0)), lit=smoothstep(reach+8.0,reach-60.0,dx);
-        float beat=0.0; for(int i=0;i<2;i++){ float a=t-0.72-i*0.34; if(a>0.0) beat+=smoothstep(0.0,0.025,a)*exp(-a*6.0); }
+        float beat=0.0; for(int i=0;i<2;i++){ float a=t-0.72-i*0.34; if(a>0.0) beat+=smoothstep(0.0,0.09,a)*exp(-a*6.0); }
         float amp=14.0*exp(-t*2.0)+26.0*beat, out=1.0-smoothstep(1.40,1.85,t);
         float wave=sin(dx*0.021-t*17.0)*0.62+sin(dx*0.047-t*29.0)*0.38;
         float y=1.0+amp*(0.5+0.5*wave)*(0.35+0.65*exp(-dx/(span*0.7))), d=abs(b-y);

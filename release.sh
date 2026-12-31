@@ -3,22 +3,25 @@
 # For other people's Macs it also needs, in the environment:
 #   GLOW_SIGN_ID         a "Developer ID Application: ..." identity (Apple Developer Program)
 #   GLOW_NOTARY_PROFILE  a profile saved with: xcrun notarytool store-credentials
-# Without them the disk image is made all the same, but macOS will block it on any other Mac.
+# Without them the disk image is made all the same, but macOS asks people to allow the app by hand.
+# The first run fetches dmgbuild, which lays out the disk image's window, into build/venv.
 set -e
 cd "$(dirname "$0")"
 ./test.sh
 ./build.sh
-version=$(<VERSION); dmg=dist/Glow-$version.dmg; stage=build/dmg
-rm -rf $stage; mkdir -p $stage dist
-ditto build/Glow.app $stage/Glow.app
-ln -s /Applications $stage/Applications
-hdiutil create -quiet -ov -volname Glow -srcfolder $stage -format UDZO $dmg
-rm -rf $stage
+if [[ ! -x build/venv/bin/dmgbuild ]]; then
+  python3 -m venv build/venv
+  build/venv/bin/pip -q --disable-pip-version-check install dmgbuild==2.0.0
+fi
+version=$(<VERSION); dmg=dist/Glow-$version.dmg
+mkdir -p dist; rm -f $dmg
+build/venv/bin/dmgbuild -s tools/dmg.py -D app=build/Glow.app "Glow $version" $dmg > build/dmg.log || { cat build/dmg.log; exit 1; }
+hdiutil verify -quiet $dmg
 if [[ -n $GLOW_SIGN_ID ]]; then
   codesign --force --timestamp --sign "$GLOW_SIGN_ID" $dmg
   if [[ -n $GLOW_NOTARY_PROFILE ]]; then
     xcrun notarytool submit $dmg --keychain-profile "$GLOW_NOTARY_PROFILE" --wait
     xcrun stapler staple $dmg
   else echo "Not notarized: GLOW_NOTARY_PROFILE is not set."; fi
-else echo "Signed for this Mac only: GLOW_SIGN_ID is not set."; fi
-shasum -a 256 $dmg
+else echo "Not signed with a Developer ID: GLOW_SIGN_ID is not set."; fi
+(cd dist && shasum -a 256 Glow-$version.dmg | tee Glow-$version.dmg.sha256)
