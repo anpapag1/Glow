@@ -11,8 +11,6 @@
 [![Download](https://img.shields.io/github/v/release/anpapag1/Glow?style=flat&label=Download&color=FF3D9A)](https://github.com/anpapag1/Glow/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-purple?style=flat)
 
-[Ελληνικά](README.el.md)
-
 <p align="center">
   <img src="docs/images/wake.webp" alt="Silk, Ripple, Sunrise, Neon, Pixel and Aurora playing side by side" width="100%">
 </p>
@@ -93,12 +91,23 @@ The second part of the loop is what you see when you unplug. Phones that share p
 
 ## Install
 
-1. Download the DMG from the [latest release](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
-2. Open Glow. It isn't notarized by Apple, so macOS will block it the first time. Go to **System Settings › Privacy & Security**,
-   scroll down and choose **Open Anyway**.
-3. The settings open by themselves the first time. After that they're in the menu bar.
+**With Homebrew:**
 
-To remove it, quit Glow and drag it to the Bin.
+```sh
+brew install --cask anpapag1/tap/glow
+```
+
+Glow isn't notarized by Apple, so the cask removes macOS's download flag and it opens right away. That also means macOS doesn't check
+it first; the source is all here if you'd rather look or build it yourself. Update with `brew upgrade --cask glow`.
+
+**With the DMG:**
+
+1. Download it from the [latest release](https://github.com/anpapag1/Glow/releases/latest), open it and drag Glow to Applications.
+2. Open Glow. macOS will block it the first time. Go to **System Settings › Privacy & Security**, scroll down and choose
+   **Open Anyway**.
+
+The settings open by themselves the first time. After that they're in the menu bar. To remove Glow, quit it and drag it to the Bin, or
+run `brew uninstall --cask glow`.
 
 ---
 
