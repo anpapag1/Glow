@@ -19,11 +19,15 @@
 
 ---
 
-I had an app that did a hundred things around the notch, and I kept it for one of them: the light that ran along the edge of the
-screen when the Mac woke up or started charging. Everything else was in the way.
+I recently bought a new MacBook and went looking for things to put on it. That's how I stumbled upon
+[Veylit](https://github.com/code-savan/veylit). It looked very nice, and I loved the animations and all the effects.
 
-So I kept the light and threw out the rest. Then I wanted it for the USB port, for headphones, for the network cable. Glow is what
-came of that. You plug something in, and the edge of the screen answers from the side where the cable went in.
+The problem was the notch. [Vorssaint](https://github.com/vorssaint/vorssaint-utils) already takes care of mine, and that made
+Veylit hard to use next to it. But Veylit is open source under the MIT license, so I could take the light engine I loved so much and
+give it a project of its own.
+
+Glow is that project. It has some of the animations from Veylit and adds some of its own. The light knows which side the cable went
+in, every kind of device gets its own effect, and the battery has a few too. It makes connecting something to your Mac fun.
 
 ---
 
@@ -133,8 +137,8 @@ light it gives, which is how they're kept even. To sign and notarize with your o
 
 ## Credits
 
-The light engine and several of the effects come from [Veylit](https://github.com/code-savan/veylit), the app I started from. If you
-want the notch to do more than glow, go and look at it.
+The light engine and some of the animations come from [Veylit](https://github.com/code-savan/veylit). Glow wouldn't exist without it.
+If you want the whole notch experience, go and look at it.
 
 ## License
 
