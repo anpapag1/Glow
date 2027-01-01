@@ -139,6 +139,10 @@ func onACPower() -> Bool? {
             let order = try? Countdown.Order(n.object as? String ?? "")
             MainActor.assumeIsolated { order.map(Timekeeper.shared.obey) }
         })
+        observers.append(dnc.addObserver(forName: MCP.progress, object: nil, queue: .main) { n in
+            let job = Jobs.received(n.object, n.userInfo)
+            MainActor.assumeIsolated { if let job { Jobkeeper.shared.heard(job.news, job.name) } }
+        })
         // An AI changed something, or was asked to show it.
         // Any program can say so as often as it likes, so several in a row count as one.
         add(dnc, MCP.changed) {
@@ -195,6 +199,7 @@ func onACPower() -> Bool? {
         }
         if Answers.shared.waiting { add(t("Σταμάτα τις υπενθυμίσεις", "Stop reminding me"), #selector(answered)) }
         if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
+        progressMenu(in: menu)
         timerMenu(in: menu)
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
@@ -249,6 +254,7 @@ func onACPower() -> Bool? {
 if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
 if CommandLine.arguments.contains("--signal") || CommandLine.arguments.contains("--clear") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments) } }
 if let i = CommandLine.arguments.firstIndex(of: "--timer") { MainActor.assumeIsolated { MCP.time(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
+if CommandLine.arguments.contains("--progress") { MainActor.assumeIsolated { MCP.report(CommandLine.arguments) } }
 if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS

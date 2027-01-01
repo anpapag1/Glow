@@ -106,6 +106,9 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 **A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
 [How the timer works](docs/timer.md).
 
+**How far it is:** a build, a render, a script or your AI fills a faint line along the bottom of the screen as it gets on, whatever app you're
+in. Light runs up from it when the job is done, and it turns red and breaks when it fails. [How to send it](docs/progress.md).
+
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
 

@@ -14,6 +14,8 @@
 //   --cost             what playing an effect takes, too faint to be seen
 //   --line <folder>    the timer's line at a few moments, over light and dark
 //   --linecost <s>     what the timer's line takes in that many seconds, too faint to be seen; -length 5m for another timer than 50 minutes
+//   --job <folder>     the progress line at a few moments, alone and with a timer's, over light and dark
+//   --jobcost <s>      what that line takes in that many seconds, quiet, with updates and flooded; too faint to be seen
 //   --list             what is plugged in now, as Glow sees it
 //   --away             how long ago you touched the Mac, what keeps its display awake, and what it costs to know
 import AppKit
@@ -44,6 +46,8 @@ import Metal
         if arguments.contains("--idle") { idle() }
         if let dir = value("--line") { lines(to: dir); exit(0) }
         if let s = value("--linecost").flatMap(Double.init) { lineCost(s, value("-length") ?? "50m") }
+        if let dir = value("--job") { jobLines(to: dir); exit(0) }
+        if let s = value("--jobcost").flatMap(Double.init) { jobCost(s) }
         if arguments.contains("--away") { Breaks.list(); exit(0) }
         if arguments.contains("--list") { list(); exit(0) }
     }

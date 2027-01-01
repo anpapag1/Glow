@@ -29,7 +29,9 @@ struct Effect: Identifiable {
 
     static let timer = Effect(id: "light.timer", title: t("Χρονοδιακόπτης", "Timer"), note: t("Μόλις τελειώσει ο χρόνος", "When the time is up"), tint: Color(red: 0.50, green: 0.66, blue: 1.0), poster: 0.95, into: .timeUp, out: nil)
 
-    static let cards = connections + battery + [timer]
+    static let progress = Effect(id: "light.progress", title: t("Πρόοδος", "Progress"), note: t("Μόλις τελειώσει ή αποτύχει", "When a job ends or fails"), tint: Color(red: 0.36, green: 0.90, blue: 0.70), poster: 0.52, into: .job(done: true), out: .job(done: false), either: true)
+
+    static let cards = connections + battery + [timer, progress]
     static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {

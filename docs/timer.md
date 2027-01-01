@@ -6,7 +6,7 @@ sides, towards the notch or the top middle, as the time runs out. When it's over
 Start it from Glow's icon in the menu bar, under **Timer**: 5, 10, 25 or 50 minutes, or a length of your own, such as `1h30m`. While it runs
 the menu says how much is left, and there you can add 5 minutes or stop it. There is one timer at a time.
 
-In **Settings › Timer** you can change the effect at the end like any other: its colours, strength and speed, another effect, or none. The
+In **Settings › Timer & progress** you can change the effect at the end like any other: its colours, strength and speed, another effect, or none. The
 line takes its colour and strength from there too. In its last minute it gets a little warmer; for timers under five minutes, that's the
 last fifth. A switch hides the line and leaves only the effect at the end.
 

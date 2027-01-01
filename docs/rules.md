@@ -57,6 +57,8 @@ At the end of something slow:
 make; /Applications/Glow.app/Contents/MacOS/Glow --signal build-done
 ```
 
+For something slow there is also [a line that fills as it gets on](progress.md), which needs no rule.
+
 ### Until you answer
 
 A signal is over in two seconds, and something that waits for you may need longer than that. Turn on **Until I answer** in the rule, and
