@@ -25,6 +25,9 @@
 brew install --cask anpapag1/tap/glow
 ```
 
+Type the whole name. Glow has its own tap and isn't in Homebrew's main list, so a search for "glow" finds other apps that only sound
+like it.
+
 Glow isn't notarized by Apple, so the cask removes macOS's download flag and it opens right away. That also means macOS doesn't check
 it first; the source is all here if you'd rather look or build it yourself. Update with `brew upgrade --cask glow`.
 
@@ -35,7 +38,8 @@ it first; the source is all here if you'd rather look or build it yourself. Upda
    **Open Anyway**.
 
 A short welcome opens the first time, with a switch for opening Glow at login. After that everything is in the menu bar, which also
-says what the last light was. To remove Glow, quit it and drag it to the Bin, or run `brew uninstall --cask glow`.
+says what the last light was. To remove Glow, quit it and drag it to the Bin, or run `brew uninstall --cask glow`. Add `--zap` and your
+settings and added effects go too.
 
 ---
 
@@ -57,7 +61,8 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. At rest on my MacBook it uses about 0.02% of the processor and 16 MB of memory.
+happened. The one exception is a rule about Caps Lock, if you make one. At rest on my MacBook it uses about 0.02% of the processor
+and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
 same code that draws on your screen.
@@ -90,6 +95,7 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
+[An example](#ask-an-ai).
 
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
@@ -124,8 +130,17 @@ An effect is a folder with two small files, and Glow draws it again each time yo
 it. Glow looks over every effect before accepting it, and turns away the ones that are too heavy or that flash. An effect can only draw:
 it can't read files, use the network or see your screen.
 
-Don't want to write code? Glow has an MCP server inside it, so an AI can design an effect, look at pictures of it, improve it and add it
-for you. [How to connect one](docs/ai.md).
+### Ask an AI
+
+Don't want to write code? In **Settings › More effects**, write what you'd like under **Make it with AI**, click **Copy prompt** and paste
+it to an AI that can run commands on your Mac, such as Claude Code. This is the kind of thing you can ask for:
+
+> When Claude Code finishes, throw a cable out of each side of the screen with current running through it. Let it fall with gravity,
+> then reel it back in.
+
+The AI writes the effect, looks at pictures of it, improves it, adds it to Glow and makes the rule that plays it. Then you can change its
+colours and sliders yourself, or ask for something else. Glow has an MCP server inside it too, if you'd rather connect your AI for good.
+[How to connect one](docs/ai.md).
 
 ### Rules
 
@@ -151,7 +166,8 @@ for you. [How to connect one](docs/ai.md).
 - Drawing over the lock screen and spotting full-screen apps rely on parts of macOS that Apple doesn't document. A future version
   could break those two. Rules about an app's window use something similar, but fall back to looking for themselves if it stops working.
 - This is an early version. The battery warnings, the full battery and the second display have been tested with made-up readings, not
-  yet with the real thing. If one looks wrong, please open an issue.
+  yet with the real thing. Rules for Low Power Mode and heat, and Glow on an Intel Mac, still need someone to try them. If something
+  looks wrong, please [open an issue](https://github.com/anpapag1/Glow/issues).
 
 ---
 
