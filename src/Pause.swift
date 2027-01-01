@@ -24,7 +24,7 @@ import AppKit
 
     func end() { P.defaults.set(true, forKey: "livingLight"); check() }
 
-    /// Call it when the settings change, and after sleep, which timers don't count.
+    /// Call it when the settings change, and after sleep, which timers don't count, or when the clock is set.
     func check() {
         guard let end = Self.until else {
             timer?.invalidate(); timer = nil
@@ -32,8 +32,7 @@ import AppKit
             return
         }
         guard end > Date() else { self.end(); return }
-        guard timer?.fireDate != end else { return }
-        timer?.invalidate()
+        timer?.invalidate()                                   // also when it is for the same time: one from before sleep would come late
         let t = Timer(fire: end, interval: 0, repeats: false) { _ in MainActor.assumeIsolated { Pause.shared.timer = nil; Pause.shared.check() } }
         t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)

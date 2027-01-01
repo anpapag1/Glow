@@ -74,7 +74,7 @@ struct Waits {
         play()
     }
 
-    func clear(_ signal: String, hue: Int?) { waits.clear(signal, hue); plan() }
+    func clear(_ signal: String, hue: Int?) { waits.clear(signal, hue); Busy.shared.clear(signal, hue: hue); plan() }
     /// The screen was locked, or the person has had enough.
     func stop() { waits.stop(); plan() }
     /// Call it when the settings or the rules change.

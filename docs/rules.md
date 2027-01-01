@@ -22,7 +22,8 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
-what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused.
+what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused. In a call or in the
+quiet hours, if you turned those on, [some still play and some wait](quiet.md).
 
 ## Signals
 

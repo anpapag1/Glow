@@ -81,6 +81,9 @@ for headphones.
 
 **A second display:** the light travels round your screen, crosses over where the two meet, and carries on across the new one.
 
+**On the screen you want:** with a second display connected, the light can play on the Mac's own screen, on the one you're using, or on
+every one. [How that works](docs/displays.md).
+
 **The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones.
 
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
@@ -102,6 +105,9 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
+
+**Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
+A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
 **Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
 

@@ -196,7 +196,10 @@ import AppKit
         Tool(name: "get_settings", title: "Read the settings", about: "Every setting of Glow, and what each card plays.", input: object([:]), reads: true) { _ in Answer(text: settings()) },
         Tool(name: "change_settings", title: "Change the settings", about: "Changes Glow's settings. Only what you give is changed.",
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
-                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"),
+                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"),
+                            "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"),
+                            "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
+                            "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
@@ -221,9 +224,10 @@ import AppKit
              input: object(["card": string("As in customise")], ["card"]), reads: false) { a in
             let id = try card(a.need("card"))
             guard P.livingLight else { throw wrong("All effects are off; change_settings turns them on with effects.") }
+            if let end = P.quietHours?.end(at: Date()) { throw wrong("Glow is quiet until \(clock(end)): quiet_hours is on. The person can still click the picture of any effect in the settings.") }
             guard running else { throw Problem("Glow isn't running. Ask the person to open it.", "Glow isn't running. Ask the person to open it.") }
             DistributedNotificationCenter.default().postNotificationName(play, object: id, userInfo: nil, deliverImmediately: true)
-            return Answer(text: "Asked Glow to play it.")
+            return Answer(text: "Asked Glow to play it." + (P.quietCalls ? " If nothing showed, an app may be using the camera or the microphone: quiet_during_calls is on." : ""))
         },
     ]
 
@@ -232,7 +236,10 @@ import AppKit
     static func signalCommand(_ name: String) -> String { "'\(program)' --signal \(name)" }
     static func clearCommand(_ name: String) -> String { "'\(program)' --clear \(name)" }
 
-    private static var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty }
+    private static var running: Bool {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))      // the list of apps only follows what happens while this runs
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty
+    }
 
     @discardableResult private static func post(_ name: String, _ project: String? = nil) throws -> Answer {
         Rules.shared.reload()
@@ -390,18 +397,30 @@ import AppKit
         return Answer(text: "Done. " + line(id))
     }
 
-    private static let switches = [("effects", "livingLight"), ("when_disconnecting", "outLight"), ("quiet_in_full_screen", "quietFullScreen"), ("wake", "livingLightWake")]
+    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true),
+        ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false)]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 
     private static func change(_ a: Arguments) throws -> Answer {
         // Everything is looked at before anything is changed.
         var new: [String: Any] = [:]
-        for (k, key) in switches { if let v = try a.flag(k) { new[key] = v } }
+        for (k, key, _) in switches { if let v = try a.flag(k) { new[key] = v } }
         if let v = try a.number("strength", P.intensities) { new["intensity"] = v }
         if let v = try a.text("speed") {
             guard let p = paces.first(where: { $0.0 == v }) else { throw wrong("“speed” is slow, normal or fast.") }
             new["speed"] = p.1
         }
+        if let v = try a.text("show_on") {
+            guard Screens.Choice(rawValue: v) != nil else { throw wrong("“show_on” is \(Screens.Choice.allCases.map(\.rawValue).joined(separator: ", ")).") }
+            new[P.screensKey] = v
+        }
+        var hours = P.quietSpan
+        for (k, key, part) in [("quiet_from", "quietFrom", \Quiet.Hours.from), ("quiet_to", "quietTo", \.to)] {
+            guard let v = try a.text(k) else { continue }
+            guard let m = When(.time, v).clock else { throw wrong("“\(k)” is a time like 22:00.") }
+            hours[keyPath: part] = m; new[key] = time(m)
+        }
+        if hours.from == hours.to, new["quietFrom"] != nil || new["quietTo"] != nil { throw wrong("quiet_from and quiet_to can't be the same.") }
         if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" || WakeStyle(rawValue: v) != nil ? v : "plugin:" + (try added(v, .wake)).id }
         if a.has("cards") {
             guard let c = a.all["cards"] as? [String: Any] else { throw wrong("“cards” is an object, by card.") }
@@ -410,7 +429,7 @@ import AppKit
                 new[id] = try Arguments(c).flag(k)
             }
         }
-        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "wake_effect", "cards"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
+        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "show_on", "wake_effect", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
         if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
@@ -432,11 +451,15 @@ import AppKit
         return "\(name(id)): " + parts.joined(separator: ", ")
     }
 
+    private static func time(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+
     private static func settings() -> String {
         Looks.shared.reload()
-        var s = switches.map { "\($0.0): \(P.bool($0.1, true))" }
+        var s = switches.map { "\($0.0): \(P.bool($0.1, $0.2))" }
+        s += ["quiet_from: \(time(P.quietSpan.from))", "quiet_to: \(time(P.quietSpan.to))"]
+        if let end = P.quietHours?.end(at: Date()) { s.append("quiet now, until: \(clock(end))") }
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
-        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("wake_effect: \(name(P.wakeStyle))")
+        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("wake_effect: \(name(P.wakeStyle))")
         s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
         Rules.shared.reload()
         if !Rules.shared.all.isEmpty { s.append("\nRules:"); s += Rules.shared.all.map { "- " + line($0) } }
