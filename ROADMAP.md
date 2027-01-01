@@ -31,6 +31,16 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Much lighter: it sleeps until macOS has news, and gives back what the settings took when they close
 - [x] Three more effects, a starter and a [guide](docs/making-effects.md)
 
+**0.1.1**
+
+- [x] A hole closed: an added effect could be written to read a file on your Mac when Glow compiled it. I found no way for it to send
+      anything out
+- [x] Flashing looked for with the cable on either side and on a display too
+- [x] A pause that ends on time after sleep, and a clock set back no longer keeps Glow quiet
+- [x] An older Glow keeps the rules and colours that a newer one saved
+- [x] Opening several effects at once adds all of them
+- [x] Settings that VoiceOver can read out
+
 ## What we want
 
 ### Next: tried on real hardware

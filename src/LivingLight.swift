@@ -632,6 +632,13 @@ enum LightScore {
     /// Whether what a card is about comes in by a port.
     static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key].contains(id) }
 
+    /// How fast it plays. Added effects have been checked for flashes up to a speed, and never go faster, in a preview either.
+    static func pace(_ r: Reaction, _ speed: Double) -> Double {
+        let all = P.speed * speed
+        if case .custom = r { return min(all, Inspector.fastest) }
+        return all
+    }
+
     /// When the light reaches the island and the battery should appear.
     static let arrival = 0.5
 
@@ -882,10 +889,10 @@ final class LivingLight: NSObject {
     func screenLit() { litAt = Date() }
 
     /// Docks and adapters drop out in sleep and come back after it, which isn't someone plugging them in.
-    func justWoke(_ seconds: Double) -> Bool { Date().timeIntervalSince(litAt) < seconds }
+    func justWoke(_ seconds: Double) -> Bool { litAt.isWithin(seconds) }
 
     /// The screen came on a moment ago and nobody touched the Mac.
-    private var litByCharger: Bool { Date().timeIntervalSince(litAt) < 1.5 && !Self.touched(since: litAt.addingTimeInterval(-1)) }
+    private var litByCharger: Bool { litAt.isWithin(1.5) && !Self.touched(since: litAt.addingTimeInterval(-1)) }
 
     static func touched(since: Date) -> Bool {
         let kinds: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown, .flagsChanged]
@@ -1162,8 +1169,7 @@ final class LivingLight: NSObject {
         CATransaction.commit()
 
         reaction = r; started = nil; frames = 0; slowFrames = 0
-        pace = P.speed * (Self.gentle ? 1 : look.speed)
-        if case .custom = r { pace = min(pace, Inspector.fastest) }
+        pace = LightScore.pace(r, Self.gentle ? 1 : look.speed)
         noHalo = r.isWake && c.fullscreenForLight
         if self === Self.lock, LockCards.isLocked {
             guard raise(p) else { finish(); return false }
@@ -1272,3 +1278,7 @@ final class LivingLight: NSObject {
     var isIdle: Bool { panel == nil && link == nil && strips.isEmpty }
 }
 
+extension Date {
+    /// Less than that many seconds ago. Something from the future isn't recent: the clock has been set back since.
+    func isWithin(_ seconds: Double, of now: Date = Date()) -> Bool { (0..<seconds).contains(now.timeIntervalSince(self)) }
+}

@@ -105,7 +105,12 @@ Before accepting an effect Glow draws it where nobody sees it. It says no when:
 - a part of the screen, or one colour in it, goes up and down more than 3 times a second when played at one and a half times its speed,
   because flashing can hurt people. Added effects never play faster than that;
 - nothing shows;
-- it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine.
+- it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine;
+- outside comments it has anything but plain ASCII, a raw string (`R"…"`) or a `'` inside a number, which could hide an `#include`. Text in
+  quotes can't have `/`, `\`, `'` or `@` in it either. A mistake in lines joined with `\` is reported at the first of them.
+
+The flashing is looked for on a MacBook's screen with the cable on either side, and on a display. This finds mistakes; someone who sets
+out to hide flashing from it could, so add effects from people you trust.
 
 If one still holds up the graphics card while it plays, Glow stops it. After the third time it stays off, until its files change or you
 choose Try again.

@@ -23,7 +23,7 @@ import Foundation
                 // A rule for this very pair goes before what every pair gets.
                 if added.map({ named($0, false) }).contains(true) { self.last = Date(); return }
                 if gone.map({ named($0, true) }).contains(true) { return }
-                guard new, Date().timeIntervalSince(self.last) > 2 else { return }
+                guard new, !self.last.isWithin(2) else { return }
                 self.last = Date()
                 connected()
             }
