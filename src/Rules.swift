@@ -61,12 +61,12 @@ struct When: Codable, Equatable {
         case .microphone: ends ? t("Όταν κλείσει το μικρόφωνο", "When the microphone goes off") : t("Όταν ανοίξει το μικρόφωνο", "When the microphone comes on")
         case .sound: value.isEmpty ? t("Όταν ο ήχος πάει αλλού", "When sound moves to another device") : t("Όταν ο ήχος πάει: \(what)", "When sound moves to \(what)")
         case .internet: ends ? t("Όταν χαθεί το ίντερνετ", "When the internet drops") : t("Όταν επανέλθει το ίντερνετ", "When the internet is back")
-        case .lowpower: ends ? t("Όταν σβήσει η χαμηλή κατανάλωση", "When Low Power Mode goes off") : t("Όταν ανάψει η χαμηλή κατανάλωση", "When Low Power Mode comes on")
+        case .lowpower: ends ? t("Όταν κλείσει η λειτουργία χαμηλής ενέργειας", "When Low Power Mode goes off") : t("Όταν ανοίξει η λειτουργία χαμηλής ενέργειας", "When Low Power Mode comes on")
         case .heat: ends ? t("Όταν κρυώσει το Mac", "When the Mac has cooled down") : t("Όταν ζεσταθεί πολύ το Mac", "When the Mac gets very warm")
         case .capslock: ends ? t("Όταν σβήσει το Caps Lock", "When Caps Lock goes off") : t("Όταν ανάψει το Caps Lock", "When Caps Lock comes on")
         case .wifi: ends ? t("Όταν πέσει το Wi‑Fi", "When Wi‑Fi drops") : t("Όταν συνδεθεί το Wi‑Fi", "When Wi‑Fi connects")
         case .vpn: ends ? t("Όταν πέσει το VPN", "When the VPN drops") : t("Όταν συνδεθεί το VPN", "When the VPN connects")
-        case .time: t("Κάθε μέρα στις \(value)", "Every day at \(value)")
+        case .time: t("Κάθε μέρα, ώρα \(value)", "Every day at \(value)")
         case .every: t("Κάθε \(value) λεπτά", "Every \(value) minutes")
         }
     }
@@ -109,7 +109,7 @@ struct Rule: Codable, Equatable, Identifiable {
 
     private func keep(_ now: [Rule]) {
         all = now
-        if let d = try? JSONEncoder().encode(now) { P.defaults.set(String(decoding: d, as: UTF8.self), forKey: "rules") }
+        if let s = Newer.text(Newer.rules(Newer.read(P.defaults.string(forKey: "rules")), now)) { P.defaults.set(s, forKey: "rules") }
         if Senses.shared.listening { Senses.shared.listen() }
     }
 

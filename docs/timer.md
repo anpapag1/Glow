@@ -28,7 +28,8 @@ last fifth. A switch hides the line and leaves only the effect at the end.
 ```
 
 A length is written like `25m`, `1h30m` or `90s`, from 10 seconds to 24 hours; a number alone is minutes. A new timer takes the place of the
-one that's running. The command prints nothing when it works. If it can't read the length, or Glow isn't open, it says so and ends with 1.
+one that's running. The command prints nothing when it works. If it can't read the length, Glow isn't
+open, or there is no timer to add to, it says so and ends with 1.
 
 An AI can do the same with the `timer` tool: see [Glow and AI](ai.md).
 

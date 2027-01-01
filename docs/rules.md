@@ -18,7 +18,7 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Heat | macOS starts to slow the Mac down to cool it, or stops |
 | Caps Lock | It comes on or goes off. Glow has to keep checking this one, which takes about 0.1% of a processor core while you have such a rule |
 | Time of day | Every day at that time |
-| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, or came back to it. Good for [breaks](#breaks) |
+| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, came back to it, or ended a pause. Good for [breaks](#breaks) |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
