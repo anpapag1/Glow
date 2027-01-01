@@ -11,7 +11,8 @@ With another display connected, **Settings › General** has a row called **Show
 An AI changes it with `show_on` in `change_settings`. The row goes away when there's only one display, unless you have chosen something
 other than the Mac's own.
 
-It holds for connections, the battery and your rules. Waking up, the lock screen and the light that crosses over to a new display are about
+It holds for connections, the battery, your rules and the effects of the timer, the focus rounds and a job. The timer's line and the line of a
+job's progress stay on the Mac's own screen. Waking up, the lock screen and the light that crosses over to a new display are about
 the Mac itself, so they stay as they are.
 
 ## What is different on a display
@@ -20,7 +21,7 @@ the Mac itself, so they stay as they are.
 - The ports are on the Mac. On a display beside it, a cable's light comes from the edge nearest the Mac; on one above or below, from both
   sides or from the middle. The same goes when the lid is closed, because then nobody knows where the Mac stands.
 - The MagSafe effect starts at the plug, in the corner of the Mac. Displays get the lap of green up both sides instead.
-- With **Pause in full screen** on, a film keeps its own display quiet and the others still play. This needs **Displays have separate Spaces**
+- With **Quiet in full screen** on, a film keeps its own display quiet and the others still play. This needs **Displays have separate Spaces**
   in macOS, which is on unless you changed it; without it, one app in full screen quiets them all.
 - If a display is unplugged while the light is on it, the others finish what they were playing.
 

@@ -1,7 +1,7 @@
 #if TOOLS
 // For checking Glow by hand; not in the app itself. None of these draws on the screen.
 //   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding (needs an empty GLOW_EFFECTS)
-//   --render <folder>  four moments of every effect, as pictures
+//   --render <folder>  four moments of every effect, as pictures; with -notch NO as on a screen without one
 //   --screens <folder> a few effects on made-up displays beside a Mac, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
@@ -12,7 +12,12 @@
 //   --weight           the memory Glow holds before, during and after its settings are open
 //   --idle             how often the settings draw in two seconds, in and out of sight
 //   --cost             what playing an effect takes, too faint to be seen
+//   --line <folder>    the timer's line at a few moments, over light and dark
+//   --linecost <s>     what the timer's line takes in that many seconds, too faint to be seen; -length 5m for another timer than 50 minutes
+//   --job <folder>     the progress line at a few moments, alone and with a timer's, over light and dark
+//   --jobcost <s>      what that line takes in that many seconds, quiet, with updates and flooded; too faint to be seen
 //   --list             what is plugged in now, as Glow sees it
+//   --away             how long ago you touched the Mac, what keeps its display awake, and what it costs to know
 import AppKit
 import Metal
 
@@ -39,6 +44,11 @@ import Metal
         if arguments.contains("--weight") { weight() }
         if arguments.contains("--cost") { cost() }
         if arguments.contains("--idle") { idle() }
+        if let dir = value("--line") { lines(to: dir); rounds(to: dir); exit(0) }
+        if let s = value("--linecost").flatMap(Double.init) { lineCost(s, value("-length") ?? "50m") }
+        if let dir = value("--job") { jobLines(to: dir); exit(0) }
+        if let s = value("--jobcost").flatMap(Double.init) { jobCost(s) }
+        if arguments.contains("--away") { Breaks.list(); exit(0) }
         if arguments.contains("--list") { list(); exit(0) }
     }
 
@@ -75,7 +85,7 @@ import Metal
         exit(0)
     }
 
-    private static func usage() -> (cpu: Double, memory: Double) {
+    static func usage() -> (cpu: Double, memory: Double) {
         var r = rusage(), v = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         getrusage(RUSAGE_SELF, &r)
         _ = withUnsafeMutablePointer(to: &v) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
@@ -140,6 +150,7 @@ import Metal
     u.gain = 1; u.scale = Float(scale); u.side = side; u.from = side
     u.W = Float(size.width); u.H = Float(size.height)
     u.pillX = u.W / 2; u.pillW = 185; u.pillH = Float(pill?.height ?? 32); u.pillR = 10
+    u.notch = P.bool("notch", true) ? 1 : 0
     let s = Seam.right(of: size); u.seamX = Float(s.x); u.seamY = Float(s.y); u.seamL = Float(s.half)
     LightScore.apply(r, at: t, to: &u)
     renderer.encode(u, into: tex, b); b.commit(); b.waitUntilCompleted()

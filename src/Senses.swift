@@ -59,11 +59,12 @@ import SystemConfiguration
             shortcuts = shortcuts ?? Shortcuts { Rules.shared.happened(.shortcut, $0) }
             shortcuts?.listen(Set(Rules.shared.all.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
         } else { shortcuts = nil }
+        Breaks.shared.listen()
         plan()
     }
 
     /// The Mac woke up or was unlocked: "every 50 minutes" is about time spent in front of it.
-    func woke() { since = Date(); if listening { plan() } }
+    func woke() { since = Date(); if listening { Breaks.shared.woke(); plan() } }
     func clockChanged() {
         NSTimeZone.resetSystemTimeZone()
         since = min(since, Date())
@@ -86,7 +87,7 @@ import SystemConfiguration
 
     private func plan() {
         timer?.invalidate(); timer = nil
-        guard let next = Self.next(Rules.shared.all, after: Date(), since: since) else { return }
+        guard let next = Self.next(Rules.shared.all.filter { $0.when.kind != .every }, after: Date(), since: since) else { return }
         let t = Timer(fire: next.at, interval: 0, repeats: false) { _ in
             MainActor.assumeIsolated {
                 // Late means that the Mac was asleep; then the moment has passed.

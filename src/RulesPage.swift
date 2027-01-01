@@ -42,9 +42,10 @@ struct RulesPage: View {
     }
 
     /// Rules ready to add, with their look already chosen.
-    private struct Idea { let name: String, note: String, symbol: String, when: When, effect: String?, tones: [Tone] }
+    private struct Idea { let name: String, note: String, symbol: String, when: When, effect: String?, tones: [Tone]; var untilAnswered = false }
     private static let all = [
-        Idea(name: t("Το Claude Code τελείωσε", "Claude Code is done"), note: t("Ή χρειάζεται μια απάντηση. Μετά αντιγράφεις το hook του από τη λίστα", "Or needs an answer. Then copy its hook from the list"), symbol: "terminal", when: When(.signal, "claude-done"), effect: "pairLight", tones: [Tone(1.0, 0.62, 0.35), Tone(0.95, 0.40, 0.25)]),
+        Idea(name: t("Το Claude Code τελείωσε", "Claude Code is done"), note: t("Μετά αντιγράφεις το hook του από τη λίστα", "Then copy its hook from the list"), symbol: "terminal", when: When(.signal, "claude-done"), effect: "pairLight", tones: [Tone(1.0, 0.62, 0.35), Tone(0.95, 0.40, 0.25)]),
+        Idea(name: t("Το Claude Code σε χρειάζεται", "Claude Code needs you"), note: t("Ξανά κάθε μισό λεπτό, μέχρι να απαντήσεις. Ίδιο hook", "Again every half a minute until you answer. Same hook"), symbol: "questionmark.bubble", when: When(.signal, "claude-waiting"), effect: BatteryNews.full.key, tones: [Tone(1.0, 0.25, 0.60), Tone(0.60, 0.35, 1.0)], untilAnswered: true),
         Idea(name: t("Ώρα για διάλειμμα", "Take a break"), note: t("Κάθε 50 λεπτά μπροστά στην οθόνη", "Every 50 minutes at the screen"), symbol: "cup.and.saucer", when: When(.every, "50"), effect: Effect.key(.audio), tones: [Tone(0.10, 0.80, 0.85), Tone(0.15, 0.35, 1.0)]),
         Idea(name: t("Η κάμερα είναι ανοιχτή", "The camera is on"), note: t("Μια πράσινη λάμψη στην εγκοπή", "A green glow at the notch"), symbol: "video", when: When(.camera), effect: nil, tones: [Tone(0.25, 0.95, 0.45)]),
         Idea(name: t("Χάθηκε το ίντερνετ", "The internet is down"), note: t("Κόκκινο φως μόλις πέσει η σύνδεση", "A red light as soon as the connection drops"), symbol: "wifi.slash", when: When(.internet, ends: true), effect: Effect.key(.network), tones: [Tone(1.0, 0.25, 0.25), Tone(1.0, 0.45, 0.15)]),
@@ -53,7 +54,7 @@ struct RulesPage: View {
     private var ideas: [Idea] { Self.all.filter { i in !rules.all.contains { $0.when.kind == i.when.kind && (i.when.kind != .signal || $0.when.value == i.when.value) } } }
 
     private func add(_ i: Idea) {
-        let r = Rule(id: rules.newID(), name: i.name, when: i.when)
+        var r = Rule(id: rules.newID(), name: i.name, when: i.when); r.untilAnswered = i.untilAnswered
         guard (try? rules.set(r)) != nil else { return }
         var look = Look(); look.effect = i.effect; look.colours = i.tones
         Looks.shared[r.key] = look
@@ -76,11 +77,11 @@ struct RulesPage: View {
             EffectPreview(effect: r.effect, playing: false).frame(width: 84).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous)).saturation(r.on ? 1 : 0).opacity(r.on ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.effect.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                if !r.name.isEmpty { Text(r.when.text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                if !r.name.isEmpty { Text(r.untilAnswered ? t("Σήμα «\(r.when.value)», μέχρι να απαντήσω", "Signal “\(r.when.value)”, until I answer") : r.when.text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 if r.when.kind == .signal {
                     HStack(spacing: 12) {
                         CopyLink(title: t("Αντιγραφή εντολής", "Copy the command"), text: MCP.signalCommand(r.when.value))
-                        CopyLink(title: t("Hook για το Claude Code", "Hook for Claude Code"), text: MCP.hook(r.when.value))
+                        CopyLink(title: t("Hook για το Claude Code", "Hook for Claude Code"), text: MCP.hook(r.when.value, waits: r.untilAnswered))
                     }
                 }
             }
@@ -90,6 +91,7 @@ struct RulesPage: View {
             CustomizeButton(id: r.key, title: r.effect.title) { customize(r, false) }
             Menu {
                 Button(t("Επεξεργασία", "Edit")) { draft = r }
+                if r.untilAnswered { Button(t("Αντιγραφή εντολής για το τέλος", "Copy the command that clears it")) { copyText(MCP.clearCommand(r.when.value)) } }
                 Button(t("Διαγραφή", "Delete")) { delete(r) }
             } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(t("Επιλογές: \(r.effect.title)", "Options for \(r.effect.title)"))
             Toggle(r.effect.title, isOn: Binding(get: { r.on }, set: { var n = r; n.on = $0; try? rules.set(n) })).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Skin.accent)
@@ -121,11 +123,22 @@ struct RuleForm: View {
             if let help {
                 Text(help).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             }
+            if rule.when.kind == .every {
+                PanelLine()
+                SwitchRow(title: t("Από την αρχή όταν λείψω", "Start again after I've been away"),
+                          note: t("Αν δεν αγγίξεις τίποτα για 5 λεπτά. Όσο βλέπεις βίντεο, είσαι εδώ", "After 5 minutes without a key or a movement. Watching a video isn't away"), on: $rule.when.afterAway)
+            }
             if rule.when.hasEnd {
                 PanelLine()
                 PanelRow(title: t("Παίζει", "Plays")) {
                     Picker(t("Παίζει", "Plays"), selection: $rule.when.ends) { Text(starts).tag(false); Text(ends).tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
+            }
+            if rule.when.kind == .signal {
+                PanelLine()
+                SwitchRow(title: t("Μέχρι να απαντήσω", "Until I answer"), note: t("Ξανά κάθε 30 δευτερόλεπτα, έως 10 λεπτά, ή ώσπου να τρέξει η εντολή για το τέλος (μενού ⋯)", "Again every 30 seconds, for up to 10 minutes, or until the command that clears it runs (⋯ menu)"), on: $rule.untilAnswered)
+                PanelLine()
+                SwitchRow(title: t("Ένα χρώμα για κάθε project", "A colour for each project"), note: t("Αντί για τα χρώματα του κανόνα, όταν η εντολή λέει το project με --project", "Instead of the rule's colours, when the command names the project with --project"), on: $rule.byProject)
             }
             PanelLine()
             PanelRow(title: t("Όνομα", "Name")) { TextField(rule.when.text, text: $rule.name).textFieldStyle(.roundedBorder).frame(width: 280) }
@@ -170,7 +183,7 @@ struct RuleForm: View {
         switch rule.when.kind {
         case .window: t("Για εφαρμογές που τρέχουν συνέχεια και εμφανίζονται με μια συντόμευση, όπως ένας launcher.", "For apps that are always running and show up when you call them, such as a launcher.")
         case .shortcut: t("Αν τη χρησιμοποιεί και άλλη εφαρμογή, συνεχίζει να δουλεύει κι εκεί. Αλλιώς την κρατάει το Glow.", "If another app has the same global shortcut, it keeps working there. Otherwise Glow keeps the keys to itself.")
-        case .signal: t("Το στέλνει οτιδήποτε τρέχει μια εντολή, και η εφαρμογή Συντομεύσεις με το «Run Shell Script». Θα την αντιγράψεις από τη λίστα.", "Anything that can run a command sends it, and so does Apple's Shortcuts with Run Shell Script. You can copy the command from the list.")
+        case .signal: t("Το στέλνει η εφαρμογή Συντομεύσεις, με την ενέργεια «Στείλε ένα σήμα», ή οποιαδήποτε εντολή. Την εντολή την αντιγράφεις από τη λίστα.", "Send it from Apple's Shortcuts, with the action “Send a signal”, or by running a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
         default: nil

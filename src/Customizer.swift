@@ -78,7 +78,7 @@ struct CustomizerPage: View {
                 HStack(spacing: 10) {
                     thumb(nil, card.title, card)
                     ForEach(plugins.edges) { thumb($0.key, $0.manifest.name, .plugin($0)) }
-                    ForEach((Effect.connections + Effect.battery).filter { $0.id != card.id }) { thumb($0.id, $0.title, $0) }
+                    ForEach(Effect.cards.filter { $0.id != card.id }) { thumb($0.id, $0.title, $0) }
                 }
                 .padding(2)
             }

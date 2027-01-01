@@ -86,6 +86,7 @@ func onACPower() -> Bool? {
             if !Rules.shared.happened(.device, model, ends: out, side: side) { LivingLight.shared.cable(kind, out: out, side: side) }
         }
         Senses.shared.listen()
+        Timekeeper.shared.resume()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
@@ -96,8 +97,9 @@ func onACPower() -> Bool? {
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                Pause.shared.check(); Answers.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
                 if Senses.shared.forCalls != P.quietCalls { Senses.shared.listen() }
+                if Breaks.shared.isStale { Breaks.shared.listen() }
             }
         })
         Pause.shared.check()
@@ -116,7 +118,7 @@ func onACPower() -> Bool? {
         }
         // Should macOS skip a notification, one of these still gets the cover off.
         for n in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { add(ws, n) { LivingLight.shared.watchCover() } }
-        add(dnc, Notification.Name("com.apple.screenIsLocked")) { LivingLight.shared.cover(); LivingLight.shared.watchCover() }
+        add(dnc, Notification.Name("com.apple.screenIsLocked")) { Answers.shared.stop(); LivingLight.shared.cover(); LivingLight.shared.watchCover() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) {
             LivingLight.lock.finish()
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
@@ -126,8 +128,20 @@ func onACPower() -> Bool? {
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
         for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Pause.shared.check(); Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
-            let name = n.object as? String ?? ""
-            MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
+            let name = n.object as? String ?? "", hue = Project.received(n.userInfo)
+            MainActor.assumeIsolated { _ = Answers.shared.heard(name, hue: hue) }
+        })
+        observers.append(dnc.addObserver(forName: MCP.clear, object: nil, queue: .main) { n in
+            let name = n.object as? String ?? "", hue = Project.received(n.userInfo)
+            MainActor.assumeIsolated { Answers.shared.clear(name, hue: hue) }
+        })
+        observers.append(dnc.addObserver(forName: MCP.timer, object: nil, queue: .main) { n in
+            let order = try? Countdown.Order(n.object as? String ?? "")
+            MainActor.assumeIsolated { order.map(Timekeeper.shared.obey) }
+        })
+        observers.append(dnc.addObserver(forName: MCP.progress, object: nil, queue: .main) { n in
+            let job = Jobs.received(n.object, n.userInfo)
+            MainActor.assumeIsolated { if let job { Jobkeeper.shared.heard(job.news, job.name) } }
         })
         // An AI changed something, or was asked to show it.
         // Any program can say so as often as it likes, so several in a row count as one.
@@ -137,7 +151,7 @@ func onACPower() -> Bool? {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 MainActor.assumeIsolated {
                     self.told = false
-                    Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                    Looks.shared.reload(); Rules.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
                 }
             }
         }
@@ -145,9 +159,9 @@ func onACPower() -> Bool? {
             let id = n.object as? String ?? ""
             MainActor.assumeIsolated {
                 // Any program can send this, so it keeps to the same limits as everything else, and to one in three seconds.
-                guard LivingLight.shared.isIdle, LivingLight.shared.hearsRules, abs(self.asked.timeIntervalSinceNow) > 3 else { return }
+                guard LivingLight.shared.isIdle, abs(self.asked.timeIntervalSinceNow) > 3 else { return }
                 self.asked = Date()
-                Plugins.shared.whenRead { Effect.any(id)?.play() }
+                Plugins.shared.whenRead { if let e = Effect.any(id), LivingLight.shared.hears(.passing, own: e.onOwnScreen) { e.play() } }
             }
         })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
@@ -166,8 +180,9 @@ func onACPower() -> Bool? {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
 
         // There is no Dock icon, so the first time show where everything is.
-        if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) }
-        ready = true
+        // If an action in Shortcuts started Glow, or a file that someone opened is already showing, that waits for the next time.
+        if !P.bool("welcomed", false) { Actions.unlessCalled { if SettingsWindow.shared.window != nil { return }; P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) } }
+        ready = true; Actions.launched = true
         if !waiting.isEmpty { let all = waiting; waiting = []; DispatchQueue.main.async { Importer.shared.open(all) } }
     }
 
@@ -182,6 +197,10 @@ func onACPower() -> Bool? {
             add(t("Τελευταίο: \(e.title), \(clock(last.at))", "Last: \(e.title), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
             menu.addItem(.separator())
         }
+        if Answers.shared.waiting { add(t("Σταμάτα τις υπενθυμίσεις", "Stop reminding me"), #selector(answered)) }
+        if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
+        progressMenu(in: menu)
+        timerMenu(in: menu)
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
@@ -211,7 +230,9 @@ func onACPower() -> Bool? {
     @objc func settings() { SettingsWindow.shared.show() }
     @objc func customizeLast() { if let id = LivingLight.last?.id { SettingsWindow.shared.show(card: id) } }
     @objc func pause(_ i: NSMenuItem) { Pause.shared.start(until: i.tag == 1 ? Date().addingTimeInterval(3600) : i.tag == 2 ? Pause.morning(after: Date()) : nil) }
+    @objc func remindLater() { Breaks.shared.later() }
     @objc func resume() { Pause.shared.end() }
+    @objc func answered() { Answers.shared.stop() }
 
     /// Never seen, because Glow has no menu bar of its own, but without it ⌘V, ⌘C and ⌘W do nothing in the settings.
     private func keys() -> NSMenu {
@@ -231,7 +252,9 @@ func onACPower() -> Bool? {
 
 // Started by an AI's app rather than by the person: talk, and never show anything.
 if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
-if let i = CommandLine.arguments.firstIndex(of: "--signal") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
+if CommandLine.arguments.contains("--signal") || CommandLine.arguments.contains("--clear") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments) } }
+if let i = CommandLine.arguments.firstIndex(of: "--timer") { MainActor.assumeIsolated { MCP.time(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
+if CommandLine.arguments.contains("--progress") { MainActor.assumeIsolated { MCP.report(CommandLine.arguments) } }
 if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS

@@ -1,0 +1,22 @@
+/* The Greek for what Shortcuts reads from src/Actions.swift. Everything else uses t(). */
+"Play an effect" = "Παίξε ένα εφέ";
+"Plays one of Glow's effects, as you have set it. Nothing is shown while Glow is staying quiet, as in full screen." = "Παίζει ένα εφέ του Glow, όπως το έχεις ρυθμίσει. Δεν εμφανίζεται τίποτα όσο το Glow μένει ήσυχο, όπως σε πλήρη οθόνη.";
+"Effect" = "Εφέ";
+"Play ${effect}" = "Παίξε: ${effect}";
+
+"Send a signal" = "Στείλε ένα σήμα";
+"Sets off the rule in Glow that waits for this signal." = "Ενεργοποιεί τον κανόνα του Glow που περιμένει αυτό το σήμα.";
+"Signal" = "Σήμα";
+"Send the signal ${signal}" = "Στείλε το σήμα ${signal}";
+
+"Pause Glow" = "Βάλε το Glow σε παύση";
+"Switches every effect off for a while." = "Σβήνει όλα τα εφέ για λίγο.";
+"How long" = "Για πόσο";
+"Pause Glow ${length}" = "Βάλε το Glow σε παύση ${length}";
+"Length of a pause" = "Διάρκεια παύσης";
+"for an hour" = "για 1 ώρα";
+"until morning" = "μέχρι το πρωί";
+"until I resume it" = "μέχρι να το συνεχίσω";
+
+"Resume Glow" = "Συνέχισε το Glow";
+"Switches the effects back on after a pause." = "Ανάβει ξανά τα εφέ μετά από παύση.";

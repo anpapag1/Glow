@@ -27,7 +27,16 @@ struct Effect: Identifiable {
         Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
     ]
 
-    static func card(_ id: String) -> Effect? { (connections + battery).first { $0.id == id } }
+    static let timer = Effect(id: "light.timer", title: t("Χρονοδιακόπτης", "Timer"), note: t("Μόλις τελειώσει ο χρόνος", "When the time is up"), tint: Color(red: 0.50, green: 0.66, blue: 1.0), poster: 0.95, into: .timeUp, out: nil)
+
+    static let rest = Effect(id: "light.break", title: t("Διάλειμμα", "Break"), note: t("Μόλις αρχίσει το διάλειμμα", "When a break begins"), tint: Color(red: 0.27, green: 0.88, blue: 0.52), poster: 1.1, into: .rest, out: nil)
+    static let work = Effect(id: "light.work", title: t("Ξανά δουλειά", "Back to work"), note: t("Μόλις αρχίσει νέος γύρος", "When the next round begins"), tint: timer.tint, poster: 0.75, into: .work, out: nil)
+    static let rounds = [rest, work]
+
+    static let progress = Effect(id: "light.progress", title: t("Πρόοδος", "Progress"), note: t("Μόλις τελειώσει ή αποτύχει", "When a job ends or fails"), tint: Color(red: 0.36, green: 0.90, blue: 0.70), poster: 0.52, into: .job(done: true), out: .job(done: false), either: true)
+
+    static let cards = connections + battery + [timer] + rounds + [progress]
+    static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {
         Effect(id: p.key, title: p.manifest.name, note: p.manifest.author ?? "", tint: p.manifest.tone.color, poster: p.poster,
@@ -55,6 +64,9 @@ struct Effect: Identifiable {
         if case .screen = into { Displays.shared.demo(); return }
         LivingLight.shared.show(id, either && second ? out ?? into : into)
     }
+
+    /// Whether `play` leaves the other displays out of it, whichever ones are chosen.
+    var onOwnScreen: Bool { if case .screen = into { true } else { into.isWake } }
 
     static func wake(_ s: WakeStyle) -> Effect {
         Effect(id: s.rawValue, title: s.name, note: "", tint: Color(red: 0.62, green: 0.66, blue: 1.0), poster: [.ripple: 0.55, .neon: 0.75, .pixel: 0.70, .aurora: 0.72][s] ?? 0.42, into: .wake(s), out: nil)

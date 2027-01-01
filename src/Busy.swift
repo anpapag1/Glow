@@ -6,7 +6,7 @@ import Foundation
 enum Quiet {
     /// What is asking. Waking up and a click in the settings never ask: they always play.
     enum Asker {
-        case wanted                      // a shortcut, and a rule about the camera or the microphone itself
+        case wanted                      // a shortcut, and a rule about the camera or the microphone itself; the timer, too, never asks
         case warning                     // the battery is running out, which matters in a call most of all
         case lasting                     // still worth seeing a little later: a time, a signal, a full battery
         case passing                     // means something only as it happens: a cable, an app, the sound
@@ -46,13 +46,17 @@ enum Quiet {
 /// The latest rule that a call held back.
 struct Held {
     static let recent = 15.0 * 60        // after that it's no longer news
-    private var last: (rule: Rule, at: Date)?
+    private var last: (rule: Rule, hue: Int?, at: Date)?
 
-    mutating func keep(_ r: Rule, at now: Date) { last = (r, now) }
+    mutating func keep(_ r: Rule, hue: Int? = nil, at now: Date) { last = (r, hue, now) }
     /// Gives it once, if it is still recent.
-    mutating func take(at now: Date) -> Rule? {
+    mutating func take(at now: Date) -> (rule: Rule, hue: Int?)? {
         defer { last = nil }
-        return last.flatMap { (0..<Self.recent).contains(now.timeIntervalSince($0.at)) ? $0.rule : nil }
+        return last.flatMap { (0..<Self.recent).contains(now.timeIntervalSince($0.at)) ? ($0.rule, $0.hue) : nil }
+    }
+    /// Its signal was cleared during the call: to one project, or without a hue to all of them.
+    mutating func clear(_ signal: String, _ hue: Int?) {
+        if let l = last, l.rule.when.kind == .signal, l.rule.when.value == signal, hue == nil || l.hue == hue { last = nil }
     }
 }
 
@@ -81,18 +85,20 @@ extension P {
 
     func answer(_ who: Quiet.Asker) -> Quiet.Answer { Quiet.answer(who, call: call, hours: P.quietHours, now: Date()) }
 
-    /// True if the rule has to wait for the end of the call. Only the latest one does.
-    func keeps(_ r: Rule) -> Bool {
-        guard P.livingLight, answer(r.when.kind.asker) == .hold else { return false }
-        held.keep(r, at: Date())
+    /// True if the rule has to wait for the end of the call. Only the latest one does. One that waits for an answer comes
+    /// again by itself, for as long as nobody has answered; see Answers.
+    func keeps(_ r: Rule, hue: Int? = nil) -> Bool {
+        guard P.livingLight, !r.untilAnswered, answer(r.when.kind.asker) == .hold else { return false }
+        held.keep(r, hue: hue, at: Date())
         return true
     }
+    func clear(_ signal: String, hue: Int?) { held.clear(signal, hue) }
 
     /// The camera or the microphone went on or off. Some apps let go of the microphone for a moment when muted, so it waits a little.
     func callChanged() {
         ending?.cancel(); ending = nil
         guard !Senses.shared.inUse else { return }
-        let work = DispatchWorkItem { MainActor.assumeIsolated { if let r = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r) } } }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { if let (r, hue) = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r, hue: hue) }; Jobkeeper.shared.callEnded() } }
         ending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }

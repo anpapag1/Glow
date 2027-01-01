@@ -44,11 +44,16 @@ extension Tests {
         var held = Held()
         check(held.take(at: at(1, 12)) == nil, "something plays after a call that held nothing")
         held.keep(tea, at: at(1, 12)); held.keep(build, at: at(1, 12, 5))
-        check(held.take(at: at(1, 12, 10)) == build && held.take(at: at(1, 12, 10)) == nil, "the latest one, once")
+        check(held.take(at: at(1, 12, 10))?.rule == build && held.take(at: at(1, 12, 10)) == nil, "the latest one, once")
         held.keep(tea, at: at(1, 12))
         check(held.take(at: at(1, 12, 15)) == nil && held.take(at: at(1, 12, 1)) == nil, "an old one plays after the call")
         held.keep(tea, at: at(1, 12))
         check(held.take(at: at(1, 11)) == nil, "the clock was put back and one from later plays")
+        for (signal, hue, stays) in [("sig", 20, true), ("other", nil, true), ("sig", 10, false), ("sig", nil, false)] as [(String, Int?, Bool)] {
+            held.keep(Rule(id: "s", name: "", when: When(.signal, "sig")), hue: 10, at: at(1, 12)); held.clear(signal, hue)
+            let then = held.take(at: at(1, 12, 1))
+            check((then != nil) == stays && (then == nil || then?.hue == 10), "clearing \(signal) \(hue ?? -1) during a call")
+        }
     }
 
     /// The same through the real gates. Changes the settings, so it runs after `adding`, in the same part.
@@ -73,6 +78,22 @@ extension Tests {
         set([:]); senses.listen()
         check(senses.ears == [nil, nil], "it goes on listening after it was turned off")
 
+        // Breaks are counted only while something can play.
+        try! rules.set(Rule(id: "rest", name: "", when: When(.every, "50"))); senses.listen()
+        let counted = Breaks.shared.isCounting
+        P.defaults.set(false, forKey: "livingLight")
+        check(counted && Breaks.shared.isStale, "breaks aren't counted, or a pause goes unnoticed")
+        Breaks.shared.listen()
+        check(!Breaks.shared.isCounting && !Breaks.shared.isStale, "breaks are counted while Glow is paused")
+        usleep(200_000)
+        P.defaults.removeObject(forKey: "livingLight"); Breaks.shared.listen()
+        check(Breaks.shared.nextIn.map { abs($0 - 3000) < 0.1 } == true, "after a pause breaks count from somewhere before its end: \(Breaks.shared.nextIn ?? 0)")
+        // One that a call held back has nothing to say once a break of the rounds is on.
+        Breaks.shared.resting = true
+        rules.playLate(rules.rule("rest")!, hue: nil)
+        check(LivingLight.shared.isIdle && Breaks.shared.offer == nil, "a reminder from before plays in the break of a round")
+        Breaks.shared.resting = false; rules.remove("rest"); Breaks.shared.listen()
+
         // In a call: a signal waits, an app opening doesn't matter, a full battery is offered again.
         try! rules.set(Rule(id: "sig", name: "", when: When(.signal, "done"))); try! rules.set(Rule(id: "app", name: "", when: When(.app, "a.b")))
         Tools.inCall = true
@@ -82,11 +103,18 @@ extension Tests {
         check(!light.hearsRules && !light.battery(.full) && IslandController.shared?.quietForLight == true && Busy.shared.reason != nil, "the gates in a call")
         check([.wanted, .warning].allSatisfy { Busy.shared.answer($0) == .play }, "what plays in a call")
 
+        // One that waits for an answer isn't kept a second time: it comes again by itself, unless it is answered.
+        var ask = Rule(id: "ask", name: "", when: When(.signal, "ask")); ask.untilAnswered = true
+        check(Busy.shared.keeps(Rule(id: "x", name: "", when: ask.when)) && !Busy.shared.keeps(ask), "a question is kept for after the call as well")
+        Busy.shared.clear("ask", hue: nil)
+
         // In the quiet hours, in a call or not, nothing waits and the battery's news counts as shown.
         let hour = { (d: Double) -> String in let c = Calendar.current.dateComponents([.hour, .minute], from: Date() + d * 3600); return String(format: "%02d:%02d", c.hour!, c.minute!) }
         set(["quietCalls": true, "quietHours": true, "quietFrom": hour(-1), "quietTo": hour(1)])
+        try! rules.set(ask)
         for call in [true, false] {
             Tools.inCall = call
+            check(!Answers.shared.heard("ask") && !Answers.shared.waiting, "a question from the quiet hours waits for the morning")
             check(!rules.happened(.signal, "done") && BatteryNews.allCases.allSatisfy(light.battery) && !light.hearsRules && IslandController.shared?.quietForLight == true, "the gates in the quiet hours")
         }
         check(Busy.shared.answer(.wanted) == .play && Busy.shared.reason?.contains(clock(P.quietHours!.end(at: Date())!)) == true, "what plays in the quiet hours")

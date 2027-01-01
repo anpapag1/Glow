@@ -14,13 +14,18 @@ While one of them holds Glow back, the menu bar menu says so: *Quiet during a ca
 | Waking up | plays | plays |
 | A click on a picture in the settings, a rule with a keyboard shortcut | plays | plays |
 | A rule about the camera or the microphone | plays | plays |
+| [The timer](timer.md), its line and its effects, also in focus rounds | plays | plays |
+| The line of [a job's progress](progress.md) | stays | stays |
+| The effect at a job's end | waits until after the call, for up to 10 minutes | doesn't |
 | Battery at 20% and 10% | plays | doesn't; macOS still warns you itself |
 | Battery full | waits until the battery's next change after the call | doesn't |
 | A rule with a time, every so often, or a signal | the latest one plays after the call | doesn't |
 | Cables, the charger, headphones, displays and every other rule | doesn't | doesn't |
 
 Of the rules that waited for a call to end, only the latest plays, about five seconds after it, and only if it came in the last 15
-minutes. Nothing from the quiet hours plays later. When both hold, the quiet hours decide.
+minutes. Nothing from the quiet hours plays later. When both hold, the quiet hours decide. A signal that is cleared during the call
+doesn't play. One that plays until you answer goes on waiting, and comes within half a minute of the end of the call, for up to ten
+minutes after it was sent.
 
 ## What Glow can and can't tell
 

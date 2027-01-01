@@ -48,6 +48,16 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] On a screen without a notch the light melts into the top edge, where there used to be a bright bar
 - [x] Added effects can tell whether there's a notch
 
+**0.1.3**
+
+- [x] One light when Claude Code is done and [another until you answer it](docs/rules.md#claude-code), with a colour for each project.
+      Codex and Gemini CLI can send the same
+- [x] Actions for Apple's Shortcuts: play an effect, send a signal, pause and resume
+- [x] [A timer](docs/timer.md) without numbers: a faint line round the edge that gets shorter
+- [x] Focus rounds, with one light for work and another for a break
+- [x] [A line for a job that runs](docs/progress.md): a build, a render, a script or an AI
+- [x] Breaks that start again after you've been away, and that you can put off for five minutes
+
 ## What we want
 
 ### Next: tried on real hardware
