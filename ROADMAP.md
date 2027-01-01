@@ -24,7 +24,11 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Every added effect is checked first: how heavy it is, whether it flashes, whether it goes away at the end
 - [x] The preview follows the file as you save it, and mistakes come with their line
 - [x] An MCP server and a ready prompt, so an AI can [design effects and change settings](docs/ai.md)
-- [x] [Rules](docs/rules.md): an effect for one app or device, the camera, the microphone, Wi‑Fi, a VPN, a time, or a signal from a script
+- [x] [Rules](docs/rules.md): an effect for one app, window or device, a keyboard shortcut, the sound output, the camera, the microphone, the internet, a VPN, Low Power Mode, heat, Caps Lock, a time, or a signal from a script or Shortcuts
+- [x] Rules ready to add with one click, one of them for when Claude Code finishes or needs an answer
+- [x] A pause for an hour or until morning
+- [x] A welcome the first time, undo for a deleted rule, and the last light in the menu
+- [x] Much lighter: it sleeps until macOS has news, and gives back what the settings took when they close
 - [x] Three more effects, a starter and a [guide](docs/making-effects.md)
 
 ## What we want

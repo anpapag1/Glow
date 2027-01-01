@@ -21,18 +21,6 @@ let palettes: [(name: String, tones: [Tone])] = [
     (t("Λευκό", "White"), [Tone(1, 1, 1), Tone(1, 1, 1)]),
 ]
 
-struct Panel<Rows: View>: View {
-    @ViewBuilder let rows: () -> Rows
-    var body: some View {
-        VStack(spacing: 0, content: rows)
-            .padding(.horizontal, 16)
-            .background(Skin.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.line))
-    }
-}
-
-struct PanelLine: View { var body: some View { Divider().overlay(Skin.line) } }
-
 // MARK: - One effect
 
 struct CustomizerPage: View {
@@ -158,8 +146,7 @@ struct CustomizerPage: View {
             Text(title).lineLimit(1)
             Spacer()
             Slider(value: value, in: range).controlSize(.small).tint(Skin.accent).frame(width: 220).accessibilityLabel(title)
-            Text(percent ? "\(Int((value.wrappedValue * 100).rounded()))%" : value.wrappedValue.formatted(.number.precision(.significantDigits(1...3))))
-                .monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing)
+            if percent { Percent(value: value) } else { Text(value.wrappedValue.formatted(.number.precision(.significantDigits(1...3)))).monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing) }
         }
         .font(.system(size: 13)).frame(height: 44)
     }
@@ -208,7 +195,7 @@ struct EffectsPage: View {
                     Spacer()
                     Button { importer.message = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(t("Κλείσιμο", "Dismiss"))
                 }
-                .padding(12).background(Skin.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .newsBox()
             }
             ForEach(plugins.broken) { b in
                 HStack(spacing: 10) {
@@ -220,29 +207,20 @@ struct EffectsPage: View {
                     Spacer()
                     options(b.folder, b.folder.deletingPathExtension().lastPathComponent)
                 }
-                .padding(12).background(Skin.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .newsBox()
             }
-            AskAI()
             if !plugins.all.isEmpty { LazyVGrid(columns: columns, spacing: 14) { ForEach(plugins.all) { installed($0) } } }
-            drop
+            AskAI()
             if !offers.isEmpty {
                 Text(t("Μαζί με το Glow", "Comes with Glow")).font(.system(size: 13, weight: .semibold)).padding(.top, 6)
                 Panel {
                     ForEach(Array(offers.enumerated()), id: \.element.url) { i, o in
                         if i > 0 { PanelLine() }
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(o.m.name).font(.system(size: 13))
-                                Text(o.m.about ?? "").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer()
-                            Button(t("Προσθήκη", "Add")) { Importer.shared.add(o.url) }.controlSize(.small).disabled(importer.busy)
-                                .accessibilityLabel(t("Προσθήκη: \(o.m.name)", "Add \(o.m.name)"))
-                        }
-                        .frame(height: 50)
+                        OfferRow(title: o.m.name, note: o.m.about ?? "", full: importer.busy) { Importer.shared.add(o.url) }
                     }
                 }
             }
+            drop
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first else { return false }
@@ -327,7 +305,7 @@ private struct AskAI: View {
     private func copyPrompt() { copy(MCP.prompt(wish), "prompt") }
 
     private func copy(_ s: String, _ what: String) {
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string)
+        copyText(s)
         copied = what
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if copied == what { copied = nil } }
     }

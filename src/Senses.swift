@@ -9,8 +9,9 @@ import SystemConfiguration
 @MainActor final class Senses {
     static let shared = Senses()
     private(set) var listening = false
-    private var apps: Apps?
-    private var camera: Camera?, microphone: Microphone?, wifi: WiFi?, vpn: VPN?
+    private var apps: Apps?, windows: Windows?, front: Front?, shortcuts: Shortcuts?
+    private var camera: Camera?, microphone: Microphone?, wifi: Reach?, internet: Reach?, vpn: VPN?
+    private var sound: Sound?, lowPower: MacState?, heat: MacState?, capsLock: CapsLock?
     private var timer: Timer?, since = Date()
 
     /// Turns on what the rules need and turns off the rest. Call it again when they change.
@@ -26,9 +27,28 @@ import SystemConfiguration
         }
         if kinds.contains(.camera) { camera = camera ?? Camera(hear(.camera)) } else { camera = nil }
         if kinds.contains(.microphone) { microphone = microphone ?? Microphone(hear(.microphone)) } else { microphone = nil }
-        if kinds.contains(.wifi) { wifi = wifi ?? WiFi(hear(.wifi)) } else { wifi = nil }
+        if kinds.contains(.wifi) { wifi = wifi ?? Reach(NWPathMonitor(requiredInterfaceType: .wifi), hear(.wifi)) } else { wifi = nil }
+        if kinds.contains(.internet) { internet = internet ?? Reach(NWPathMonitor(), hear(.internet)) } else { internet = nil }
+        if kinds.contains(.lowpower) { lowPower = lowPower ?? .lowPower(hear(.lowpower)) } else { lowPower = nil }
+        if kinds.contains(.heat) { heat = heat ?? .heat(hear(.heat)) } else { heat = nil }
+        if kinds.contains(.capslock) { capsLock = capsLock ?? CapsLock(hear(.capslock)) } else { capsLock = nil }
+        if kinds.contains(.sound) {
+            sound = sound ?? Sound { to in
+                guard !LivingLight.lock.justWoke(8) else { return }
+                Rules.shared.happened(.sound, to)
+            }
+        } else { sound = nil }
         if kinds.contains(.vpn) { vpn = vpn ?? VPN(hear(.vpn)) } else { vpn = nil }
         if kinds.contains(.app) { apps = apps ?? Apps { Rules.shared.happened(.app, $0, ends: $1) } } else { apps = nil }
+        if kinds.contains(.window) {
+            windows = windows ?? Windows { Rules.shared.happened(.window, $0, ends: $1) }
+            windows?.listen(Set(Rules.shared.all.filter { $0.on && $0.when.kind == .window }.map(\.when.value)))
+        } else { windows = nil }
+        if kinds.contains(.front) { front = front ?? Front { Rules.shared.happened(.front, $0, ends: $1) } } else { front = nil }
+        if kinds.contains(.shortcut) {
+            shortcuts = shortcuts ?? Shortcuts { Rules.shared.happened(.shortcut, $0) }
+            shortcuts?.listen(Set(Rules.shared.all.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
+        } else { shortcuts = nil }
         plan()
     }
 
@@ -110,14 +130,52 @@ import SystemConfiguration
     }
 }
 
-@MainActor private final class WiFi {
-    private let monitor = NWPathMonitor(requiredInterfaceType: .wifi), state: Settled
-    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+/// Whether there is a way out: over Wi‑Fi, or over anything.
+@MainActor private final class Reach {
+    private let monitor: NWPathMonitor, state: Settled
+    init(_ over: NWPathMonitor, _ changed: @escaping @MainActor (Bool) -> Void) {
+        monitor = over
         state = Settled(1.5, changed)
         monitor.pathUpdateHandler = { [weak self] path in MainActor.assumeIsolated { self?.state.now(path.status == .satisfied) } }
         monitor.start(queue: .main)
     }
     deinit { monitor.cancel() }
+}
+
+/// Something the Mac says about itself, with a notification for when it changes.
+@MainActor private final class MacState {
+    private let state: Settled
+    private var watching: NSObjectProtocol?
+
+    private init(_ name: Notification.Name, _ delay: Double, _ now: @escaping @Sendable () -> Bool, _ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(delay, changed)
+        state.now(now())
+        watching = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.state.now(now()) } }
+    }
+    static func lowPower(_ changed: @escaping @MainActor (Bool) -> Void) -> MacState {
+        MacState(.NSProcessInfoPowerStateDidChange, 0.3, { ProcessInfo.processInfo.isLowPowerModeEnabled }, changed)
+    }
+    /// From where macOS itself slows things down. It goes back and forth around there, so it has to last.
+    static func heat(_ changed: @escaping @MainActor (Bool) -> Void) -> MacState {
+        MacState(ProcessInfo.thermalStateDidChangeNotification, 10, { [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) }, changed)
+    }
+    deinit { if let watching { NotificationCenter.default.removeObserver(watching) } }
+}
+
+/// macOS tells only programs that may watch the keyboard, which Glow doesn't ask for. Anyone may ask whether the light is on,
+/// so this does, four times a second. It costs about 0.1% of a processor core, and only while a rule needs it.
+@MainActor private final class CapsLock {
+    private let state: Settled
+    private var timer: Timer?
+
+    init(_ changed: @escaping @MainActor (Bool) -> Void) {
+        state = Settled(0, changed)
+        look()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
+        timer?.tolerance = 0.08
+    }
+    private func look() { state.now(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift)) }
+    deinit { timer?.invalidate() }
 }
 
 /// A tunnel with an IPv4 address of its own. macOS keeps several without one, for its own use.
@@ -152,6 +210,39 @@ private func cameraChanged(_: CMIOObjectID, _: UInt32, _: UnsafePointer<CMIOObje
 private func microphoneChanged(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioObjectPropertyAddress>, _: UnsafeMutableRawPointer?) -> OSStatus {
     DispatchQueue.main.async { MainActor.assumeIsolated { Microphone.current?.look() } }
     return noErr
+}
+
+private func soundMoved(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioObjectPropertyAddress>, _: UnsafeMutableRawPointer?) -> OSStatus {
+    DispatchQueue.main.async { MainActor.assumeIsolated { Sound.current?.look() } }
+    return noErr
+}
+
+/// Where sound goes. New headphones make macOS change its mind more than once, so it waits for the last word.
+@MainActor private final class Sound {
+    fileprivate static weak var current: Sound?
+    private var known = Headphones.output(), waiting: DispatchWorkItem?
+    private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    private let moved: @MainActor (String) -> Void
+
+    init(_ moved: @escaping @MainActor (String) -> Void) {
+        self.moved = moved
+        Self.current = self
+        AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &address, soundMoved, nil)
+    }
+
+    fileprivate func look() {
+        waiting?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let now = Headphones.output(), now != self.known else { return }
+                self.known = now
+                self.moved(now)
+            }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+    deinit { waiting?.cancel(); AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &address, soundMoved, nil) }
 }
 
 /// Whether any app is using a camera.
@@ -255,16 +346,20 @@ private func microphoneChanged(_: AudioObjectID, _: UInt32, _: UnsafePointer<Aud
 extension Senses {
     /// What each sense says now, for checking by hand.
     static func list() {
-        var said: [String] = []
-        let all: [AnyObject] = [Camera { said.append("camera \($0)") }, Microphone { said.append("microphone \($0)") }, WiFi { said.append("wifi \($0)") }, VPN { said.append("vpn \($0)") }]
+        let camera = Camera { _ in }, microphone = Microphone { _ in }, wifi = Reach(NWPathMonitor(requiredInterfaceType: .wifi)) { _ in }, internet = Reach(NWPathMonitor()) { _ in }, vpn = VPN { _ in }
+        let lowPower = MacState.lowPower { _ in }, heat = MacState.heat { _ in }, caps = CapsLock { _ in }
         RunLoop.main.run(until: Date().addingTimeInterval(1))
-        let names = ["camera", "microphone", "wifi", "vpn"]
-        for (n, s) in zip(names, [(all[0] as! Camera).on, (all[1] as! Microphone).on, (all[2] as! WiFi).on, (all[3] as! VPN).on]) { print("\(n):", s.map { $0 ? "in use" : "off" } ?? "unknown") }
+        for (name, on) in [("camera", camera.on), ("microphone", microphone.on), ("wifi", wifi.on), ("internet", internet.on), ("vpn", vpn.on), ("low power", lowPower.on), ("heat", heat.on), ("caps lock", caps.on)] {
+            print("\(name):", on.map { $0 ? "on" : "off" } ?? "unknown")
+        }
+        print("sound goes to:", Headphones.output() ?? "unknown", "of", Headphones.outputs().map(\.name))
     }
 }
 extension Settled { var current: Bool? { known } }
 extension Camera { var on: Bool? { state.current } }
 extension Microphone { fileprivate var on: Bool? { state.current } }
-extension WiFi { var on: Bool? { state.current } }
+extension Reach { var on: Bool? { state.current } }
 extension VPN { var on: Bool? { state.current } }
+extension MacState { var on: Bool? { state.current } }
+extension CapsLock { var on: Bool? { state.current } }
 #endif

@@ -56,26 +56,35 @@ import Foundation
         }
     }
 
+    /// What sound goes to now.
+    static func output() -> String? {
+        var a = address(kAudioHardwarePropertyDefaultOutputDevice), id = AudioDeviceID(0), n = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &n, &id) == noErr else { return nil }
+        return outputs().first { $0.id == id }?.name
+    }
+
     /// Names of the Bluetooth devices that can play sound.
     static func current() -> Set<String> {
+        Set(outputs().filter { [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains($0.transport) }.map(\.name))
+    }
+
+    /// Everything that can play sound.
+    static func outputs() -> [(id: AudioDeviceID, name: String, transport: UInt32)] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var list = address(kAudioHardwarePropertyDevices), size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &ids) == noErr else { return [] }
-        var names: Set<String> = []
-        for id in ids {
+        return ids.compactMap { id in
             var transport: UInt32 = 0, n = UInt32(MemoryLayout<UInt32>.size)
             var a = address(kAudioDevicePropertyTransportType)
-            guard AudioObjectGetPropertyData(id, &a, 0, nil, &n, &transport) == noErr,
-                  transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE else { continue }
+            guard AudioObjectGetPropertyData(id, &a, 0, nil, &n, &transport) == noErr else { return nil }
             var streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput), bytes: UInt32 = 0
-            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0 else { continue }
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
             var name: Unmanaged<CFString>?, m = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             var na = address(kAudioObjectPropertyName)
-            guard AudioObjectGetPropertyData(id, &na, 0, nil, &m, &name) == noErr, let value = name?.takeRetainedValue() else { continue }
-            names.insert(value as String)
+            guard AudioObjectGetPropertyData(id, &na, 0, nil, &m, &name) == noErr, let value = name?.takeRetainedValue() else { return nil }
+            return (id, value as String, transport)
         }
-        return names
     }
 }

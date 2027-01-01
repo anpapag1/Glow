@@ -6,6 +6,11 @@
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
 //   --snapshot <png>   the settings window, as a picture
 //   --timings          when each effect is first seen, at its brightest, and gone
+//   --reach            how far from the edges each effect goes, and what it costs the graphics card
+//   --watch <id>       for ten seconds, when that app shows and hides its window, and what it costs to know
+//   --weight           the memory Glow holds before, during and after its settings are open
+//   --idle             how often the settings draw in two seconds, in and out of sight
+//   --cost             what playing an effect takes, too faint to be seen
 //   --list             what is plugged in now, as Glow sees it
 import AppKit
 import Metal
@@ -27,7 +32,82 @@ import Metal
             SettingsWindow.shared.snapshot(to: path); exit(0)
         }
         if arguments.contains("--timings") { Tests.timings(); exit(0) }
+        if arguments.contains("--reach") { Tests.reach(); exit(0) }
+        if let id = value("--watch") { watch(id) }
+        if arguments.contains("--weight") { weight() }
+        if arguments.contains("--cost") { cost() }
+        if arguments.contains("--idle") { idle() }
         if arguments.contains("--list") { list(); exit(0) }
+    }
+
+    static var unseen = false
+
+    private static func cost() -> Never {
+        let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
+        unseen = true
+        let light = LivingLight.shared
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        light.prepare(); wait(1.5)
+        for (name, r) in [("bluetooth", LightScore.Reaction.pair), ("usb", .usb(kind: .device, out: false)), ("charger", .plugIn), ("wake, silk", .wake(.silk))] {
+            let before = usage(), end = Date().addingTimeInterval(LightScore.duration(r) / P.speed + 0.3)
+            var most = 0.0, frames = 0
+            light.play(r)
+            while Date() < end { wait(0.03); most = max(most, usage().memory); frames = max(frames, light.frames) }
+            print(name.padding(toLength: 12, withPad: " ", startingAt: 0), String(format: "%4.0f ms CPU, %3d frames in %.1f s, memory %.0f -> %.0f MB", (usage().cpu - before.cpu) * 1000, frames, LightScore.duration(r) / P.speed, before.memory, most))
+            light.finish(); wait(1)
+        }
+        exit(0)
+    }
+
+    private static func idle() -> Never {
+        let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
+        // As the app itself does it, so that news about the window comes in.
+        func wait(_ s: Double) { let end = Date().addingTimeInterval(s); while Date() < end { if let e = app.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) { app.sendEvent(e) } } }
+        let w = SettingsWindow.shared.make(), stage = PreviewStage.shared
+        w.alphaValue = P.bool("seen", false) ? 1 : 0.01; w.ignoresMouseEvents = true          // -seen YES to look at it or record it
+        w.orderFrontRegardless(); wait(2)
+        func say(_ s: String) { let d = stage.drawn, c = usage().cpu; wait(2); print(s.padding(toLength: 24, withPad: " ", startingAt: 0), w.occlusionState.contains(.visible) ? "seen" : "covered", stage.drawn - d, String(format: "pictures, %.1f%% CPU", (usage().cpu - c) * 50)) }
+        say("in sight")
+        w.orderOut(nil); wait(0.5); say("out of sight")
+        w.orderFrontRegardless(); wait(0.5); say("back again")
+        exit(0)
+    }
+
+    private static func usage() -> (cpu: Double, memory: Double) {
+        var r = rusage(), v = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        getrusage(RUSAGE_SELF, &r)
+        _ = withUnsafeMutablePointer(to: &v) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return (Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6, Double(v.phys_footprint) / 1e6)
+    }
+
+    private static func watch(_ id: String) -> Never {
+        let app = NSApplication.shared; app.setActivationPolicy(.accessory)
+        let start = Date(), w = Windows { print(String(format: "%.2f", Date().timeIntervalSince(start)), $1 ? "hidden" : "shown", $0) }
+        w.listen([id])
+        let before = usage().cpu
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+            MainActor.assumeIsolated { print(String(format: "looked %d times, %.2f%% CPU", w.looks, (usage().cpu - before) * 10)); exit(0) }
+        }
+        app.run(); exit(0)
+    }
+
+    private static func weight() -> Never {
+        let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
+        func say(_ s: String) { print(s.padding(toLength: 22, withPad: " ", startingAt: 0), String(format: "%.1f MB", usage().memory)) }
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        LivingLight.shared.prepare(); wait(2); say("ready to play")
+        weak var gone: NSWindow?
+        for turn in 1...3 {
+            autoreleasepool {
+                let w = SettingsWindow.shared.make(); gone = w
+                w.alphaValue = 0; w.ignoresMouseEvents = true         // really open, but not to be seen
+                w.orderFrontRegardless(); wait(2)
+                say("settings open, \(turn)")
+                w.close()
+            }
+            wait(3); say("closed, \(turn)")
+        }
+        print("window gone:", gone == nil); exit(0)
     }
 
     private static func list() {

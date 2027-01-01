@@ -20,7 +20,7 @@ import Metal
     static func run(_ part: String?) -> Never {
         if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); settings(); looks(); manifests(); rules_() }
+        if rules { battery(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")
@@ -108,15 +108,38 @@ import Metal
     // MARK: rules
 
     private static func rules_() {
-        let good: [When] = [When(.signal, "build-done"), When(.device, "05ac:12a8"), When(.app, "com.apple.Music", ends: true), When(.camera), When(.time, "18:00"), When(.time, "7:05"), When(.every, "50")]
+        let good: [When] = [When(.signal, "build-done"), When(.device, "05ac:12a8"), When(.app, "com.apple.Music", ends: true), When(.camera), When(.time, "18:00"), When(.time, "7:05"), When(.every, "50"), When(.sound), When(.sound, "AirPods"), When(.internet, ends: true), When(.lowpower), When(.heat), When(.capslock)]
         for w in good { check(w.problem == nil, "rule \(w) is refused") }
         for w in [When(.signal, ""), When(.signal, "a b"), When(.signal, "x;rm"), When(.signal, "x\n"), When(.device), When(.app), When(.time, "25:00"), When(.time, "18"), When(.time, "-1:00"), When(.every, "1"), When(.every, "x")] { check(w.problem != nil, "rule \(w) is accepted") }
+        for (typed, value) in [("alt+Space", "option+space"), ("⌘ + ⌥ + K", "option+command+k"), ("shift+ctrl+f5", "control+shift+f5"), ("f13", "f13")] {
+            check(Shortcut(typed)?.value == value && When(.shortcut, value).problem == nil, "shortcut \(typed)")
+        }
+        for bad in ["command+c", "command+shift+z", "k", "shift+k", "option+", "space+option", "hyper+k", "alt+space", ""] { check(When(.shortcut, bad).problem != nil, "shortcut \(bad) is accepted") }
+        check(Shortcut("option+space")!.carbon == (49, 2048) && Shortcut("option+space")!.text == "⌥Space", "what macOS calls ⌥Space")
+        check(Set(Shortcut.keys.map(\.name)).count == Shortcut.keys.count && Set(Shortcut.keys.map(\.code)).count == Shortcut.keys.count, "two keys with one name")
+
+        func window(_ pid: Int32, layer: Int, _ w: Double, _ h: Double, alpha: Double = 1) -> [String: Any] { ["kCGWindowOwnerPID": pid, "kCGWindowLayer": layer, "kCGWindowAlpha": alpha, "kCGWindowBounds": ["X": 0.0, "Y": 0.0, "Width": w, "Height": h]] }
+        check(Sight.windows([window(1, layer: 9, 758, 64), window(2, layer: 0, 900, 600), window(3, layer: 25, 400, 60), window(4, layer: 101, 300, 400), window(5, layer: 9, 180, 40), window(6, layer: 9, 758, 64, alpha: 0)]) == [1: true, 2: false], "what counts as a window")
+        let t0 = Date(timeIntervalSince1970: 1000), never = Date.distantPast
+        var sight = Sight([2: false])
+        func look(_ now: [pid_t: Bool], _ s: Double, _ desktop: Date = never) -> [String] { sight.look(now, at: t0 + s, desktop: desktop).map { "\($0.pid)\($0.gone ? "-" : "+")" } }
+        check(look([2: false], 0) == [] && look([1: true, 2: false], 0.1) == ["1+"] && look([1: true, 2: false], 0.2) == [] && look([2: false], 0.3) == ["1-"], "a launcher that comes and goes")
+        check(look([2: false, 3: false], 1) == [] && look([2: false, 3: false], 1.5) == ["3+"], "an ordinary window")
+        check(look([4: false], 2) == [] && look([4: false], 2.5, t0 + 2.2) == [] && look([4: false], 4, t0 + 2.2) == [], "going to another desktop")
+        check(look([:], 5) == [] && look([4: false], 5.2) == [] && look([4: false], 6) == [], "a window that blinks")
+        var trust = Trust(true)
+        trust.foundAlone(); trust.foundAlone(); trust.heard(first: false); trust.foundAlone(); trust.foundAlone()
+        check(trust.told, "the window news is given up too soon")
+        trust.heard(first: true); trust.foundAlone()
+        check(!trust.told, "other people's windows hide that the news has stopped")
         let r = Rule(id: "a", name: "A", when: good[2])
         check((try? JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(r))) == r, "a rule doesn't survive being saved")
 
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Athens")!
         func at(_ d: Int, _ h: Int, _ m: Int, _ s: Int = 0, month: Int = 6) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d, hour: h, minute: m, second: s))! }
         let six = Rule(id: "six", name: "", when: When(.time, "18:00")), often = Rule(id: "often", name: "", when: When(.every, "50"))
+        check(Pause.morning(after: at(1, 23, 0), calendar: cal) == at(2, 7, 0) && Pause.morning(after: at(2, 3, 0), calendar: cal) == at(2, 7, 0), "until morning")
+        check((try? JSONSerialization.jsonObject(with: Data(MCP.hook("a-b").utf8)) as? [String: Any])?["hooks"] is [String: Any], "the hook for Claude Code isn't JSON")
         func next(_ rules: [Rule], _ now: Date, since: Date) -> (Date, [String])? { Senses.next(rules, after: now, since: since, calendar: cal).map { ($0.at, $0.rules.map(\.id)) } }
         check(next([six], at(1, 12, 0), since: at(1, 9, 0)).map { $0 == (at(1, 18, 0), ["six"]) } == true, "six o'clock today")
         check(next([six], at(1, 18, 0), since: at(1, 9, 0))?.0 == at(2, 18, 0), "six o'clock doesn't come twice")
@@ -245,6 +268,27 @@ import Metal
         check(add(tide) == nil, "adding: Tide is refused")
         wait("Tide isn't there") { plugins.plugin("plugin:glow.tide") != nil }
 
+        // Read again, as after every change an AI makes, it is the same one and not compiled anew.
+        let compiled = plugins.plugin("plugin:glow.tide")?.pipelines[.bgra8Unorm]
+        var reads = 0
+        let reading = plugins.$all.dropFirst().sink { _ in reads += 1 }
+        plugins.load(); wait("the folder isn't read again") { reads > 0 }
+        reading.cancel()
+        check(compiled != nil && plugins.plugin("plugin:glow.tide")?.pipelines[.bgra8Unorm] === compiled, "an effect that hasn't changed is compiled again")
+
+        // Saved by an AI and asked for at once: what plays waits for it, also when the folder is read twice in a row.
+        let fresh = try! Plugin.read(tide), second = String(decoding: fresh.json, as: UTF8.self).replacingOccurrences(of: "glow.tide", with: "glow.second")
+        let folder = try! Plugins.install(Data(second.utf8), fresh.metal, id: "glow.second")
+        var found: [Bool] = []
+        plugins.load(); plugins.load()
+        plugins.whenRead { found.append(plugins.plugin("plugin:glow.second") != nil) }
+        check(found.isEmpty && plugins.plugin("plugin:glow.second") == nil, "it doesn't wait for an effect that was just saved")
+        wait("what waited for an effect never goes on") { !found.isEmpty }
+        check(found == [true], "it went on before the effect was there, or twice")
+        plugins.whenRead { found.append(true) }
+        check(found.count == 2, "it waits for nothing")
+        try! fm.removeItem(at: folder); plugins.load(); wait("the second effect doesn't go") { plugins.all.count == 1 }
+
         // What a card plays: a plugin, its goodbye, another card's effect, and its own again when the plugin goes.
         let card = Effect.key(.device), into = LightScore.Reaction.usb(kind: .device, out: false), out = LightScore.Reaction.usb(kind: .device, out: true)
         Looks.shared[card].effect = "plugin:glow.tide"
@@ -263,8 +307,15 @@ import Metal
         try! rules.set(Rule(id: "zoom", name: "", when: When(.app, "us.zoom.xos", ends: true)))
         try! rules.set(Rule(id: "cam", name: "", on: false, when: When(.camera)))
         check(rules.matching(.device, "1234:5678").map(\.id) == ["mine"] && rules.matching(.device, "1234:5679").isEmpty && rules.matching(.device, "1234:5678", ends: true).isEmpty, "rules for a device")
+        check(!When(.sound).hasEnd && When(.internet).hasEnd && When(.heat).hasEnd && !When(.time, "18:00").hasEnd, "what has an end")
+        try! rules.set(Rule(id: "pods", name: "", when: When(.sound, "AirPods"))); try! rules.set(Rule(id: "any", name: "", when: When(.sound))); try! rules.set(Rule(id: "net", name: "", when: When(.internet, ends: true)))
+        check(rules.matching(.sound, "AirPods").map(\.id) == ["pods", "any"] && rules.matching(.sound, "Speakers").map(\.id) == ["any"], "rules for where sound goes")
+        check(rules.matching(.internet, ends: true).map(\.id) == ["net"] && rules.matching(.internet).isEmpty, "rules for the internet")
+        for id in ["pods", "any", "net"] { rules.remove(id) }
         check(rules.matching(.app, "us.zoom.xos").isEmpty && rules.matching(.app, "us.zoom.xos", ends: true).map(\.id) == ["zoom"], "rules for an app")
         let drive = rules.rule("mine")!, zoom = rules.rule("zoom")!, now = Date()
+        rules.remove("zoom"); try! rules.set(zoom, at: 1)
+        check(rules.all.map(\.id) == ["mine", "zoom", "cam"], "a deleted rule doesn't come back where it was")
         check(!rules.rests(zoom, at: now), "a rule rests before it has played")
         rules.note("zoom", at: now); rules.note("mine", at: now)
         check(rules.rests(zoom, at: now + 4.9) && !rules.rests(zoom, at: now + 5) && !rules.rests(zoom, at: now - 60) && !rules.rests(drive, at: now + 1), "the pause between two plays")
@@ -316,6 +367,21 @@ import Metal
     private static func name(_ r: LightScore.Reaction) -> String { if case .custom(let p, let out) = r { "\(p.manifest.name)\(out ? " leaving" : "")" } else { "\(r)" } }
 
     // MARK: drawing
+
+    /// Between two rounds a preview draws nothing, and the desktop behind it has to show through.
+    private static func emptyPreview() {
+        let stage = PreviewStage.shared
+        guard let r = LightRenderer(format: .bgra8Unorm) else { return check(false, "no graphics card") }
+        stage.adopt(r)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 8, height: 8, mipmapped: false)
+        d.usage = .renderTarget; d.storageMode = .shared
+        guard let tex = r.device.makeTexture(descriptor: d), let b = stage.draw(nil, look: Look(), from: 0, into: tex) else { return check(false, "an empty preview can't be drawn") }
+        b.commit(); b.waitUntilCompleted()
+        var px = [UInt8](repeating: 9, count: 256)
+        tex.getBytes(&px, bytesPerRow: 32, from: MTLRegionMake2D(0, 0, 8, 8), mipmapLevel: 0)
+        check(px.allSatisfy { $0 == 0 }, "an empty preview hides the desktop behind it (\(px[0]) \(px[1]) \(px[2]) \(px[3]))")
+        stage.unload()
+    }
 
     private static func drawing(notched: Bool, plain: Bool) {
         let names = Mirror(reflecting: LightUniforms()).children.compactMap(\.label).joined(separator: ",")
@@ -400,6 +466,40 @@ import Metal
         }
     }
 
+    /// How far from each edge an effect really reaches, at its strongest, and what its strips cost the graphics card.
+    static func reach() {
+        guard let renderer = LightRenderer(format: .bgra8Unorm) else { return }
+        var look = Look(); look.strength = Look.strengths.upperBound
+        let size = CGSize(width: 1512, height: 982)
+        for r in everything where !r.isWake {
+            var far = (top: 0, bottom: 0, sides: 0), ms = 0.0, pixels = 0.0
+            for side in [Float(0), 1, 2] {
+                for t in stride(from: 0, to: LightScore.duration(r), by: 1.0 / 30) {
+                    let f = Picture(renderer, r, t, size, side: side, notch: true, look: look, strong: true).reach
+                    far = (max(far.top, f.top), max(far.bottom, f.bottom), max(far.sides, f.sides))
+                }
+            }
+            let strips = LightScore.strips(for: r, size: size, side: 0)
+            pixels = strips.map { $0.width * $0.height * 4 }.reduce(0, +)
+            for s in strips {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(s.width) * 2, height: Int(s.height) * 2, mipmapped: false)
+                d.usage = .renderTarget; d.storageMode = .private
+                guard let tex = renderer.device.makeTexture(descriptor: d) else { return }
+                var best = Double.infinity
+                for _ in 0..<8 {
+                    guard let b = renderer.queue.makeCommandBuffer() else { return }
+                    var u = LightUniforms(); u.gain = 1; u.W = Float(size.width); u.H = Float(size.height); u.scale = 2; u.ox = Float(s.minX); u.oy = Float(s.minY)
+                    u.pillX = u.W / 2; u.pillW = 185; u.pillH = 32; u.pillR = 10
+                    LightScore.apply(r, at: LightScore.duration(r) * 0.45, to: &u)
+                    renderer.encode(u, r, into: tex, b); b.commit(); b.waitUntilCompleted()
+                    best = min(best, (b.gpuEndTime - b.gpuStartTime) * 1000)
+                }
+                ms += best
+            }
+            print(name(r).replacingOccurrences(of: "LightScore.Reaction.", with: "").padding(toLength: 40, withPad: " ", startingAt: 0), "top \(far.top) bottom \(far.bottom) sides \(far.sides) |", String(format: "%.2f Mpx, %.2f ms", pixels / 1e6, ms))
+        }
+    }
+
     /// One frame, read back.
     struct Picture {
         private let px: [UInt8], w: Int, h: Int
@@ -434,6 +534,17 @@ import Metal
             return s
         }
         var brightest: Int { most { _ in true } }
+        /// In points, leaving out the corners, where two edges meet.
+        var reach: (top: Int, bottom: Int, sides: Int) {
+            var f = (top: 0, bottom: 0, sides: 0)
+            for y in 0..<h {
+                for x in 0..<w where max(px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]) > 2 {
+                    if x > 130, x < w - 130 { if y < h / 2 { f.top = max(f.top, y * 2 + 2) } else { f.bottom = max(f.bottom, (h - y) * 2) } }
+                    else if y > 130, y < h - 130 { f.sides = max(f.sides, min(x, w - 1 - x) * 2 + 2) }
+                }
+            }
+            return f
+        }
         struct Light { var total = 0.0, lit = 0.0, line = 0.0, area = 0.0 }
         /// By the strongest colour of each pixel, so that red counts as much as green.
         var light: Light {

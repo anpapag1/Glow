@@ -141,7 +141,7 @@ import AppKit
     Glow plays short light effects at the edge of a Mac's screen when something is plugged in, the battery changes or the Mac wakes up. \
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
-    To play something when an app opens, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
+    To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
     Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
 
@@ -242,8 +242,9 @@ import AppKit
         // The list of open apps only moves on while the run loop runs, and this program spends its time waiting for a line.
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { a in a.bundleIdentifier.map { "- \($0): \(a.localizedName ?? $0)" } }.sorted()
-        return Answer(text: "Kinds:\n- app: value is a bundle id\n- device: value is an id from the list below\n- camera, microphone, wifi, vpn: no value\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+        let now = Headphones.output(), outputs = [now].compactMap { $0 } + Set(Headphones.outputs().map(\.name)).subtracting([now ?? ""]).sorted()
+        let apps = RuleForm.running.map { "- \($0.id): \($0.name)" }
+        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
     }
 
     private static func setRule(_ a: Arguments) throws -> Answer {
@@ -253,12 +254,13 @@ import AppKit
         guard var r = try old ?? a.text("kind").flatMap(When.Kind.init(rawValue:)).map({ Rule(id: Rules.shared.newID(), name: "", when: When($0)) }) else { throw wrong("“kind” has to be one of \(When.Kind.allCases.map(\.rawValue).joined(separator: ", ")).") }
         if old != nil, let k = try a.text("kind") {
             guard let kind = When.Kind(rawValue: k) else { throw wrong("There is no kind “\(k)”.") }
-            if kind != r.when.kind { r.when = When(kind) }
+            if kind != r.when.kind { r.when = When(kind) }          // what it waited for before means nothing now
         }
-        if let v = try a.text("value"), v != r.when.value {
+        if var v = try a.text("value"), v != r.when.value {
+            if r.when.kind == .shortcut { v = Shortcut(v)?.value ?? v }
             r.when.value = v
             r.when.label = r.when.kind == .device ? USB.devices().first { $0.id == v }?.name ?? (v.hasPrefix("bt:") ? String(v.dropFirst(3)) : nil)
-                : r.when.kind == .app ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: v).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } : nil
+                : [.app, .window, .front].contains(r.when.kind) ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: v).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } : nil
         }
         if let e = try a.flag("ends") {
             guard !e || r.when.hasEnd else { throw wrong("“ends” doesn't go with \(r.when.kind.rawValue).") }
@@ -380,6 +382,7 @@ import AppKit
         }
         if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "wake_effect", "cards"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
+        if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
         tell()
         return Answer(text: "Done.\n\n" + settings())
@@ -402,6 +405,7 @@ import AppKit
     private static func settings() -> String {
         Looks.shared.reload()
         var s = switches.map { "\($0.0): \(P.bool($0.1, true))" }
+        if let end = Pause.until { s.append("paused until: \(clock(end))") }
         s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("wake_effect: \(name(P.wakeStyle))")
         s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
         Rules.shared.reload()
@@ -456,6 +460,11 @@ import AppKit
         guard let here = Bundle.main.executablePath, !here.contains("/AppTranslocation/"), !here.hasPrefix("/Volumes/") else { return home }
         return here
     }
+    /// For ~/.claude/settings.json: the signal is sent each time Claude Code finishes or needs an answer.
+    static func hook(_ name: String) -> String {
+        let run = "[{ \"hooks\": [{ \"type\": \"command\", \"command\": \"\(signalCommand(name)) || true\" }] }]"
+        return "{\n  \"hooks\": {\n    \"Stop\": \(run),\n    \"Notification\": \(run)\n  }\n}"
+    }
     static var claudeCode: String { "claude mcp add --scope user glow -- '\(program)' --mcp" }
     static var config: String { "{\n  \"mcpServers\": {\n    \"glow\": {\n      \"command\": \"\(program)\",\n      \"args\": [\"--mcp\"]\n    }\n  }\n}" }
 
@@ -477,7 +486,7 @@ import AppKit
            To keep Glow connected from now on: \(claudeCode)
         3. If you can do neither, write the two files, effect.json and effect.metal, each in full in its own code block. I'll press New effect in Glow's settings and paste them in.
 
-        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. To play it when something else happens (an app opens, one certain device, a time of day, a script that finishes), use rule_options and set_rule. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
+        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. To play it when something else happens (an app opens or shows its window, a shortcut, one certain device, sound moving to other headphones, the internet dropping, a time of day, a script that finishes), use rule_options and set_rule. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
 
         ----- The guide -----
 

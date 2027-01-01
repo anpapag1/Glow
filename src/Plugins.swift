@@ -386,12 +386,12 @@ enum Inspector {
 
     @Published private(set) var all: [Plugin] = []
     @Published private(set) var broken: [Broken] = []
-    private var turn = 0, watcher: FolderWatcher?, strikes: [String: Int] = [:]
+    private var turn = 0, loading = false, held: [@MainActor () -> Void] = [], watcher: FolderWatcher?, strikes: [String: Int] = [:]
 
     #if TOOLS
     nonisolated static let folder = ProcessInfo.processInfo.environment["GLOW_EFFECTS"].map { URL(fileURLWithPath: $0) } ?? home
     /// For pictures: at once, and leaving no trace in the settings.
-    func loadNow() { (all, broken, _) = Self.scan(Self.folder, known: [:]) }
+    func loadNow() { (all, broken, _) = Self.scan(Self.folder, known: [:], ready: []) }
     #else
     nonisolated static let folder = home
     #endif
@@ -402,26 +402,35 @@ enum Inspector {
     var wakes: [Plugin] { all.filter { $0.manifest.kind == .wake } }
     var edges: [Plugin] { all.filter { $0.manifest.kind == .edge } }
 
+    /// Runs it now, or once the folder has been read if that is going on. An effect an AI has just saved takes about a second
+    /// to be checked, and until then its card would play something else.
+    func whenRead(_ then: @escaping @MainActor () -> Void) { if loading { held.append(then) } else { then() } }
+
     /// Reads the folder again, away from the main thread.
     func load() {
-        turn += 1
-        let mine = turn, known = P.defaults.dictionary(forKey: "effectsChecked") as? [String: String] ?? [:]
+        turn += 1; loading = true
+        let mine = turn, ready = all, known = P.defaults.dictionary(forKey: "effectsChecked") as? [String: String] ?? [:]
         DispatchQueue.global(qos: .utility).async {
-            let (good, bad, checked) = Self.scan(Self.folder, known: known)
+            let (good, bad, checked) = Self.scan(Self.folder, known: known, ready: ready)
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard mine == self.turn else { return }
                 self.all = good; self.broken = bad
                 if checked != known { P.defaults.set(checked, forKey: "effectsChecked") }
+                self.loading = false
+                let now = self.held; self.held = []
+                for f in now { f() }
             } }
         }
     }
 
-    nonisolated private static func scan(_ folder: URL, known: [String: String]) -> ([Plugin], [Broken], [String: String]) {
+    nonisolated private static func scan(_ folder: URL, known: [String: String], ready: [Plugin]) -> ([Plugin], [Broken], [String: String]) {
         let found = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
         var good: [Plugin] = [], bad: [Broken] = [], checked: [String: String] = [:]
         for f in found.filter({ $0.pathExtension == ending }).sorted(by: { $0.path < $1.path }) {
             do {
-                var p = try Plugin.load(f)
+                let (json, metal, mark) = try Plugin.read(f)
+                // Compiling is the slow part, so what hasn't changed isn't compiled again.
+                var p = try ready.first { $0.mark == mark && $0.folder.path == f.path } ?? Plugin.make(Manifest.read(json), metal, mark: mark, folder: f)
                 guard !good.contains(where: { $0.id == p.id }) else { throw Problem("Υπάρχει ήδη εφέ με id «\(p.id)».", "There is already an effect with the id “\(p.id)”.") }
                 // Looked over once, and again only when its files change.
                 if let old = known[p.mark] {
@@ -492,13 +501,20 @@ enum Inspector {
             let result: Result<Plugin, Problem>
             do {
                 let (json, metal, mark) = try Plugin.read(source)
-                let p = try Plugin.make(Manifest.read(json), metal, mark: mark, folder: source)
-                _ = try Inspector.check(p)
+                var p = try Plugin.make(Manifest.read(json), metal, mark: mark, folder: source)
+                p.level = try Inspector.check(p)
                 if Self.home(of: p.id)?.standardizedFileURL.path != source.standardizedFileURL.path { try Self.install(json, metal, id: p.id) }
                 result = .success(p)
             } catch { result = .failure(error as? Problem ?? Problem(error.localizedDescription, error.localizedDescription)) }
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                if case .success(let p) = result { self.forgive(p.mark); self.load() }
+                if case .success(let p) = result {
+                    self.forgive(p.mark)
+                    // Once is enough: on a busy Mac a second look can take a light effect for a heavy one.
+                    var checked = P.defaults.dictionary(forKey: "effectsChecked") as? [String: String] ?? [:]
+                    checked[p.mark] = "\(p.level)"
+                    P.defaults.set(checked, forKey: "effectsChecked")
+                    self.load()
+                }
                 then(result)
             } }
         }

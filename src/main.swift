@@ -95,8 +95,10 @@ func onACPower() -> Bool? {
         item.button?.image = menuBarIcon()
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.item.button?.appearsDisabled = !P.livingLight }
+            MainActor.assumeIsolated { Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
         })
+        Pause.shared.check()
+        NSApp.mainMenu = keys()
         let menu = NSMenu(); menu.delegate = self; item.menu = menu
 
         let ws = NSWorkspace.shared.notificationCenter, dnc = DistributedNotificationCenter.default()
@@ -117,7 +119,7 @@ func onACPower() -> Bool? {
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
             if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
         }
-        add(ws, NSWorkspace.didWakeNotification) { Senses.shared.woke() }
+        add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
         for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
@@ -125,14 +127,14 @@ func onACPower() -> Bool? {
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
         })
         // An AI changed something, or was asked to show it.
-        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); self.item.button?.appearsDisabled = !P.livingLight }
+        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
         observers.append(dnc.addObserver(forName: MCP.play, object: nil, queue: .main) { n in
             let id = n.object as? String ?? ""
             MainActor.assumeIsolated {
                 // Any program can send this, so it keeps to the same limits as everything else, and to one in three seconds.
                 guard LivingLight.shared.isIdle, LivingLight.shared.hearsRules, abs(self.asked.timeIntervalSinceNow) > 3 else { return }
                 self.asked = Date()
-                Effect.any(id)?.play()
+                Plugins.shared.whenRead { Effect.any(id)?.play() }
             }
         })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
@@ -151,22 +153,36 @@ func onACPower() -> Bool? {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
 
         // There is no Dock icon, so the first time show where everything is.
-        if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); settings() }
+        if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) }
         ready = true
         if let u = waiting { waiting = nil; DispatchQueue.main.async { Importer.shared.open(u) } }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func add(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
+        @discardableResult func add(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
             let i = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
             i.target = self
             return i
         }
-        _ = add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
-        add(t("Παύση εφέ", "Pause effects"), #selector(pause)).state = P.livingLight ? .off : .on
+        if let last = LivingLight.last, let e = Effect.any(last.id) {
+            add(t("Τελευταίο: \(e.title), \(clock(last.at))", "Last: \(e.title), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
+            menu.addItem(.separator())
+        }
+        add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
+        if P.livingLight {
+            let waits = NSMenu()
+            for (title, tag) in [(t("Για 1 ώρα", "For 1 hour"), 1), (t("Μέχρι το πρωί", "Until morning"), 2), (t("Μέχρι να τα ανάψω", "Until I turn them on"), 0)] {
+                let i = waits.addItem(withTitle: title, action: #selector(pause), keyEquivalent: "")
+                i.target = self; i.tag = tag
+            }
+            menu.addItem(withTitle: t("Παύση εφέ", "Pause effects"), action: nil, keyEquivalent: "").submenu = waits
+        } else {
+            menu.addItem(withTitle: Pause.until.map { t("Παύση μέχρι \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση", "Paused"), action: nil, keyEquivalent: "").isEnabled = false
+            add(t("Συνέχεια", "Resume"), #selector(resume))
+        }
         menu.addItem(.separator())
-        _ = add(t("Έξοδος", "Quit"), #selector(quit), "q")
+        add(t("Έξοδος", "Quit"), #selector(quit), "q")
     }
 
     /// Opening Glow again while it runs brings up its settings.
@@ -179,7 +195,23 @@ func onACPower() -> Bool? {
     }
 
     @objc func settings() { SettingsWindow.shared.show() }
-    @objc func pause() { P.defaults.set(!P.livingLight, forKey: "livingLight") }
+    @objc func customizeLast() { if let id = LivingLight.last?.id { SettingsWindow.shared.show(card: id) } }
+    @objc func pause(_ i: NSMenuItem) { Pause.shared.start(until: i.tag == 1 ? Date().addingTimeInterval(3600) : i.tag == 2 ? Pause.morning(after: Date()) : nil) }
+    @objc func resume() { Pause.shared.end() }
+
+    /// Never seen, because Glow has no menu bar of its own, but without it ⌘V, ⌘C and ⌘W do nothing in the settings.
+    private func keys() -> NSMenu {
+        let bar = NSMenu()
+        func menu(_ title: String, _ items: [(String, Selector, String)]) {
+            let m = NSMenu(title: title)
+            for (name, action, key) in items { m.addItem(withTitle: name, action: action, keyEquivalent: key) }
+            bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = m
+        }
+        menu("Glow", [(t("Κλείσιμο", "Close"), #selector(NSWindow.performClose(_:)), "w"), (t("Ελαχιστοποίηση", "Minimise"), #selector(NSWindow.performMiniaturize(_:)), "m"), (t("Έξοδος", "Quit"), #selector(NSApplication.terminate(_:)), "q")])
+        menu(t("Επεξεργασία", "Edit"), [(t("Αναίρεση", "Undo"), Selector(("undo:")), "z"), (t("Επανάληψη", "Redo"), Selector(("redo:")), "Z"), (t("Αποκοπή", "Cut"), #selector(NSText.cut(_:)), "x"),
+                                       (t("Αντιγραφή", "Copy"), #selector(NSText.copy(_:)), "c"), (t("Επικόλληση", "Paste"), #selector(NSText.paste(_:)), "v"), (t("Επιλογή όλων", "Select All"), #selector(NSText.selectAll(_:)), "a")])
+        return bar
+    }
     @objc func quit() { NSApp.terminate(nil) }
 }
 

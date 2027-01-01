@@ -49,7 +49,7 @@ app sends to its maker is up to that app.
 | `send_signal` | Sets off the rules that wait for a signal |
 | `play` | Plays an effect once on your screen |
 
-What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects, and a rule can only pick
-from Glow's own list of things to wait for: it never runs anything.
+What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects,
+and a rule can only pick from Glow's own list of things to wait for: it never runs anything.
 
 From a shell, `Glow --tool <name>` runs one tool. It takes the arguments as JSON on standard input and says where it left a picture.

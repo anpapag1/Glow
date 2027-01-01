@@ -32,15 +32,14 @@ extension P {
     /// Lighting a dark screen to show them. Off unless asked for: it turns the screen on, and off again.
     static var livingLightDark: Bool { livingLightLocked && bool("livingLightDark", false) }
     static var livingLightWake: Bool { livingLight && bool("livingLightWake", true) }
-    static var livingLightMoments: Bool { livingLight && bool("livingLightMoments", true) }
     static let intensities = 0.4...1.6, speeds = [0.7, 1.0, 1.4]
-    static var intensity: Double { let v = defaults.double(forKey: "intensity"); return v == 0 ? 1 : min(max(v, intensities.lowerBound), intensities.upperBound) }
-    static var speed: Double { let v = defaults.double(forKey: "speed"); return v == 0 ? 1 : min(max(v, 0.5), 2) }
+    static var intensity: Double { let v = defaults.double(forKey: "intensity"); return v == 0 ? 1 : v.kept(in: intensities) }
+    static var speed: Double { let v = defaults.double(forKey: "speed"); return v == 0 ? 1 : v.kept(in: 0.5...2) }
     /// Whether pulling something out is shown too.
     static var outLight: Bool { bool("outLight", true) }
     static var quietFullScreen: Bool { bool("quietFullScreen", true) }
     /// A `WakeStyle`, or "rotate" to take turns.
-    static var wakeStyle: String { UserDefaults.standard.string(forKey: "wakeStyle") ?? "rotate" }
+    static var wakeStyle: String { P.defaults.string(forKey: "wakeStyle") ?? "rotate" }
 }
 
 // MARK: - Charger side
@@ -672,7 +671,9 @@ enum LightScore {
         func sides(_ tall: CGFloat) -> [CGRect] { [CGRect(x: 0, y: d, width: d, height: tall), CGRect(x: w - d, y: d, width: d, height: tall)] }
         switch r {
         case .wake: return [CGRect(origin: .zero, size: size)]
-        case .usb, .battery(.low), .battery(.critical), .charged(magSafe: false): return [bottom(220)]
+        // No taller than the light is, with some room to spare; see --reach.
+        case .usb(.device, out: true), .usb(.storage, out: true), .usb(.audio, out: true): return [bottom(d)]
+        case .usb, .battery(.low), .battery(.critical), .charged(magSafe: false): return [bottom(192)]
         case .custom(let p, _): return p.strips(size)
         case .pair: return [CGRect(x: 0, y: 0, width: w, height: 240)]
         case .glow: return [top]
@@ -976,7 +977,7 @@ final class LivingLight: NSObject {
         var from = known ?? side(for: id, out: out)
         if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
         // Without a cable, a card's own effect has always been drawn for side 0.
-        return play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam)
+        return note(id, play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam))
     }
 
     /// Where the network cable is; kept so that pulling it out plays from the same side.
@@ -1068,14 +1069,21 @@ final class LivingLight: NSObject {
         let all = WakeStyle.allCases.map(\.rawValue) + Plugins.shared.wakes.map(\.key)
         if all.contains(P.wakeStyle) { return P.wakeStyle }
         if P.wakeStyle != "rotate" { return WakeStyle.silk.rawValue }      // a plugin that is gone
-        let turn = UserDefaults.standard.integer(forKey: "wakeTurn")
-        UserDefaults.standard.set((turn + 1) % all.count, forKey: "wakeTurn")
+        let turn = P.defaults.integer(forKey: "wakeTurn")
+        P.defaults.set((turn + 1) % all.count, forKey: "wakeTurn")
         return all[abs(turn) % all.count]
     }
 
     private func playWake(_ id: String) -> Bool {
         let r: LightScore.Reaction = Plugins.shared.plugin(id).map { .custom($0, out: false) } ?? .wake(WakeStyle(rawValue: id) ?? .silk)
-        return play(r, look: Looks.shared[id], from: 2)
+        return note(id, play(r, look: Looks.shared[id], from: 2))
+    }
+
+    /// The card that played last, for anyone who wonders what that light was.
+    private(set) static var last: (id: String, at: Date)?
+    private func note(_ id: String, _ played: Bool) -> Bool {
+        if played { Self.last = (id, Date()) }
+        return played
     }
 
     /// Dims the screen first, so it looks as it will on wake.
@@ -1144,6 +1152,7 @@ final class LivingLight: NSObject {
             l.wantsExtendedDynamicRangeContent = base.peak > 1
             l.isOpaque = false
             l.framebufferOnly = true
+            l.maximumDrawableCount = 2                        // a third takes up to 16 MB more and saves no frame; see --cost
             l.contentsScale = scale
             l.frame = CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height)
             l.drawableSize = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
@@ -1228,6 +1237,9 @@ final class LivingLight: NSObject {
         p.hasShadow = false
         p.ignoresMouseEvents = true
         p.hidesOnDeactivate = false
+        #if TOOLS
+        if Tools.unseen { p.alphaValue = 0.01 }
+        #endif
         if self === Self.lock { p.canBecomeVisibleWithoutLogin = true }
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none

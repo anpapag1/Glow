@@ -3,9 +3,12 @@
 import AppKit
 
 struct When: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case signal, device, app, camera, microphone, wifi, vpn, time, every }
+    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
+        /// The rest only happen or don't; there is nothing to pick.
+        var takesValue: Bool { [.signal, .device, .app, .window, .front, .shortcut, .sound, .time, .every].contains(self) }
+    }
     var kind: Kind
-    var value = ""                       // a signal's name, a device's or an app's id, "18:00", or minutes
+    var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
     var label: String?                   // what people call that device or app
     var ends = false                     // when it stops, closes or is unplugged, not when it starts
 
@@ -16,7 +19,7 @@ struct When: Codable, Equatable {
     }
 
     static let minutes = 5...480
-    var hasEnd: Bool { [.device, .app, .camera, .microphone, .wifi, .vpn].contains(kind) }
+    var hasEnd: Bool { ![.signal, .shortcut, .sound, .time, .every].contains(kind) }
     /// Minutes after midnight.
     var clock: Int? {
         let p = value.split(separator: ":", omittingEmptySubsequences: false)
@@ -30,12 +33,18 @@ struct When: Codable, Equatable {
         case .signal: value.range(of: "^[a-z0-9][a-z0-9._-]{0,39}$", options: .regularExpression) != nil && !value.hasSuffix("\n") ? nil
             : Problem("Το όνομα του σήματος θέλει μικρά λατινικά, αριθμούς, τελείες και παύλες.", "A signal's name takes lowercase letters, digits, dots and dashes.")
         case .device: value.isEmpty || value.count > 200 ? Problem("Διάλεξε συσκευή.", "Pick a device.") : nil
-        case .app: value.isEmpty || value.count > 200 ? Problem("Διάλεξε εφαρμογή.", "Pick an app.") : nil
+        case .shortcut: Shortcut(value).map { $0.value == value ? $0.problem : Problem("Η συντόμευση γράφεται σαν \($0.value).", "The shortcut is written like \($0.value).") }
+            ?? Problem("Η συντόμευση γράφεται σαν option+space.", "A shortcut is written like option+space.")
+        case .app, .window, .front: value.isEmpty || value.count > 200 ? Problem("Διάλεξε εφαρμογή.", "Pick an app.") : nil
         case .time: clock == nil ? Problem("Η ώρα γράφεται σαν 18:00.", "A time is written like 18:00.") : nil
         case .every: Int(value).map(Self.minutes.contains) == true ? nil : Problem("Από \(Self.minutes.lowerBound) έως \(Self.minutes.upperBound) λεπτά.", "From \(Self.minutes.lowerBound) to \(Self.minutes.upperBound) minutes.")
-        case .camera, .microphone, .wifi, .vpn: nil
+        case .sound: value.count > 200 ? Problem("Διάλεξε έξοδο ήχου.", "Pick a sound output.") : nil
+        case .camera, .microphone, .internet, .wifi, .vpn, .lowpower, .heat, .capslock: nil
         }
     }
+
+    /// Answers something the person did just now: late, or for the second time in a row, it would only confuse.
+    var isPrompt: Bool { [.shortcut, .window, .front, .capslock].contains(kind) }
 
     var text: String {
         let what = label ?? value
@@ -43,8 +52,16 @@ struct When: Codable, Equatable {
         case .signal: t("Όταν έρθει το σήμα «\(value)»", "When the signal “\(value)” comes")
         case .device: ends ? t("Όταν βγει: \(what)", "When \(what) is disconnected") : t("Όταν μπει: \(what)", "When \(what) is connected")
         case .app: ends ? t("Όταν κλείσει: \(what)", "When \(what) closes") : t("Όταν ανοίξει: \(what)", "When \(what) opens")
+        case .window: ends ? t("Όταν κρύβεται το παράθυρο: \(what)", "When \(what) hides its window") : t("Όταν εμφανίζεται το παράθυρο: \(what)", "When \(what) shows its window")
+        case .front: ends ? t("Όταν φεύγει από μπροστά: \(what)", "When \(what) leaves the front") : t("Όταν έρχεται μπροστά: \(what)", "When \(what) comes to the front")
+        case .shortcut: t("Όταν πατάς \(Shortcut(value)?.text ?? value)", "When you press \(Shortcut(value)?.text ?? value)")
         case .camera: ends ? t("Όταν σβήσει η κάμερα", "When the camera goes off") : t("Όταν ανάψει η κάμερα", "When the camera comes on")
         case .microphone: ends ? t("Όταν κλείσει το μικρόφωνο", "When the microphone goes off") : t("Όταν ανοίξει το μικρόφωνο", "When the microphone comes on")
+        case .sound: value.isEmpty ? t("Όταν ο ήχος πάει αλλού", "When sound moves to another device") : t("Όταν ο ήχος πάει: \(what)", "When sound moves to \(what)")
+        case .internet: ends ? t("Όταν χαθεί το ίντερνετ", "When the internet drops") : t("Όταν επανέλθει το ίντερνετ", "When the internet is back")
+        case .lowpower: ends ? t("Όταν σβήσει η χαμηλή κατανάλωση", "When Low Power Mode goes off") : t("Όταν ανάψει η χαμηλή κατανάλωση", "When Low Power Mode comes on")
+        case .heat: ends ? t("Όταν κρυώσει το Mac", "When the Mac has cooled down") : t("Όταν ζεσταθεί πολύ το Mac", "When the Mac gets very warm")
+        case .capslock: ends ? t("Όταν σβήσει το Caps Lock", "When Caps Lock goes off") : t("Όταν ανάψει το Caps Lock", "When Caps Lock comes on")
         case .wifi: ends ? t("Όταν πέσει το Wi‑Fi", "When Wi‑Fi drops") : t("Όταν συνδεθεί το Wi‑Fi", "When Wi‑Fi connects")
         case .vpn: ends ? t("Όταν πέσει το VPN", "When the VPN drops") : t("Όταν συνδεθεί το VPN", "When the VPN connects")
         case .time: t("Κάθε μέρα στις \(value)", "Every day at \(value)")
@@ -88,13 +105,13 @@ struct Rule: Codable, Equatable, Identifiable {
 
     func rule(_ id: String) -> Rule? { all.first { $0.id == id } }
 
-    /// Adds it, or puts it in place of the one with its id.
-    func set(_ r: Rule) throws {
+    /// Adds it, at the end unless told where, or puts it in place of the one with its id.
+    func set(_ r: Rule, at place: Int? = nil) throws {
         if let p = r.when.problem { throw p }
         reload()                         // an AI may have changed them a moment ago
         if let i = all.firstIndex(where: { $0.id == r.id }) { var n = all; n[i] = r; keep(n); return }
         guard all.count < Self.most else { throw Problem("Έως \(Self.most) κανόνες.", "No more than \(Self.most) rules.") }
-        keep(all + [r])
+        var n = all; n.insert(r, at: min(place ?? n.count, n.count)); keep(n)
     }
 
     func remove(_ id: String) {
@@ -110,13 +127,13 @@ struct Rule: Codable, Equatable, Identifiable {
     /// The rules this wakes.
     func matching(_ kind: When.Kind, _ value: String = "", ends: Bool = false) -> [Rule] {
         all.filter { r in
-            r.on && r.when.kind == kind && r.when.ends == ends && (r.when.value == value || ![.signal, .device, .app, .time, .every].contains(kind))
+            r.on && r.when.kind == kind && r.when.ends == ends && (r.when.value == value || !kind.takesValue || (kind == .sound && r.when.value.isEmpty))
         }
     }
 
     /// Whether it played a moment ago. A device that goes in again is news every time.
     func rests(_ r: Rule, at now: Date = Date()) -> Bool {
-        r.when.kind != .device && played[r.id].map { (0..<Self.pause).contains(now.timeIntervalSince($0)) } == true
+        r.when.kind != .device && played[r.id].map { (0..<(r.when.isPrompt ? 1 : Self.pause)).contains(now.timeIntervalSince($0)) } == true
     }
     func note(_ id: String, at now: Date = Date()) { played[id] = now }
 
@@ -128,7 +145,8 @@ struct Rule: Codable, Equatable, Identifiable {
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
-        attempt(r, side: side, tries: 10)
+        let go: @MainActor () -> Void = { self.attempt(r, side: side, tries: r.when.isPrompt ? 1 : 10) }
+        if let pick = Looks.shared[r.key].effect, pick.hasPrefix("plugin:"), Plugins.shared.plugin(pick) == nil { Plugins.shared.whenRead(go) } else { go() }
         return true
     }
 
@@ -137,6 +155,7 @@ struct Rule: Codable, Equatable, Identifiable {
         // It may have been turned off, changed or deleted while it waited.
         guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hearsRules else { waiting.remove(r.id); return }
         if LivingLight.shared.play(now, side: side) { waiting.remove(r.id); note(r.id); return }
+        guard tries > 1 else { waiting.remove(r.id); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, tries: tries - 1) } }
     }
 

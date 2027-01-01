@@ -13,11 +13,12 @@ rm -rf $app && mkdir -p $app/Contents/{MacOS,Resources} build/obj
 
 pids=()
 for a in $archs; do
-  swiftc -O -swift-version 5 -module-name Glow $flags -target $a-apple-macosx14.0 -o build/obj/$a${1:+-$1} src/*.swift & pids+=($!)
+  swiftc -Osize -swift-version 5 -module-name Glow $flags -target $a-apple-macosx14.0 -o build/obj/$a${1:+-$1} src/*.swift & pids+=($!)
 done
 for p in $pids; do wait $p; done
 parts=(); for a in $archs; do parts+=(build/obj/$a${1:+-$1}); done
 lipo -create -output $app/Contents/MacOS/Glow $parts
+[[ $1 == tools ]] || strip -x $app/Contents/MacOS/Glow          # names only a debugger reads; build/obj keeps them
 
 cp LICENSE docs/making-effects.md assets/Glow.icns $app/Contents/Resources/
 cp -R effects $app/Contents/Resources/Effects

@@ -1,197 +1,7 @@
-// The settings window. Every preview is drawn by the same shader as the real effect.
+// The settings window, its cards and its pages.
 import AppKit
-import Metal
 import ServiceManagement
 import SwiftUI
-
-// MARK: - What there is to show
-
-struct Effect: Identifiable {
-    let id: String                       // also its key in the settings
-    let title: String, note: String
-    let tint: Color
-    let poster: Double                   // the moment shown while nothing moves
-    let into: LightScore.Reaction, out: LightScore.Reaction?
-    var either = false                   // `out` is another form of the same effect, not its end
-
-    static func key(_ kind: CableKind) -> String { "light.\(kind)" }
-
-    static let connections: [Effect] = [
-        Effect(id: "pairLight", title: "Bluetooth", note: t("Ασύρματα ακουστικά", "Wireless headphones"), tint: Color(red: 0.15, green: 0.55, blue: 1.0), poster: 1.03, into: .pair, out: nil),
-        Effect(id: key(.audio), title: t("Ακουστικά", "Headphones"), note: t("Με βύσμα ή USB", "By jack or USB"), tint: Color(red: 1.0, green: 0.30, blue: 0.68), poster: 1.10, into: .usb(kind: .audio, out: false), out: .usb(kind: .audio, out: true)),
-        Effect(id: key(.device), title: t("Συσκευή USB", "USB device"), note: t("Ποντίκι, πληκτρολόγιο", "Mouse, keyboard"), tint: Color(red: 0.05, green: 0.78, blue: 0.76), poster: 0.75, into: .usb(kind: .device, out: false), out: .usb(kind: .device, out: true)),
-        Effect(id: key(.storage), title: "USB stick", note: t("Δίσκοι και κινητά", "Drives and phones"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 0.52, into: .usb(kind: .storage, out: false), out: .usb(kind: .storage, out: true)),
-        Effect(id: key(.network), title: "Ethernet", note: t("Καλώδιο ή tethering", "Cable or tethering"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 0.46, into: .usb(kind: .network, out: false), out: .usb(kind: .network, out: true)),
-        Effect(id: Displays.key, title: t("Εξωτερική οθόνη", "External display"), note: t("HDMI ή USB-C", "HDMI or USB-C"), tint: Color(red: 0.55, green: 0.42, blue: 1.0), poster: 0.80, into: .screen(.leave), out: .screen(.back)),
-    ]
-
-    static let battery: [Effect] = [
-        Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Μόλις μπει στο ρεύμα", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
-        Effect(id: BatteryNews.low.key, title: t("Χαμηλή", "Low"), note: t("Μόλις πέσει στο 20%", "When it falls to 20%"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
-        Effect(id: BatteryNews.critical.key, title: t("Πολύ χαμηλή", "Very low"), note: t("Μόλις πέσει στο 10%", "When it falls to 10%"), tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
-        Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
-    ]
-
-    static func card(_ id: String) -> Effect? { (connections + battery).first { $0.id == id } }
-
-    static func plugin(_ p: Plugin) -> Effect {
-        Effect(id: p.key, title: p.manifest.name, note: p.manifest.author ?? "", tint: p.manifest.tone.color, poster: p.poster,
-               into: .custom(p, out: false), out: p.manifest.leaving == nil ? nil : .custom(p, out: true))
-    }
-
-    /// Every way to wake up, the plugins last.
-    @MainActor static var wakes: [Effect] { WakeStyle.allCases.map(wake) + Plugins.shared.wakes.map(plugin) }
-
-    /// Any card there is, by its id.
-    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? Rules.shared.all.first { $0.key == id }?.effect }
-
-    /// The same card with what it has been set to play.
-    @MainActor var shown: Effect {
-        guard let pick = Looks.shared[id].effect else { return self }
-        let first = Shown.of(id, into).reaction
-        guard first != into else { return self }
-        let still = Plugins.shared.plugin(pick)?.poster ?? Self.card(pick)?.poster ?? poster
-        return Effect(id: id, title: title, note: note, tint: tint, poster: still, into: first, out: either ? nil : out.map { Shown.of(id, $0, out: true).reaction })
-    }
-
-    /// Plays it on the real screen, as it has been set. `second` asks for the other form, if there is one.
-    @MainActor func play(second: Bool = false) {
-        if into.isWake { LivingLight.shared.previewWake(id); return }
-        if case .screen = into { Displays.shared.demo(); return }
-        LivingLight.shared.show(id, either && second ? out ?? into : into)
-    }
-
-    static func wake(_ s: WakeStyle) -> Effect {
-        Effect(id: s.rawValue, title: s.name, note: "", tint: Color(red: 0.62, green: 0.66, blue: 1.0), poster: [.ripple: 0.55, .neon: 0.75, .pixel: 0.70, .aurora: 0.72][s] ?? 0.42, into: .wake(s), out: nil)
-    }
-
-    /// What a looping preview shows `t` seconds in; nil is an empty desktop.
-    func moment(at t: Double) -> (LightScore.Reaction, Double)? {
-        let lead = into.isWake ? 0.45 : 0.15, first = LightScore.duration(into), pause = 0.6
-        let out = P.outLight || either ? out : nil
-        let second = out.map(LightScore.duration) ?? 0, total = lead + first + pause + (out == nil ? 0.3 : second + pause)
-        var s = t.truncatingRemainder(dividingBy: total) - lead
-        if s < 0 { return into.isWake ? (into, 0) : nil }
-        if s < first { return (into, s) }
-        s -= first + pause
-        if let out, s >= 0, s < second { return (out, s) }
-        return nil
-    }
-}
-
-// MARK: - Previews
-
-/// Draws an effect on a small made-up screen.
-@MainActor final class PreviewStage: ObservableObject {
-    static let shared = PreviewStage()
-    static let size = CGSize(width: 640, height: 380), pill = CGSize(width: 104, height: 19)
-    private static let pixels = (w: 512, h: 304)
-    @Published private var renderer: LightRenderer?
-    private var texture: MTLTexture?
-    private var loading = false
-    var ready: Bool { renderer != nil }
-
-    func load() {
-        guard renderer == nil, !loading else { return }
-        loading = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let r = LightRenderer(format: .bgra8Unorm)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.adopt(r) } }
-        }
-    }
-
-    func adopt(_ r: LightRenderer?) {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Self.pixels.w, height: Self.pixels.h, mipmapped: false)
-        d.usage = .renderTarget; d.storageMode = .shared
-        texture = r?.device.makeTexture(descriptor: d)
-        renderer = r
-    }
-
-    func image(_ reaction: LightScore.Reaction, at t: Double, look: Look = Look(), from: Float = 0) -> CGImage? {
-        guard let renderer, let texture, let buffer = renderer.queue.makeCommandBuffer() else { return nil }
-        var u = LightUniforms()
-        u.W = Float(Self.size.width); u.H = Float(Self.size.height)
-        u.pillX = u.W / 2; u.pillW = Float(Self.pill.width); u.pillH = Float(Self.pill.height); u.pillR = 7
-        u.scale = Float(Self.pixels.w) / u.W
-        let touch = Seam.right(of: Self.size)
-        u.seamX = Float(touch.x); u.seamY = Float(touch.y); u.seamL = Float(touch.half)
-        look.apply(to: &u); u.from = from
-        LightScore.apply(reaction, at: t, to: &u)
-        var values: [Float] = [0]
-        if case .custom(let p, _) = reaction { values = p.values(look) }
-        renderer.encode(u, reaction, values, into: texture, buffer)
-        let done = DispatchSemaphore(value: 0)
-        buffer.addCompletedHandler { _ in done.signal() }
-        buffer.commit()
-        // A plugin that never ends mustn't take the settings with it.
-        guard done.wait(timeout: .now() + 1) == .success, buffer.status == .completed else {
-            adopt(LightRenderer(format: .bgra8Unorm))
-            if case .custom(let p, _) = reaction { DispatchQueue.main.async { Plugins.shared.heldUp(p, badly: true) } }
-            return nil
-        }
-        let row = Self.pixels.w * 4
-        var data = Data(count: row * Self.pixels.h)
-        data.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, Self.pixels.w, Self.pixels.h), mipmapLevel: 0) }
-        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
-        return CGImage(width: Self.pixels.w, height: Self.pixels.h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row,
-                       space: CGColorSpace(name: CGColorSpace.displayP3)!,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-}
-
-/// A little Mac screen with the effect on it. Still until `playing`.
-struct EffectPreview: View {
-    let effect: Effect
-    let playing: Bool
-    var plain = false                    // as it comes, not as it has been set
-    @ObservedObject private var stage = PreviewStage.shared
-    @ObservedObject private var looks = Looks.shared
-    @ObservedObject private var plugins = Plugins.shared
-    @Environment(\.accessibilityReduceMotion) private var still
-    @State private var began = Date()
-    @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
-
-    var body: some View {
-        let e = plain ? effect : effect.shown, look = plain ? Look() : looks[effect.id]
-        return ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            if playing, !still {
-                TimelineView(.animation(minimumInterval: 1 / 60)) { now in frame(e.moment(at: now.date.timeIntervalSince(began) * P.speed * look.speed), look, e) }
-            } else {
-                frame((e.into, e.poster), look, e).id(intensity)
-            }
-            GeometryReader { g in
-                let k = g.size.width / PreviewStage.size.width
-                UnevenRoundedRectangle(bottomLeadingRadius: 7 * k, bottomTrailingRadius: 7 * k)
-                    .fill(.black)
-                    .frame(width: PreviewStage.pill.width * k, height: PreviewStage.pill.height * k)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .aspectRatio(PreviewStage.size.width / PreviewStage.size.height, contentMode: .fit)
-        .onChange(of: playing) { _, on in if on { began = Date() } }
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private func frame(_ moment: (LightScore.Reaction, Double)?, _ look: Look, _ e: Effect) -> some View {
-        if let moment, let image = stage.image(moment.0, at: moment.1, look: look, from: effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0) {
-            Image(decorative: image, scale: 1).resizable()
-        } else {
-            Color.clear
-        }
-    }
-}
-
-// MARK: - Window
-
-enum Skin {
-    static let back = Color(red: 0.063, green: 0.067, blue: 0.090)
-    static let card = Color.white.opacity(0.055)
-    static let line = Color.white.opacity(0.09)
-    static let accent = Color(red: 0.45, green: 0.50, blue: 1.0)
-}
 
 private struct Card: View {
     let effect: Effect
@@ -298,8 +108,6 @@ private struct GeneralPage: View {
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
     @AppStorage("quietFullScreen") private var quiet = true
-    @State private var login = SMAppService.mainApp.status == .enabled
-    @State private var problem: String?
 
     var body: some View {
         VStack(spacing: 14) {
@@ -308,12 +116,12 @@ private struct GeneralPage: View {
                     .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                 PanelLine()
-                row(t("Ένταση", "Strength")) {
+                PanelRow(title: t("Ένταση", "Strength")) {
                     Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Skin.accent).frame(width: 190).accessibilityLabel(t("Ένταση", "Strength"))
-                    Text("\(Int((intensity * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                    Percent(value: $intensity)
                 }
                 PanelLine()
-                row(t("Ταχύτητα", "Speed")) {
+                PanelRow(title: t("Ταχύτητα", "Speed")) {
                     Picker(t("Ταχύτητα", "Speed"), selection: $speed) {
                         Text(t("Αργά", "Slow")).tag(P.speeds[0]); Text(t("Κανονικά", "Normal")).tag(P.speeds[1]); Text(t("Γρήγορα", "Fast")).tag(P.speeds[2])
                     }
@@ -321,11 +129,11 @@ private struct GeneralPage: View {
                 }
             }
             Panel {
-                toggle(t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), $out)
+                SwitchRow(title: t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), note: t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), on: $out)
                 PanelLine()
-                toggle(t("Παύση σε πλήρη οθόνη", "Pause in full screen"), t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), $quiet)
+                SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
                 PanelLine()
-                toggle(t("Άνοιγμα στην εκκίνηση", "Open at login"), problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), Binding(get: { login }, set: setLogin), warn: problem != nil)
+                LoginRow()
             }
             HStack {
                 Spacer()
@@ -333,26 +141,20 @@ private struct GeneralPage: View {
                     .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in login = SMAppService.mainApp.status == .enabled }
+    }
+}
+
+/// Opening at login, which macOS keeps and may refuse.
+private struct LoginRow: View {
+    @State private var on = SMAppService.mainApp.status == .enabled
+    @State private var problem: String?
+
+    var body: some View {
+        SwitchRow(title: t("Άνοιγμα στην εκκίνηση", "Open at login"), note: problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), on: Binding(get: { on }, set: set), warn: problem != nil)
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in on = SMAppService.mainApp.status == .enabled }
     }
 
-    private func row(_ title: String, @ViewBuilder _ control: () -> some View) -> some View {
-        HStack(spacing: 10) { Text(title); Spacer(); control() }.font(.system(size: 13)).frame(height: 44)
-    }
-
-    private func toggle(_ title: String, _ note: String, _ on: Binding<Bool>, warn: Bool = false) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13))
-                Text(note).font(.system(size: 11)).foregroundStyle(warn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-            }
-            Spacer()
-            Toggle(title, isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Skin.accent)
-        }
-        .frame(minHeight: 54)
-    }
-
-    private func setLogin(_ wanted: Bool) {
+    private func set(_ wanted: Bool) {
         do {
             if wanted { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             problem = nil
@@ -361,8 +163,69 @@ private struct GeneralPage: View {
                 SMAppService.openSystemSettingsLoginItems()
             }
         } catch { problem = error.localizedDescription }
-        login = SMAppService.mainApp.status == .enabled
+        on = SMAppService.mainApp.status == .enabled
     }
+}
+
+/// The first thing anyone sees: what Glow does, where it lives, and the one setting that is easy to miss.
+private struct Welcome: View {
+    /// Everything Glow plays, one after the other.
+    private let all = Effect.connections.map { ($0, $0.title) }
+        + (batteryReading() == nil ? [] : Effect.battery.map { ($0, Page.battery.title + ": " + $0.title) })
+        + Effect.wakes.map { ($0, Page.wake.title + ": " + $0.title) }
+    @State private var turn = 0
+
+    var body: some View {
+        let (effect, name) = all[turn % all.count]
+        VStack(spacing: 0) {
+            Spacer()
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
+            Text(t("Το Glow είναι έτοιμο", "Glow is ready")).font(.system(size: 26, weight: .bold)).padding(.top, 10).accessibilityAddTraits(.isHeader)
+            Text(t("Σύνδεσε κάτι, άνοιξε το καπάκι, και λίγο φως τρέχει στην άκρη της οθόνης.", "Plug something in or open the lid, and a little light runs along the edge of the screen."))
+                .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 6)
+            EffectPreview(effect: effect, playing: true).frame(width: 420).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.line)).padding(.top, 24)
+                .task(id: turn) {
+                    do { try await Task.sleep(for: .seconds(effect.shown.loop / (P.speed * Looks.shared[effect.id].speed))) } catch { return }
+                    turn += 1
+                }
+            Text(name).font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 14)
+            Panel {
+                HStack(spacing: 10) {
+                    Image(nsImage: menuBarIcon()).renderingMode(.template).foregroundStyle(Skin.accent).frame(width: 22).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Μένει στη γραμμή μενού", "It lives in the menu bar")).font(.system(size: 13))
+                        Text(t("Από εκεί ανοίγουν οι ρυθμίσεις και η παύση", "Settings and pause are there")).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .frame(minHeight: 54)
+                PanelLine()
+                LoginRow()
+            }
+            .frame(width: 420)
+            HStack(spacing: 12) {
+                Button { effect.play() } label: { Label(t("Δείξ' το στην οθόνη μου", "Show me on my screen"), systemImage: "play.fill") }
+                Button(t("Ξεκίνα", "Get started")) { Route.shared.welcome = false }.buttonStyle(.borderedProminent).tint(Skin.accent).keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large).padding(.top, 24)
+            Text(t("Δεν χρειάζεται καμία άδεια του macOS.", "It needs no macOS permissions.")).font(.system(size: 11)).foregroundStyle(.tertiary).padding(.top, 14)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Where in the settings someone is, so that the menu can send them to a card.
+@MainActor private final class Route: ObservableObject {
+    static let shared = Route()
+    @Published private(set) var card: String?
+    @Published private(set) var fresh = false              // the card is a rule made a moment ago
+    @Published var welcome = false
+    #if TOOLS
+    private init() { card = P.defaults.string(forKey: "customize"); welcome = P.defaults.bool(forKey: "welcome") }      // for a picture
+    #endif
+    func go(_ id: String?, fresh: Bool = false) { card = id; self.fresh = fresh }
 }
 
 private enum Page: String, CaseIterable {
@@ -396,13 +259,23 @@ struct SettingsView: View {
     @AppStorage("livingLight") private var on = true
     @AppStorage("livingLightWake") private var wake = true
     @AppStorage("wakeStyle") private var style = "rotate"
-    @State private var editing = P.defaults.string(forKey: "customize")         // a card's id; only ever set from the command line
+    @ObservedObject private var route = Route.shared
     @ObservedObject private var plugins = Plugins.shared
     @Environment(\.accessibilityReduceMotion) private var still
     private let battery = batteryReading() != nil
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
 
     var body: some View {
+        Group { if route.welcome { Welcome().transition(.opacity) } else { pages.transition(.opacity) } }
+            .animation(still ? nil : .easeOut(duration: 0.25), value: route.welcome)
+            .frame(width: Self.size.width)
+            .background(Skin.back)
+            .ignoresSafeArea()
+            .environment(\.colorScheme, .dark)
+            .onAppear { plugins.watch(true) }
+    }
+
+    private var pages: some View {
         HStack(spacing: 0) {
             sidebar
             Divider().overlay(Skin.line)
@@ -410,37 +283,42 @@ struct SettingsView: View {
                 header.padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 14)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if !on { paused }
                         if still {
                             Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
                                     "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         if let card { CustomizerPage(card: card) } else { switch shown {
-                        case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { editing = e.id } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
-                        case .connections: grid { ForEach(Effect.connections) { e in Card(e) { editing = e.id } } }
-                        case .battery: grid { ForEach(Effect.battery) { e in Card(e) { editing = e.id } } }
-                        case .rules: RulesPage { editing = $0.key }
+                        case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
+                        case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
+                        case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
+                        case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .general: GeneralPage()
                         } }
                     }
                     .padding(.horizontal, 24).padding(.bottom, 24)
                 }
-                .id(card?.id ?? shown.rawValue)                                                       // each page starts from its top
+                .id(card?.id ?? shown.rawValue).transition(.opacity)                                  // each page starts from its top
                 .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)     // a visible bar would push the cards aside
-                .disabled(!on && !always).opacity(on || always ? 1 : 0.35)
             }
+            .animation(still ? nil : .easeOut(duration: 0.16), value: card?.id ?? shown.rawValue)
         }
-        .frame(width: Self.size.width)
-        .background(Skin.back)
-        .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
-        .onChange(of: page) { _, _ in editing = nil }
-        .onAppear { plugins.watch(true) }
     }
 
-    private var card: Effect? { editing.flatMap(Effect.any) }
-    private var always: Bool { shown == .general || shown == .effects }
+    /// Nothing plays by itself now, but everything can still be tried and changed.
+    private var paused: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
+            Text(Pause.until.map { t("Σε παύση μέχρι τις \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση. Κανένα εφέ δεν παίζει μόνο του.", "Paused. No effect plays by itself.")).font(.system(size: 12))
+            Spacer()
+            Button(t("Συνέχεια", "Resume")) { Pause.shared.end() }.controlSize(.small)
+        }
+        .newsBox(.orange.opacity(0.12))
+    }
+
+    private var card: Effect? { route.card.flatMap(Effect.any) }
     private var shown: Page { page == .battery && !battery ? .wake : page }
 
     private func grid(@ViewBuilder _ cards: () -> some View) -> some View { LazyVGrid(columns: columns, spacing: 14, content: cards) }
@@ -448,7 +326,7 @@ struct SettingsView: View {
     private var header: some View {
         HStack(spacing: 14) {
             if card != nil {
-                Button { editing = nil } label: { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 30, height: 30).background(Skin.card, in: Circle()).contentShape(Circle()) }
+                Button { route.go(nil) } label: { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 30, height: 30).background(Skin.card, in: Circle()).contentShape(Circle()) }
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(t("Πίσω", "Back"))
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -458,16 +336,16 @@ struct SettingsView: View {
             Spacer()
             if shown == .wake, card == nil {
                 Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { style == "rotate" }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
-                    .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake || !on)
-                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent).disabled(!on)
+                    .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake)
+                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent)
             }
+            if card != nil, route.fresh { Button(t("Τέλος", "Done")) { route.go(nil) }.buttonStyle(.borderedProminent).tint(Skin.accent) }
         }
         .frame(height: 42)
     }
 
     private var note: String {
-        if !on, !always { return t("Σε παύση. Κανένα εφέ δεν παίζει.", "Paused. No effect plays.") }
-        if card != nil { return t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.") }
+        if card != nil { return route.fresh ? t("Ο κανόνας μπήκε. Διάλεξε το φως του.", "The rule is on. Now pick its light.") : t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.") }
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
@@ -484,8 +362,8 @@ struct SettingsView: View {
                 Text("Glow").font(.system(size: 17, weight: .bold))
             }
             .padding(.leading, 4).padding(.bottom, 16)
-            ForEach(Page.allCases.filter { battery || $0 != .battery }, id: \.self) { p in
-                Button { page = p; editing = nil } label: {
+            ForEach(Array(Page.allCases.filter { battery || $0 != .battery }.enumerated()), id: \.element) { i, p in
+                Button { page = p; route.go(nil) } label: {
                     HStack(spacing: 9) {
                         Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Skin.accent)
                         Text(p.title).font(.system(size: 13, weight: shown == p ? .semibold : .regular))
@@ -495,7 +373,7 @@ struct SettingsView: View {
                     .background(shown == p ? Skin.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(shown == p ? .isSelected : [])
+                .buttonStyle(.plain).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command).accessibilityAddTraits(shown == p ? .isSelected : [])
             }
             Spacer()
             HStack {
@@ -520,7 +398,7 @@ struct SettingsView: View {
 
     func make() -> NSWindow {
         if let window { return window }
-        PreviewStage.shared.load()
+        defer { PreviewStage.shared.load() }
         let room = (NSScreen.main?.visibleFrame.height ?? 900) - 40
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: SettingsView.size.width, height: min(SettingsView.size.height, room)),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -536,15 +414,32 @@ struct SettingsView: View {
         w.contentMinSize = CGSize(width: SettingsView.size.width, height: 420)
         w.contentMaxSize = SettingsView.size
         w.center()
+        if let place, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(place) }) { w.setFrame(place, display: false) }
         w.delegate = self
         window = w
         return w
     }
 
-    func windowWillClose(_ n: Notification) { Plugins.shared.watch(false); NSColorPanel.shared.orderOut(nil) }
+    private var place: CGRect?
 
-    func show(page: String? = nil) {
-        if let page { P.defaults.set(page, forKey: "page") }
+    func windowWillClose(_ n: Notification) {
+        Plugins.shared.watch(false)
+        if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) }
+        // The settings are open for a minute and Glow runs for weeks, so nothing of them stays behind.
+        place = window?.frame
+        Route.shared.go(nil); Route.shared.welcome = false
+        DispatchQueue.main.async { MainActor.assumeIsolated {
+            guard let w = self.window, !w.isVisible else { return }
+            w.contentView = nil; w.delegate = nil; self.window = nil
+            PreviewStage.shared.unload()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { malloc_zone_pressure_relief(nil, 0) }
+        } }
+    }
+
+    func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
+        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
+        if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
+        Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()
         make().makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -553,6 +448,7 @@ struct SettingsView: View {
     #if TOOLS
     /// Saves a picture of the window without putting it on screen. `-page general` picks the page.
     func snapshot(to path: String) {
+        PreviewStage.shared.posing = true
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
         Plugins.shared.loadNow()
         let w = make(), view = w.contentView!
