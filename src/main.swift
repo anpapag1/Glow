@@ -40,6 +40,7 @@ enum LockCards {
         let all = Screens.connected
         return all.first { $0.safeAreaInsets.top > 0 } ?? all.first { CGDisplayIsBuiltin(Self.displayID($0)) != 0 } ?? all.first
     }
+    static func hasNotch(_ screen: NSScreen) -> Bool { screen.safeAreaInsets.top > 0 }
     func pill(on s: NSScreen) -> CGRect {
         Screens.pill(in: s.frame, top: s.safeAreaInsets.top, left: s.auxiliaryTopLeftArea?.width, right: s.auxiliaryTopRightArea?.width)
     }
