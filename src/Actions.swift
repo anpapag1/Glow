@@ -162,7 +162,7 @@ extension Problem: CustomLocalizedStringResourceConvertible {
         try needsOn(P.livingLight)
         guard let e = Effect.any(id) else { throw Problem("Αυτό το εφέ δεν υπάρχει πια στο Glow.", "This effect is no longer in Glow.") }
         for _ in 0..<10 {
-            guard LivingLight.shared.hearsRules else { return false }
+            guard LivingLight.shared.hears(.passing, own: e.onOwnScreen) else { return false }
             if LivingLight.shared.isIdle {
                 e.play()
                 if !LivingLight.shared.isIdle { return true }          // else the shaders aren't ready yet
@@ -191,7 +191,7 @@ extension Problem: CustomLocalizedStringResourceConvertible {
     /// As in the settings. The rules go first: they are the person's own.
     static func effects(matching text: String = "") -> [(title: String, choices: [EffectChoice])] {
         [(t("Κανόνες", "Rules"), Rules.shared.all.map(\.effect)), (t("Συνδέσεις", "Connections"), Effect.connections),
-         (t("Μπαταρία", "Battery"), Effect.battery), (t("Ξύπνημα", "Waking up"), Effect.wakes)]
+         (t("Μπαταρία", "Battery"), Effect.battery), (Effect.timer.title, [Effect.timer]), (t("Ξύπνημα", "Waking up"), Effect.wakes)]
             .map { ($0.0, $0.1.filter { text.isEmpty || $0.title.localizedStandardContains(text) }.map(choice)) }
             .filter { !$0.1.isEmpty }
     }

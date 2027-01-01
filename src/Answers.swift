@@ -71,7 +71,7 @@ struct Waits {
     @discardableResult
     func heard(_ signal: String, hue: Int? = nil) -> Bool {
         guard let r = Rules.shared.matching(.signal, signal).first, r.untilAnswered else { return Rules.shared.happened(.signal, signal, hue: hue) }
-        guard P.livingLight, !LockCards.isLocked else { return false }
+        guard P.livingLight, !LockCards.isLocked, Busy.shared.answer(.lasting) != .drop else { return false }      // nothing from the night comes in the morning
         waits.came(r, hue, at: Date())
         play()
         return true

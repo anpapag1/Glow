@@ -258,14 +258,15 @@ import AppKit
         }
         guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
         DistributedNotificationCenter.default().postNotificationName(signal, object: name, userInfo: Project.sent(project), deliverImmediately: true)
-        return Answer(text: "Sent.")
+        return Answer(text: "Sent." + (!P.livingLight ? " All effects are off, so nothing shows." : P.quietHours?.end(at: Date()).map { " Glow is quiet until \(clock($0)), so nothing shows: quiet_hours is on." } ?? (P.quietCalls ? " During a call it shows only once the call is over: quiet_during_calls is on." : "")))
     }
 
     /// Nothing to clear is fine: a hook does it over and over, just in case.
     private static func answered(_ name: String, _ project: String?) throws {
         if let p = When(.signal, name).problem { throw p }
         Rules.shared.reload()
-        guard Rules.shared.all.contains(where: { $0.on && $0.untilAnswered && $0.when.value == name }), running else { return }
+        // Any rule about it: one that plays once may be waiting for a call to end.
+        guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }), running else { return }
         DistributedNotificationCenter.default().postNotificationName(clear, object: name, userInfo: Project.sent(project), deliverImmediately: true)
     }
 
