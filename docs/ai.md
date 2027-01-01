@@ -44,7 +44,7 @@ app sends to its maker is up to that app.
 | `check_effect` | Tries an effect and gives back a picture of six moments of it. Nothing is added or shown on the screen |
 | `save_effect` | Adds it. One with the same id is only replaced when asked, and the old one goes to the Bin |
 | `customise` | What a card plays, and its colours, strength, speed and controls |
-| `get_settings`, `change_settings` | Everything on the settings pages except Open at login |
+| `get_settings`, `change_settings` | Everything on the settings pages except Open at login, and [which screen](displays.md) plays |
 | `rule_options`, `set_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens |
 | `send_signal` | Sets off the rules that wait for a signal |
 | `play` | Plays an effect once on your screen |

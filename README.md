@@ -81,6 +81,9 @@ for headphones.
 
 **A second display:** the light travels round your screen, crosses over where the two meet, and carries on across the new one.
 
+**On the screen you want:** with a second display connected, the light can play on the Mac's own screen, on the one you're using, or on
+every one. [How that works](docs/displays.md).
+
 **The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones.
 
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.

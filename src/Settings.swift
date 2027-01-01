@@ -133,6 +133,7 @@ private struct GeneralPage: View {
                 PanelLine()
                 SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
                 PanelLine()
+                ScreensRow()
                 LoginRow()
             }
             HStack {
@@ -141,6 +142,41 @@ private struct GeneralPage: View {
                     .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
+    }
+}
+
+/// Only there when there is something to choose, or something that was chosen earlier.
+private struct ScreensRow: View {
+    @AppStorage(P.screensKey) private var choice = Screens.Choice.own
+    @State private var several = Screens.connected.count > 1
+    private let builtin = Screens.hasBuiltin
+
+    var body: some View {
+        Group {
+            if several || choice != .own {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Το φως εμφανίζεται", "Show the light on")).font(.system(size: 13))
+                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker(t("Το φως εμφανίζεται", "Show the light on"), selection: $choice) {
+                        Text(builtin ? t("Στην οθόνη του Mac", "The Mac's own screen") : t("Στην κύρια οθόνη", "The main screen")).tag(Screens.Choice.own)
+                        Text(t("Στην οθόνη σε χρήση", "The screen in use")).tag(Screens.Choice.pointer)
+                        Text(t("Σε όλες τις οθόνες", "Every screen")).tag(Screens.Choice.all)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .frame(minHeight: 54)
+                PanelLine()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in several = Screens.connected.count > 1 }
+    }
+
+    private var note: String {
+        choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
+            : t("Για συνδέσεις, μπαταρία και κανόνες", "For connections, battery and rules")
     }
 }
 

@@ -37,18 +37,11 @@ enum LockCards {
     static let shared: IslandController? = IslandController()
     /// The Mac's own screen, or else the one with the menu bar. None while a closed Mac has nothing connected.
     var lightScreen: NSScreen? {
-        let all = NSScreen.screens
+        let all = Screens.connected
         return all.first { $0.safeAreaInsets.top > 0 } ?? all.first { CGDisplayIsBuiltin(Self.displayID($0)) != 0 } ?? all.first
     }
-    var lightPill: CGRect {
-        guard let s = lightScreen else { return .zero }
-        let h = s.safeAreaInsets.top
-        var w: CGFloat = 185, mid = s.frame.midX
-        if h > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
-            w = r.minX - l.maxX; mid = (l.maxX + r.minX) / 2
-        }
-        let height = h > 0 ? h : 24
-        return CGRect(x: mid - w / 2, y: s.frame.maxY - height, width: w, height: height)
+    func pill(on s: NSScreen) -> CGRect {
+        Screens.pill(in: s.frame, top: s.safeAreaInsets.top, left: s.auxiliaryTopLeftArea?.width, right: s.auxiliaryTopRightArea?.width)
     }
     var quietForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
     var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
@@ -138,7 +131,7 @@ func onACPower() -> Bool? {
             }
         })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
-            for light in [LivingLight.shared, .lock, .far] { light.screensChanged() }
+            for light in [LivingLight.shared, .lock, .far] + LivingLight.beside { light.screensChanged() }
         }
 
         let source = IOPSNotificationCreateRunLoopSource({ _ in
