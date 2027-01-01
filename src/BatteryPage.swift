@@ -13,6 +13,8 @@ struct BatteryPage: View {
             ForEach(Effect.battery(here: battery)) { e in Card(e) { customize(e.id) } }
             if battery {
                 Panel {
+                    Text(t("Σε ποιο ποσοστό παίζουν", "When they play")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
                     row(t("Χαμηλή", "Low"), BatteryRules.Levels.lows.filter { $0 > now.critical }, now.low) { low = $0 }
                     PanelLine()
                     row(t("Πολύ χαμηλή", "Very low"), BatteryRules.Levels.criticals.filter { $0 < now.low }, now.critical) { critical = $0 }

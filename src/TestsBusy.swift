@@ -78,6 +78,15 @@ extension Tests {
         set([:]); senses.listen()
         check(senses.ears == [nil, nil], "it goes on listening after it was turned off")
 
+        // Breaks are counted only while something can play.
+        try! rules.set(Rule(id: "rest", name: "", when: When(.every, "50"))); senses.listen()
+        let counted = Breaks.shared.isCounting
+        P.defaults.set(false, forKey: "livingLight")
+        check(counted && Breaks.shared.isStale, "breaks aren't counted, or a pause goes unnoticed")
+        Breaks.shared.listen()
+        check(!Breaks.shared.isCounting && !Breaks.shared.isStale, "breaks are counted while Glow is paused")
+        P.defaults.removeObject(forKey: "livingLight"); rules.remove("rest"); Breaks.shared.listen()
+
         // In a call: a signal waits, an app opening doesn't matter, a full battery is offered again.
         try! rules.set(Rule(id: "sig", name: "", when: When(.signal, "done"))); try! rules.set(Rule(id: "app", name: "", when: When(.app, "a.b")))
         Tools.inCall = true

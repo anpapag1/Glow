@@ -76,8 +76,8 @@ struct Countdown: Codable, Equatable {
     static func words(_ left: Double) -> String {
         let m = Int((left / 60).rounded(.up))
         if left < 60 { return t("λιγότερο από 1 λεπτό", "less than a minute") }
-        if m < 60 { return t("\(m) λεπτά", "\(m) min") }
-        return m % 60 == 0 ? t("\(m / 60) ώρ.", "\(m / 60) h") : t("\(m / 60) ώρ. \(m % 60) λεπτά", "\(m / 60) h \(m % 60) min")
+        if m < 60 { return t(m == 1 ? "1 λεπτό" : "\(m) λεπτά", "\(m) min") }
+        return m % 60 == 0 ? t("\(m / 60) ώρ.", "\(m / 60) h") : t("\(m / 60) ώρ. \(m % 60) \(m % 60 == 1 ? "λεπτό" : "λεπτά")", "\(m / 60) h \(m % 60) min")
     }
 
     /// What can be asked of the timer: a length, "+5m", or "stop".

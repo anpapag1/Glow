@@ -111,10 +111,16 @@ struct BreakCount {
     /// Stands still in sleep, and doesn't care what time it is.
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    /// Call it again when the rules change.
+    /// Whether it counted while nothing could play, or the other way round; then it's time to listen again.
+    var isStale: Bool { paused == P.livingLight }
+    private var paused = false
+    var isCounting: Bool { timer != nil }
+
+    /// Call it again when the rules change, or all effects go off or on. While they're off nothing is counted, and it starts from the beginning.
     func listen() {
+        paused = !P.livingLight
         count.follow(Rules.shared.all.compactMap { r in
-            guard r.on, r.when.kind == .every, let n = Int(r.when.value), n > 0 else { return nil }
+            guard !paused, r.on, r.when.kind == .every, let n = Int(r.when.value), n > 0 else { return nil }
             return BreakCount.Turn(id: r.id, step: Double(n) * 60, rests: r.when.afterAway)
         }, at: Self.now)
         let center = NSWorkspace.shared.notificationCenter

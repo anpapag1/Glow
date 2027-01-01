@@ -25,8 +25,9 @@ struct Manifest: Decodable, Equatable {
         var start: [Double] { color.flatMap(Tone.init(hex:)).map { [$0.r, $0.g, $0.b] } ?? [value ?? min ?? 0] }
     }
 
-    let format: Int, id: String, name: String, kind: Kind, duration: Double
-    let author: String?, about: String?, color: String?
+    let format: Int, id: String, kind: Kind, duration: Double
+    private(set) var name: String, author: String?, about: String?
+    let color: String?
     let leaving: Double?                                     // how long it plays when something is pulled out
     let edges: [Edge]?, depth: Double?
     let poster: Double?
@@ -37,7 +38,7 @@ struct Manifest: Decodable, Equatable {
     var sides: [Edge] { edges ?? [.bottom] }
 
     static func read(_ data: Data) throws -> Manifest {
-        let m: Manifest
+        var m: Manifest
         do { m = try JSONDecoder().decode(Manifest.self, from: data) }
         catch let e as DecodingError {
             func path(_ c: DecodingError.Context, _ last: CodingKey? = nil) -> String { (c.codingPath + (last.map { [$0] } ?? [])).map { $0.intValue.map { "\($0 + 1)" } ?? $0.stringValue }.joined(separator: " › ") }
@@ -48,6 +49,9 @@ struct Manifest: Decodable, Equatable {
             default: throw Problem("Το effect.json δεν είναι σωστό JSON.", "effect.json isn't valid JSON.")
             }
         }
+        // Someone else may have written these, and they're shown to people and to AIs: one line each, and not a long one.
+        func line(_ s: String, _ most: Int) -> String { String(s.components(separatedBy: .controlCharacters.union(.newlines)).joined(separator: " ").prefix(most)) }
+        m.name = line(m.name, 41); m.author = m.author.map { line($0, 80) }; m.about = m.about.map { line($0, 300) }
         func need(_ ok: Bool, _ el: String, _ en: String) throws { if !ok { throw Problem("effect.json: " + el, "effect.json: " + en) } }
         try need(m.format == 1, "αυτό το εφέ θέλει νεότερο Glow.", "this effect needs a newer Glow.")
         try need(m.id.range(of: "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9-]+)*$", options: .regularExpression) != nil && (3...60).contains(m.id.count),
@@ -142,19 +146,15 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
     static func make(_ m: Manifest, _ metal: String, mark: String, folder: URL) throws -> Plugin {
         guard let device = LightRenderer.gpu else { throw Problem("Αυτό το Mac δεν έχει Metal.", "This Mac has no Metal.") }
         // Nothing but its own text: an include could pull in any file on the Mac.
-        let metal = Self.oneKindOfLine(metal), bare = Self.bare(metal)
-        // These could make the compiler and this check disagree about where a comment or a string starts.
-        guard bare.range(of: #"["'\\$]|[^\x00-\x7F]"#, options: .regularExpression) == nil else {
-            throw Problem("effect.metal: έξω από τα σχόλια επιτρέπονται μόνο απλοί λατινικοί χαρακτήρες, χωρίς raw strings και χωρίς ' μέσα σε αριθμούς.", "effect.metal: outside comments, only plain ASCII is allowed, with no raw strings and no ' inside numbers.")
-        }
-        let barred = #"#(?!\s*(define|undef|if|ifdef|ifndef|else|elif|endif)\b)|##|%:|<:|\?\?[=(]|__has_|_Pragma|\[\s*\[|\b(__)?asm|__attribute|\b(device|threadgroup)\b"#
-        guard bare.range(of: barred, options: .regularExpression) == nil else {
+        let code = try Self.plain(metal)
+        let barred = #"#(?!\s*(define|undef|if|ifdef|ifndef|else|elif|endif)\b)|##|%:|<:|\?\?|//|/\*|@|__has_|_Pragma|\[\s*\[|\b(__)?asm|__attribute|\b(device|threadgroup|import)\b"#
+        guard code.range(of: barred, options: .regularExpression) == nil else {
             throw Problem("effect.metal: από τις εντολές με # επιτρέπονται μόνο #define και #if, και όχι [[attributes]] ή device.", "effect.metal: of the lines with #, only #define and #if are allowed, and no [[attributes]] or device.")
         }
         let options = MTLCompileOptions()
         options.fastMathEnabled = false                      // so that the check for broken numbers isn't optimised away
         let library: MTLLibrary
-        do { library = try device.makeLibrary(source: wrap(m, metal), options: options) }
+        do { library = try device.makeLibrary(source: wrap(m, code), options: options) }
         catch { throw complaint(error) }
         var made: [MTLPixelFormat: MTLRenderPipelineState] = [:]
         for format in [LightRenderer.format, .bgra8Unorm] {
@@ -163,17 +163,46 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
         return Plugin(manifest: m, folder: folder, mark: mark, pipelines: made)
     }
 
-    /// The compiler ends a line, and a // comment with it, at a lone return too.
-    private static func oneKindOfLine(_ s: String) -> String {
-        s.replacingOccurrences(of: #"\A\x{FEFF}|\r(?=\n)"#, with: "", options: .regularExpression).replacingOccurrences(of: "\r", with: "\n")
+    /// The code without its comments, and only if what is left can be read in one way. This is what gets compiled, and not the file
+    /// itself: whatever the compiler would have made of a comment, it never sees it. Every line keeps its number.
+    static func plain(_ metal: String) throws -> String {
+        // One kind of line end, scalar by scalar: to Swift a return with an accent on it is a single letter.
+        var text = String.UnicodeScalarView(), last: Unicode.Scalar = " "
+        for c in metal.unicodeScalars {
+            if c == "\r" { text.append("\n") } else if !(c == "\n" && last == "\r") && !(c == "\u{FEFF}" && text.isEmpty) { text.append(c) }
+            last = c
+        }
+        // A line that ends with \ goes on in the next one. The line ends taken away come back at the next one that stays.
+        var joined = "", owed = 0
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let end = line.reversed().drop { $0 == " " || $0 == "\t" }
+            if end.first == "\\" { joined.unicodeScalars.append(contentsOf: end.dropFirst().reversed()); owed += 1; continue }
+            joined.unicodeScalars.append(contentsOf: line)
+            joined += String(repeating: "\n", count: owed + 1); owed = 0
+        }
+        owed = 0
+        // Comments out, also one that is never closed. Strings stay, so that what looks like a comment in one isn't taken for it.
+        let whole = joined as NSString
+        var code = "", at = 0
+        func take(_ s: String) {
+            guard owed > 0, let end = s.range(of: "\n", options: .literal) else { code += s; return }
+            code += s[..<end.lowerBound] + String(repeating: "\n", count: owed) + s[end.lowerBound...]; owed = 0
+        }
+        for m in parts.matches(in: joined, range: NSRange(location: 0, length: whole.length)) {
+            take(whole.substring(with: NSRange(location: at, length: m.range.location - at)))
+            let part = whole.substring(with: m.range)
+            if part.hasPrefix("/") { code += " "; owed += part.unicodeScalars.filter { $0 == "\n" }.count } else { code += part }
+            at = NSMaxRange(m.range)
+        }
+        take(whole.substring(from: at))
+        // A quote that touches a word may be a raw string or part of a number, and one without its other half could be anything.
+        let bare = code.replacingOccurrences(of: #"([A-Za-z0-9_]["'])|"[ !#-&(-.0-\[\]-~]*"|'[ !#-&(-.0-\[\]-~]*'"#, with: "$1 ", options: .regularExpression)
+        guard !bare.unicodeScalars.contains(where: { "\"'\\$".unicodeScalars.contains($0) || !($0 == "\n" || $0 == "\t" || (" "..."~").contains($0)) }) else {
+            throw Problem("effect.metal: έξω από τα σχόλια επιτρέπονται μόνο απλοί λατινικοί χαρακτήρες, χωρίς raw strings και χωρίς ' μέσα σε αριθμούς.", "effect.metal: outside comments, only plain ASCII is allowed, with no raw strings and no ' inside numbers.")
+        }
+        return code
     }
-
-    /// The code as the compiler sees it: lines joined, then comments and strings out of the way, also those that are never closed.
-    /// Names and numbers are taken whole, and keep a ' or a raw string that touches them, so that it can be refused.
-    private static func bare(_ metal: String) -> String {
-        metal.replacingOccurrences(of: #"\\[ \t\f\x0B]*\n"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"((?:u8|[uUL])?R"|[A-Za-z0-9_.](?:[A-Za-z0-9_.]|(?<=[eEpP])[+-])*'?)|//[^\n]*|/\*[\s\S]*?(?:\*/|\z)|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?"#, with: "$1 ", options: .regularExpression)
-    }
+    private static let parts = try! NSRegularExpression(pattern: #"//[^\n]*|/\*[\s\S]*?(?:\*/|\z)|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?"#)
 
     private static func complaint(_ error: Error) -> Problem {
         let s = error.localizedDescription
@@ -184,7 +213,9 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
         if s.contains("effect") && (s.lowercased().contains("undefined") || s.contains("symbol")) {
             return Problem("Το effect.metal δεν έχει τη συνάρτηση float4 effect(float2 p, Glow glow, Controls my).", "effect.metal has no function float4 effect(float2 p, Glow glow, Controls my).")
         }
-        return Problem("Το effect.metal δεν μεταφράζεται: \(s.prefix(200))", "effect.metal doesn't compile: \(s.prefix(200))")
+        // Only what is said about Glow's own text. Anything else could quote another file.
+        let why = s.range(of: #"(?m)^program_source:\d+:\d+: (fatal )?error: [^\n]*"#, options: .regularExpression).map { ": " + s[$0].prefix(200) } ?? "."
+        return Problem("Το effect.metal δεν μεταφράζεται\(why)", "effect.metal doesn't compile\(why)")
     }
 
     /// Glow's own part goes first, so that nothing in the plugin can change what it means.
@@ -272,7 +303,7 @@ enum Inspector {
     /// Its level, if it's fit to be shown.
     static func check(_ p: Plugin) throws -> Float {
         guard let device = LightRenderer.gpu, let queue = device.makeCommandQueue(), let pipe = p.pipelines[.bgra8Unorm] else { throw Problem("Αυτό το Mac δεν έχει Metal.", "This Mac has no Metal.") }
-        let mac = CGSize(width: 1512, height: 982), wake = p.manifest.kind == .wake
+        let mac = CGSize(width: 1512, height: 982), display = CGSize(width: 1920, height: 1080), wake = p.manifest.kind == .wake
         var kept: [String: MTLTexture] = [:]
         func texture(_ w: Int, _ h: Int) throws -> MTLTexture {
             if let t = kept["\(w)x\(h)"] { return t }
@@ -282,7 +313,7 @@ enum Inspector {
             kept["\(w)x\(h)"] = made
             return made
         }
-        struct Moment { var time: Double, out = false, values: [Float], side: Float = 0, size: CGSize }
+        struct Moment { var time: Double, out = false, values: [Float], side: Float = 0, notch = true, size: CGSize }
         /// Draws parts of the screen and says how many milliseconds the GPU took.
         func draw(_ m: Moment, _ parts: [CGRect], _ scale: Double, with other: MTLRenderPipelineState? = nil) throws -> Double {
             guard let b = queue.makeCommandBuffer() else { throw Problem("Η κάρτα γραφικών δεν απαντά.", "The graphics card doesn't answer.") }
@@ -291,6 +322,7 @@ enum Inspector {
                 u.gain = 1; u.scale = Float(scale); u.W = Float(m.size.width); u.H = Float(m.size.height)
                 u.ox = Float(part.minX); u.oy = Float(part.minY); u.side = m.side; u.from = m.side
                 u.pillX = u.W / 2; u.pillW = 185; u.pillH = 32; u.pillR = 10
+                if !m.notch { u.notch = 0; u.pillW = 0; u.pillH = 0 }
                 LightScore.apply(.custom(p, out: m.out), at: m.time, to: &u)
                 LightRenderer.encode(u, other ?? pipe, m.values, into: try texture(Int((part.width * scale).rounded()), Int(part.height * scale)), b)
             }
@@ -335,21 +367,26 @@ enum Inspector {
                 let time = p.duration(out: out) * part
                 for values in ends { try weigh(Moment(time: time, out: out, values: values, size: mac), p.strips(mac), scale) }
                 for side in [Float(1), 2] { try weigh(Moment(time: time, out: out, values: plain, side: side, size: mac), p.strips(mac), scale) }
+                try weigh(Moment(time: time, out: out, values: plain, side: 2, notch: false, size: display), p.strips(display), scale)
                 try weigh(Moment(time: time, out: out, values: plain, size: small), [CGRect(origin: .zero, size: small)], 0.8)
             }
         }
 
         // What it looks like, all the way through.
-        let w = 192, h = 124, tiles = 8, whole = CGRect(origin: .zero, size: mac), sharp = Double(w) / mac.width
-        let seen = try texture(w, h)
-        var level: Float = 1, px = [UInt8](repeating: 0, count: w * h * 4)
+        // At the other places a cable can be and on another display it's the same light, unless the effect asks where it is.
+        let w = 192, tiles = 8, whole = CGRect(origin: .zero, size: mac)
+        let takes: [(values: [Float], size: CGSize, side: Float)] = ends.map { ($0, mac, 0) } + [(plain, mac, 1), (plain, mac, 2), (plain, display, 2)]
+        var level: Float = 1
         for out in ways {
-            for (n, values) in ends.enumerated() {
+            for (n, take) in takes.enumerated() {
+                let values = take.values, sharp = Double(w) / take.size.width, h = Int((take.size.height * sharp).rounded(.down))
+                let seen = try texture(w, h)
+                var px = [UInt8](repeating: 0, count: w * h * 4)
                 // The light of each tile over time, colour by colour, and for waking up how much it hides.
                 let tracks = wake ? 4 : 3
                 var film = [[Double]](repeating: [], count: tiles * tiles * tracks), fullest = 0.0, brightest = 0
                 for time in stride(from: 0, to: p.duration(out: out), by: 1.0 / 60) {
-                    _ = try draw(Moment(time: time, out: out, values: values, size: mac), [whole], sharp)
+                    _ = try draw(Moment(time: time, out: out, values: values, side: take.side, notch: take.size == mac, size: take.size), [CGRect(origin: .zero, size: take.size)], sharp)
                     seen.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, seen.width, seen.height), mipmapLevel: 0)
                     var sums = [Int](repeating: 0, count: tiles * tiles * 4), total = 0
                     px.withUnsafeBufferPointer { b in
@@ -388,7 +425,7 @@ enum Inspector {
                     guard top > 0 else { continue }
                     let many = of.filter { flashes($0, top: top, rate: Int(60 * fastest)) > 3 }.count
                     guard many < 4 else {
-                        throw n == 0 ? Problem("Αναβοσβήνει πάνω από 3 φορές το δευτερόλεπτο.", "It flashes more than 3 times a second.")
+                        throw n == 0 || n >= ends.count ? Problem("Αναβοσβήνει πάνω από 3 φορές το δευτερόλεπτο.", "It flashes more than 3 times a second.")
                             : Problem("Με τις ρυθμίσεις του στην άκρη, αναβοσβήνει πάνω από 3 φορές το δευτερόλεπτο.", "With its controls at one end, it flashes more than 3 times a second.")
                     }
                 }

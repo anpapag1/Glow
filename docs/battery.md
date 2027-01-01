@@ -27,6 +27,6 @@ Glow reads what the device has told macOS, which needs no permission. macOS send
 to 20 minutes, and only while such a device is connected and the card is on. It also looks when one connects and when the Mac wakes.
 
 Mice and keyboards from others are included only if macOS shows their battery in the same place. Headphones aren't
-included: Apple offers apps no way to read their battery without the Bluetooth permission, and Glow asks for none.
+included: Apple offers apps no way to read their battery without the Bluetooth permission, and Glow doesn't ask for it.
 
 To see what Glow sees, build it with `./build.sh tools` and run `build/tools/Glow.app/Contents/MacOS/Glow --list`.
