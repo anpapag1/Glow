@@ -107,6 +107,9 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 It can also run focus rounds, 25 minutes of work and 5 of break, with a light for each that you can't mistake for the other.
 [How the timer works](docs/timer.md).
 
+**How far it is:** a build, a render, a script or your AI fills a faint line along the bottom of the screen as it gets on, whatever app you're
+in. Light runs up from it when the job is done, and it turns red and breaks when it fails. [How to send it](docs/progress.md).
+
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
 

@@ -1,5 +1,5 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
-import base64, datetime, json, os, subprocess, sys
+import base64, datetime, json, os, subprocess, sys, tempfile
 
 glow = sys.argv[1]
 server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 15, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 16, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -163,6 +163,36 @@ check(call("customise", card="round-break", effect="timer")[0] and call("customi
 for asked, why in (("25m", "running"), ("rounds", "running"), ("skip", "running"), ("5 apples", "25m"), (None, "25m")):
     r = subprocess.run([glow, "-AppleLanguages", "(en)", "--timer"] + ([asked] if asked else []), capture_output=True, text=True)
     check(r.returncode == 1 and not r.stdout and why in r.stderr, f"--timer {asked}: {r.stderr}")
+check("progress_line: true" in call("get_settings")[1] and "progress_line: false" in call("change_settings", progress_line=False)[1] and call("change_settings", progress_line=True)[0], "the line of a job")
+check("colours #FF8800" in call("customise", card="progress", colours=["#FF8800"])[1] and call("customise", card="progress", reset=True)[0], "the card for the end of a job")
+for given, why in (({}, "either"), ({"percent": 5, "state": "done"}, "either"), ({"percent": 101}, "from 0"), ({"percent": -1}, "from 0"), ({"percent": "40"}, "number"), ({"state": "finished"}, "busy"), ({"percent": 40, "name": "a\nb"}, "letters"),
+                   ({"percent": 40, "name": "x" * 41}, "40 characters"), ({"percent": 40, "name": "build"}, "running"), ({"state": "done"}, "running")):
+    refused(f"progress {given}", why, "progress", **given)
+for arguments, why in ((["40"], "running"), (["40%", "--name", "build"], "running"), (["done", "--name", "Ταινία 2"], "running"), (["fast"], "busy"), (["101"], "100"), (["-5"], "busy"), ([], "busy"), (["40", "--name"], "40 characters"), (["40", "--name", "$(ls)"], "letters")):
+    r = subprocess.run([glow, "-AppleLanguages", "(en)", "--progress", *arguments], capture_output=True, text=True)
+    check(r.returncode == 1 and not r.stdout and why in r.stderr, f"--progress {arguments}: {r.stderr}")
+# The examples in docs/progress.md as a shell runs them, with a stand-in for Glow and for the slow programs: what they send has to be what Glow reads.
+with tempfile.TemporaryDirectory() as folder:
+    def program(name, text):
+        with open(os.path.join(folder, name), "w") as f: f.write("#!/bin/sh\n" + text + "\n")
+        os.chmod(f.name, 0o755)
+    program("Glow", f'echo "$*" >> {folder}/sent; exit 1'); program("sips", "exit 0"); program("ffprobe", "echo 20.000000")
+    program("ffmpeg", "for t in N/A 0 5000000 19000000 20040000; do printf 'frame=1\\nout_time_us=%s\\nprogress=continue\\n' $t; done; [ ! -e broken ]")
+    program("make", "[ ! -e broken ]")
+    for f in ("a 1.png", "b.png", "c.png"): open(os.path.join(folder, f), "w").close()
+    blocks = [b.split("```")[0] for b in open(os.path.join(os.path.dirname(__file__), "../docs/progress.md")).read().split("```sh\n")[1:]]
+    wanted = [(["40", "done"],) * 2, (["33", "66", "100", "done"],) * 2, (["busy", "done"], ["busy", "fail"]), (["0.0", "25.0", "95.0", "100.0", "done"], ["0.0", "25.0", "95.0", "100.0", "fail"])]
+    check(len(blocks) == len(wanted), "the examples in docs/progress.md")
+    for block, both in zip(blocks, wanted):
+        for shell in ("/bin/bash", "/bin/zsh"):
+            for broken, words in enumerate(both):
+                sent, mark = os.path.join(folder, "sent"), os.path.join(folder, "broken")
+                for f in (sent, mark): os.path.exists(f) and os.remove(f)
+                if broken: open(mark, "w").close()
+                r = subprocess.run([shell, "-c", block.replace(home, os.path.join(folder, "Glow"))], cwd=folder, capture_output=True, text=True, timeout=20, env={"PATH": f"{folder}:/usr/bin:/bin"})
+                got = open(sent).read().splitlines() if os.path.exists(sent) else []
+                check([l.split()[1] for l in got] == words and not r.stderr, f"an example in docs/progress.md, in {shell}: {got} {r.stderr}")
+                for l in set(got): check("running" in subprocess.run([glow, "-AppleLanguages", "(en)", *l.split(" ")], capture_output=True, text=True).stderr, f"Glow doesn't read “{l}”")
 server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")
 
 # The same from the command line.

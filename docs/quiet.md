@@ -15,6 +15,8 @@ While one of them holds Glow back, the menu bar menu says so: *Quiet during a ca
 | A click on a picture in the settings, a rule with a keyboard shortcut | plays | plays |
 | A rule about the camera or the microphone | plays | plays |
 | [The timer](timer.md), its line and its effects, also in focus rounds | plays | plays |
+| The line of [a job's progress](progress.md) | stays | stays |
+| The effect at a job's end | waits until after the call, for up to 10 minutes | doesn't |
 | Battery at 20% and 10% | plays | doesn't; macOS still warns you itself |
 | Battery full | waits until the battery's next change after the call | doesn't |
 | A rule with a time, every so often, or a signal | the latest one plays after the call | doesn't |
