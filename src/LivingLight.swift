@@ -111,12 +111,13 @@ struct LightUniforms {
     var tint: Float = 0                                        // 1 to paint it in two colours: a by the cable, b at the far end
     var aR: Float = 0, aG: Float = 0, aB: Float = 0, bR: Float = 0, bG: Float = 0, bB: Float = 0
     var leaving: Float = 0, length: Float = 1, from: Float = 0                  // for plugins: pulled out, how long it plays, and which side the cable is; colours use that too
+    var notch: Float = 1                                       // 0 on a screen without one: the light goes into the edge itself
 }
 
 final class LightRenderer: @unchecked Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
+    private let pipeline: MTLRenderPipelineState, bare: MTLRenderPipelineState      // with a notch, and without
     private let drawsIn: MTLPixelFormat
 
     /// Half floats let the brightest parts go past white on displays that can.
@@ -126,9 +127,15 @@ final class LightRenderer: @unchecked Sendable {
 
     init?(format: MTLPixelFormat = LightRenderer.format) {
         guard let d = Self.gpu, let q = d.makeCommandQueue(),
-              let lib = try? d.makeLibrary(source: Self.source, options: nil),
-              let p = try? Self.pipeline(d, lib, "lightFragment", format) else { return nil }
-        device = d; queue = q; pipeline = p; drawsIn = format
+              let p = try? Self.pipeline(d, Self.library(d, bare: false), "lightFragment", format),
+              let b = try? Self.pipeline(d, Self.library(d, bare: true), "lightFragment", format) else { return nil }
+        device = d; queue = q; pipeline = p; bare = b; drawsIn = format
+    }
+
+    private static func library(_ device: MTLDevice, bare: Bool) throws -> MTLLibrary {
+        let options = MTLCompileOptions()
+        options.preprocessorMacros = ["BARE": NSNumber(value: bare ? 1 : 0)]
+        return try device.makeLibrary(source: source, options: options)
     }
 
     static func pipeline(_ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
@@ -141,7 +148,7 @@ final class LightRenderer: @unchecked Sendable {
 
     /// `values` are a plugin's controls.
     func encode(_ u: LightUniforms, _ r: LightScore.Reaction? = nil, _ values: [Float] = [0], into texture: MTLTexture, _ buffer: MTLCommandBuffer) {
-        var pipe = pipeline
+        var pipe = u.notch == 0 ? bare : pipeline
         if case .custom(let p, _)? = r, let own = p.pipelines[drawsIn] { pipe = own }
         Self.encode(u, pipe, values, into: texture, buffer)
     }
@@ -164,7 +171,7 @@ final class LightRenderer: @unchecked Sendable {
     static let head = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL,level,tint,aR,aG,aB,bR,bG,bB,leaving,length,from; };
+    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak,pair,usb,stick,gain,power,seamX,seamY,seamL,level,tint,aR,aG,aB,bR,bG,bB,leaving,length,from,notch; };
     struct V { float4 p [[position]]; };
     vertex V lightVertex(uint i [[vertex_id]]) { float2 q=float2((i<<1)&2,i&2); return { float4(q*2-1,0,1) }; }
 
@@ -176,6 +183,7 @@ final class LightRenderer: @unchecked Sendable {
       return hi*mix(float3(1.0),c,smoothstep(0.0,0.5,(hi-lo)/hi)); }
     """
 
+    /// Compiled once with BARE 0 and once with BARE 1, for a screen without a notch: as two programs, neither can change how the other looks.
     static let source = head + """
 
 
@@ -290,7 +298,8 @@ final class LightRenderer: @unchecked Sendable {
       float k=saturate(g/0.86), e=k*k*(3.0-2.0*k), live=smoothstep(0.0,0.10,g), fade=1.0-smoothstep(0.66,0.98,g);
       float2 c=mix(float2(u.pillX,u.pillY+u.pillH*0.5),float2(u.W,u.H)*0.5,e);
       float2 size=mix(float2(u.pillW,u.pillH)*0.5,float2(u.W,u.H)*0.5+40.0,e);
-      float r=min(mix(u.pillR,56.0,saturate(e*5.0)),min(size.x,size.y));
+      if(BARE){ c.y-=30.0; size.y+=30.0; }                             // its top is out of sight from the start
+      float r=min(mix(BARE?56.0:u.pillR,56.0,saturate(e*5.0)),min(size.x,size.y));
       float d=box(p-c,size,r), over=mix(1.0,smoothstep(-2.0,2.0,d),smoothstep(0.0,0.06,g)), o=max(d,0.0), w=max(-d,0.0), out_=step(0.0,d);
       float3 tone=mark(p.x/u.W);
       float3 L=mix(tone,pearl,0.22)*exp(-abs(d)/2.6)*0.62;
@@ -328,7 +337,7 @@ final class LightRenderer: @unchecked Sendable {
     // Pairing, kept to the top of the screen: Bluetooth arcs go out, light slams in from the edges, two sound beats come out.
     static float3 pairing(float2 p, float2 q, constant U& u){
       const float3 light=float3(0.25,0.64,1.0), blue=float3(0.0,0.51,0.99), deep=float3(0.0,0.32,0.92), tip=float3(0.62,0.82,1.0);
-      float t=u.t, s=max(abs(q.x)-u.pillW*0.5,0.0), side=smoothstep(u.pillW*0.5-4.0,u.pillW*0.5+14.0,abs(q.x));
+      float t=u.t, s=BARE?sqrt(q.x*q.x+900.0)-30.0:max(abs(q.x)-u.pillW*0.5,0.0), side=BARE?1.0:smoothstep(u.pillW*0.5-4.0,u.pillW*0.5+14.0,abs(q.x));
       float d=p.y; const float met=0.95;
       float3 L=float3(0);
       // 1. Bluetooth signal: quick arcs under the notch
@@ -340,7 +349,7 @@ final class LightRenderer: @unchecked Sendable {
         L+=mix(light,deep,1.0-k)*(exp(-x*x/7.0)*1.2+0.45*exp(-x/11.0))*cone*k*1.5; }
       // 2. linking: light rushes in from the screen's edges, faster and faster
       float reach=max(u.pillX-u.pillW*0.5,1.0);
-      float g=saturate((t-0.40)/(met-0.40)), head=reach*(1.0-pow(g,2.4));
+      float g=saturate((t-0.40)/(met-0.40)), head=reach*(1.0-pow(g,2.4)); if(BARE) head-=30.0*smoothstep(0.8,1.0,g);
       float lit=smoothstep(-8.0,26.0,s-head)*step(0.40,t), out=1.0-smoothstep(1.50,2.05,t);
       float behind=max(s-head,0.0), hot=exp(-behind/90.0)*(1.0-smoothstep(met,met+0.12,t));
       float3 c=mix(light,deep,saturate(s/reach));
@@ -359,7 +368,8 @@ final class LightRenderer: @unchecked Sendable {
           float age=since-0.03-i*0.34; if(age<0.0) continue;
           float kick=smoothstep(0.0,0.045,age)*exp(-age*5.5)*(i==0?1.0:0.7);
           float wave=pow(0.5+0.5*sin(s*0.072-age*24.0),3.0)*(0.60+0.40*sin(s*0.029+age*11.0+float(i)*2.0));
-          float env=exp(-s/300.0)*smoothstep(0.0,34.0,s)*side*smoothstep(age*1500.0+40.0,age*1500.0-60.0,s);
+          if(BARE) wave*=mix(0.3,1.0,smoothstep(0.0,150.0,s));              // the tallest two would stand like posts round the middle
+          float env=exp(-s/300.0)*(BARE?1.0:smoothstep(0.0,34.0,s))*side*smoothstep(age*1500.0+40.0,age*1500.0-60.0,s);
           float thick=3.0+64.0*max(wave,0.0)*kick;
           L+=mix(light,blue,saturate(s/300.0))*(exp(-d*d/(thick*thick))*1.0+exp(-d/thick)*0.45)*env*min(kick*2.2,1.0); } }
       return L*smoothstep(238.0,165.0,d); }                       // gone by the end of the strip it is drawn in
@@ -558,11 +568,26 @@ final class LightRenderer: @unchecked Sendable {
         return L*fade; }
       float d=max(-box(p-float2(u.W,u.H)*0.5,float2(u.W,u.H)*0.5,12.0),0.0);
       float s=u.W*0.5+b+a*mix(-1.0,1.0,smoothstep(0.7,0.3,p.y/u.H));             // way round the edge from the middle of the bottom
-      float whole=u.W+u.H-u.pillW*0.5, k=saturate(t/1.35), head=whole*k*k*(3.0-2.0*k), back=head-s;
+      float whole=u.W+u.H+(BARE?40.0:-u.pillW*0.5), k=saturate(t/1.35), head=whole*k*k*(3.0-2.0*k), back=head-s;
       float on=smoothstep(-60.0,40.0,back), lead=exp(-max(back,0.0)/260.0)*on*(1.0-smoothstep(1.15,1.5,t));
       float3 tone=mix(float3(0.10,0.78,0.36),float3(0.30,0.95,0.52),lead);
       float3 L=tone*(exp(-d/2.4)*(0.42+0.40*lead)+exp(-d/14.0)*(0.16+0.24*lead)+exp(-d/36.0)*0.10*(0.5+lead))*on;
       return L*smoothstep(0.0,0.15,t)*(1.0-smoothstep(1.55,2.25,t))*smoothstep(108.0,55.0,d); }
+
+    // Without a notch: the light lands on the top edge, and the edge takes it in. It gets wider and lower as it goes.
+    static float3 landing(float2 p, constant U& u){
+      float dx=p.x-u.pillX, x=abs(dx), y=p.y, size=min(u.W/1512.0,1.0), w=mix(120.0,330.0,u.hit)*size,   // smaller on the little screens in the settings
+         low=smoothstep(108.0,55.0,y), sink=mix(1.0,0.55,u.hit);
+      float3 tone=mix(mix(mint,float3(0.20,0.72,1.0),saturate(y/34.0+0.4*x/w)),amber,saturate(u.warm));
+      if(u.pair>0) tone=mix(float3(0.25,0.64,1.0),float3(0.0,0.40,0.95),saturate(y/40.0+0.4*x/w));
+      float wide=exp(-x*x/(w*w)), core=exp(-x*x/(w*w*0.45));
+      float3 L=(u.pair>0?0.85:1.0)*(0.85*exp(-y/2.4)*core*mix(tone,pearl,u.pair>0?0.1:0.45)+(0.58*exp(-y/(14.0*sink))+0.26*exp(-y/(38.0*sink)))*wide*tone*(0.75+0.5*n1(dx*0.022+u.t*3.0+40.0)))*u.halo;
+      if(u.hitA>0&&u.pair==0){                                                // what the splash throws off runs away along the edge
+        float R=330.0*size*u.hit; float3 f=exp(-pow((x-R+float3(-9.0,0.0,9.0))/46.0,2.0));
+        L+=(exp(-y/1.8)*0.85*f+exp(-y/9.0)*0.30*tone*f.g)*u.hitA;
+        float d=length(float2(dx*0.55,y)), c=(atan2(dx*0.55,y+6.0)+3.2)*7.0, id=floor(c), h=hash(id*5.1); float2 dr=float2((fract(c)-0.5)*(d+6.0)/7.0,d-8.0-88.0*u.hit*(0.15+0.85*hash(id*2.3)));
+        L+=mix(tone,pearl,0.6)*exp(-dot(dr,dr)/3.0)*step(0.35,h)*1.4*u.hitA; }
+      return L*low; }
 
     fragment float4 lightFragment(V in [[stage_in]], constant U& u [[buffer(0)]]) {
       float2 p=in.p.xy/u.scale+float2(u.ox,u.oy), q=p-float2(u.pillX,u.pillY+u.pillH*0.5);
@@ -579,7 +604,8 @@ final class LightRenderer: @unchecked Sendable {
         if(u.unplugA>0){ float b=ds.y-u.unplug; L+=current(ds,b,u.tail,u.t,1.0,true)*u.unplugA*0.9*edge; }
         if(u.unplug>0&&u.warm>0){ float b=ds.y-u.unplug; b+=max(u.t-0.5,0.0)*2200.0; float s=specks(ds,b,2300,-60,7.0); L+=s*1.7*mix(amber,float3(1.0,0.25,0.10),saturate(b/1500.0))*u.warm*edge; }
       }
-      if(u.halo>0||u.hitA>0){
+      if(BARE){ if(u.halo>0||u.hitA>0) L+=landing(p,u); }
+      else if(u.halo>0||u.hitA>0){
         float d=max(box(q,float2(u.pillW,u.pillH)*0.5,u.pillR),0.0), low=smoothstep(108.0,55.0,p.y), an=atan2(q.x,q.y+u.pillH);
         float3 tone=mix(mix(mint,float3(0.20,0.72,1.0),saturate(d/34.0)),amber,saturate(u.warm));
         if(u.pair>0) tone=mix(float3(0.25,0.64,1.0),float3(0.0,0.40,0.95),saturate(d/40.0));
@@ -713,6 +739,11 @@ enum LightScore {
 
     static func apply(_ r: Reaction, at t: Double, to u: inout LightUniforms) {
         u.t = Float(t); u.level = level(r)
+        if u.notch == 0 {
+            // Nothing to go round: it all starts and ends at a point on the edge. An effect of someone else's still gets a place and a size.
+            if case .custom = r {} else { u.pillY = 0; u.pillW = 0; u.pillH = 0; u.pillR = 0 }
+            if r == .plugIn { u.level *= 1.2 }                      // as much light as is seen round a notch
+        }
         switch r {
         case .plugIn:
             // Gathers speed, as if the island is pulling it in, then the tail follows it through.
@@ -745,6 +776,7 @@ enum LightScore {
             let peak = [.ripple, .neon, .pixel].contains(style) ? 0.06 : duration(r) - 0.36
             u.halo = ramp(peak - 0.05, peak + 0.08, t) * (1 - ramp(peak + 0.08, peak + 0.34, t)) * 0.9
             if style == .neon || style == .pixel { u.halo = 0 }      // these two stay calm
+            u.hit = ramp(peak, peak + 0.34, t)                      // without a notch, how far it has spread along the edge
         case .pair:
             u.pair = 1
             let met = 0.95                                  // the two beams reach the notch
@@ -759,10 +791,11 @@ enum LightScore {
         case .screen(let c): u.power = Float(6 + c.rawValue)
         case .battery(let n):
             u.power = Float(n.rawValue + 1)
-            if n == .full { u.halo = ramp(1.2, 1.45, t) * (1 - ramp(1.55, 2.2, t)) * 0.6 }
+            if n == .full { u.halo = ramp(1.2, 1.45, t) * (1 - ramp(1.55, 2.2, t)) * 0.6; u.hit = ramp(1.3, 2.2, t) }
         case .glow(let warm):
             u.warm = warm ? 1 : 0
             u.halo = ramp(0, 0.3, t) * (1 - ramp(0.4, 0.88, t)) * 0.8
+            u.hit = ramp(0.2, 0.88, t)
         }
     }
 }
@@ -782,6 +815,8 @@ final class LivingLight: NSObject {
     static let lock = LivingLight()
     /// Draws on another screen, in step with `shared`.
     static let far = LivingLight()
+    /// Copies of what `shared` plays, one for each further screen. They are made when it starts and go when it ends.
+    private(set) static var beside: [LivingLight] = []
 
     private var space: LockSpace?
     private var waiting: DispatchWorkItem?
@@ -794,9 +829,12 @@ final class LivingLight: NSObject {
     private var renderer: LightRenderer?
     private var preparing = false
     private var panel: LightPanel?
+    private var screen: NSScreen?                              // the one the panel is on
     private var strips: [CAMetalLayer] = []
     private var link: CADisplayLink?
-    private var started: CFTimeInterval?
+    /// When it began. Lights that play together share one, so that they stay in step whatever each screen's refresh rate.
+    final class Start { var at: CFTimeInterval? }
+    private var start = Start()
     private var reaction: LightScore.Reaction?
     private var base = LightUniforms()
     private(set) var coveredAt: Date?
@@ -828,6 +866,7 @@ final class LivingLight: NSObject {
     func powerChanged(plugged: Bool, showBattery: @escaping @MainActor () -> Void) {
         let already = Self.lock.dim          // the charger moved again while the last light was on black
         Self.lock.cancelWait()
+        if plugged { remember("livingLightPower") }
         if !plugged, !P.outLight { Self.lock.finish(); showBattery(); return }
         if let c = IslandController.shared {
             let locked = LockCards.isLocked
@@ -836,13 +875,13 @@ final class LivingLight: NSObject {
             let asleep = c.displayAsleep
             let dark = already || (P.livingLightDark && (asleep || Self.lock.litByCharger))
             if locked || dark || asleep {
-                if P.livingLightLocked, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
+                if P.livingLightLocked, Busy.shared.answer(.passing) == .play, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
                 else { Self.lock.finish() }                      // never leave the black up
                 if !locked { showBattery() }
                 return
             }
         }
-        guard P.livingLightPower, let c = IslandController.shared, !c.quietForLight, coveredAt == nil else { showBattery(); return }
+        guard P.livingLightPower, !Screens.quiet(), coveredAt == nil else { showBattery(); return }
         if reaction?.isWake == true {                      // let the desktop come back first
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 MainActor.assumeIsolated { if SystemModel.shared.plugged == plugged { self.powerChanged(plugged: plugged, showBattery: showBattery) } }
@@ -953,7 +992,7 @@ final class LivingLight: NSObject {
 
     /// A wireless device just linked. Stays quiet if anything else is on screen.
     func connected() {
-        guard P.livingLight, P.bool("pairLight", true), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return }
+        guard P.livingLight, P.bool("pairLight", true), !Screens.quiet(), coveredAt == nil, isIdle else { return }
         show("pairLight", .pair)
     }
 
@@ -977,14 +1016,30 @@ final class LivingLight: NSObject {
         }
     }
 
+    /// While Glow is quiet nothing asks for the side, but pulling the cable out later has to come from the right one.
+    private func remember(_ id: String) { if Busy.shared.answer(.passing) != .play { _ = side(for: id, out: false) } }
+
     /// Plays what a card has been set to. `own` is its own effect.
     @discardableResult
     func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil) -> Bool {
         let s = Shown.of(id, own, out: out)
         var from = known ?? side(for: id, out: out)
         if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
-        // Without a cable, a card's own effect has always been drawn for side 0.
-        return note(id, play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam))
+        let start = Start()
+        func play(_ light: LivingLight, on screen: NSScreen?) -> Bool {
+            let away = screen.map { !Screens.isOwn($0) } ?? false, from = screen.map { Screens.side(from, on: $0) } ?? from
+            // Without a cable, a card's own effect has always been drawn for side 0.
+            return light.play(away && s.reaction == own ? own.withoutPorts : s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, on: screen, seam: seam, start: start)
+        }
+        // The lock screen, and a display that comes or goes, are about the Mac's own screen whatever has been chosen.
+        let screens = self === Self.shared && id != Displays.key ? Screens.now() : []
+        guard play(self, on: screens.first) else { return false }
+        for screen in screens.dropFirst() {
+            let light = LivingLight()
+            light.renderer = renderer
+            if play(light, on: screen) { Self.beside.append(light) }
+        }
+        return note(id, true)
     }
 
     /// Where the network cable is; kept so that pulling it out plays from the same side.
@@ -999,13 +1054,16 @@ final class LivingLight: NSObject {
             // A hub brings several devices at once: don't start over for each, only for something more telling.
             replacing = leaving == out ? kind.rawValue > current.rawValue : current != .network || kind == .network
         }
-        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
+        if !out { remember(Effect.key(kind)) }
+        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), !Screens.quiet(), coveredAt == nil, isIdle || replacing else { return }
         if let side { usbSide = side }
         if show(Effect.key(kind), .usb(kind: kind, out: out), out: out), !Self.gentle { cableShown = (kind, out) }
     }
 
     /// Whether a rule may play now, leaving aside what is on screen.
-    var hearsRules: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && IslandController.shared?.quietForLight == false }
+    func hears(_ who: Quiet.Asker) -> Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && !Screens.quiet(for: who) }
+    /// The same for anything that isn't a rule.
+    var hearsRules: Bool { hears(.passing) }
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
     func play(_ r: Rule, side: Float) -> Bool {
@@ -1017,8 +1075,10 @@ final class LivingLight: NSObject {
 
     /// The battery is low or full. False if it can't be seen now and is worth another try.
     func battery(_ n: BatteryNews) -> Bool {
-        guard P.livingLight, P.bool(n.key, true) else { return true }
-        guard let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return false }
+        // In the quiet hours it counts as shown, even on a locked Mac, or it would come in the morning.
+        let may = Busy.shared.answer(n == .full ? .lasting : .warning)
+        guard P.livingLight, P.bool(n.key, true), may != .drop else { return true }
+        guard may == .play, !Screens.hidden, coveredAt == nil, isIdle else { return false }
         guard n == .full, let port = ChargePort.current() else { return show(n.key, .battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
         return show(n.key, .charged(magSafe: port == .magSafe))
@@ -1060,7 +1120,9 @@ final class LivingLight: NSObject {
         guard let panel else { return }
         if coveredAt != nil {
             if let screen = IslandController.shared?.lightScreen { panel.setFrame(screen.frame, display: true) } else { finish() }
-        } else if !NSScreen.screens.contains(where: { $0.frame == panel.frame }) { finish() }
+        } else if let screen, !Screens.connected.contains(where: { IslandController.displayID($0) == IslandController.displayID(screen) && $0.frame == panel.frame }) {
+            leave()                                         // the other screens play on
+        }
     }
 
     /// The veil must never outlive the lock screen, even if macOS skips a notification.
@@ -1122,11 +1184,11 @@ final class LivingLight: NSObject {
     }
 
     @discardableResult
-    func play(_ asked: LightScore.Reaction, look: Look = Look(), side: Float = 0, from: Float? = nil, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
+    func play(_ asked: LightScore.Reaction, look: Look = Look(), side: Float = 0, from: Float? = nil, on other: NSScreen? = nil, seam: Seam? = nil, start: Start = Start()) -> Bool {
         guard let renderer else { Self.shared.prepare(); return false }
         guard let c = IslandController.shared, let screen = other ?? c.lightScreen else { finish(); return false }
         let r = Self.gentle ? asked.still : asked
-        if self === Self.shared { Self.far.finish() }      // half an effect on the other screen makes no sense
+        if self === Self.shared { for light in [Self.far] + Self.beside { light.finish() } }      // half an effect on the other screen makes no sense
         let size = screen.frame.size
         let reuse = r.isWake || dim ? panel : nil          // keep the cover up until the first frame is ready
         if reuse == nil { finish() } else { stopDrawing() }
@@ -1136,7 +1198,7 @@ final class LivingLight: NSObject {
 
         // An idle menu bar app gets napped by macOS, which could hold back the first frames.
         awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Living light")
-        let pill = c.lightPill
+        let pill = c.pill(on: screen)
         base = LightUniforms()
         base.W = Float(size.width); base.H = Float(size.height)
         base.side = side; base.from = from ?? side
@@ -1146,6 +1208,7 @@ final class LivingLight: NSObject {
         base.seamX = Float(touch.x); base.seamY = Float(touch.y); base.seamL = Float(touch.half)
         base.pillX = Float(pill.midX - screen.frame.minX); base.pillY = Float(screen.frame.maxY - pill.maxY)
         base.pillW = Float(pill.width); base.pillH = Float(pill.height); base.pillR = Float(min(IslandModel.shared.cornerRadius, pill.height / 2))
+        base.notch = IslandController.hasNotch(screen) ? 1 : 0
         base.peak = Float(pow(min(max(screen.maximumPotentialExtendedDynamicRangeColorComponentValue, 1), 3), 1 / 2.2))
 
         let rects = LightScore.strips(for: r, size: size, side: base.side)
@@ -1168,13 +1231,17 @@ final class LivingLight: NSObject {
         }
         CATransaction.commit()
 
-        reaction = r; started = nil; frames = 0; slowFrames = 0
+        reaction = r; self.start = start; frames = 0; slowFrames = 0
         pace = LightScore.pace(r, Self.gentle ? 1 : look.speed)
         noHalo = r.isWake && c.fullscreenForLight
         if self === Self.lock, LockCards.isLocked {
             guard raise(p) else { finish(); return false }
         } else {
+            #if TOOLS
+            if Screens.pretend == nil { p.orderFrontRegardless() }          // nothing to put it on
+            #else
             p.orderFrontRegardless()
+            #endif
         }
         // The screen's own link keeps going for a window that isn't on an ordinary desktop.
         let dl = screen.displayLink(target: self, selector: #selector(tick(_:)))
@@ -1192,13 +1259,13 @@ final class LivingLight: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         guard let r = reaction, let renderer else { finish(); return }
         let now = link.targetTimestamp
-        let begin = started ?? now
-        started = begin
-        let t = (now - begin) * pace
+        let begin = start.at ?? now
+        start.at = begin
+        let t = max(now - begin, 0) * pace
         guard t < LightScore.duration(r) else { complete(); return }
         if t >= LightScore.arrival, let arrived = onArrival { onArrival = nil; arrived() }
         // Follow the island as it opens, so the glow keeps to its edge.
-        if let pill = IslandController.shared?.lightPill {
+        if let pill = screen.flatMap({ IslandController.shared?.pill(on: $0) }) {
             base.pillW += (Float(pill.width) - base.pillW) * 0.2
             base.pillH += (Float(pill.height) - base.pillH) * 0.2
         }
@@ -1229,7 +1296,11 @@ final class LivingLight: NSObject {
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard self.run == mine, self.reaction != nil else { return }
                 self.slowFrames += failed ? 5 : 1
-                if self.slowFrames >= 5 { self.complete(); Plugins.shared.heldUp(p) }
+                if self.slowFrames >= 5 {
+                    // On every screen at once, so that it counts as one time.
+                    (Self.beside.contains { $0 === self } ? Self.shared : self).complete()
+                    Plugins.shared.heldUp(p)
+                }
             } }
         }
     }
@@ -1252,9 +1323,17 @@ final class LivingLight: NSObject {
         p.setAccessibilityElement(false)
         p.contentView?.wantsLayer = true
         p.setFrame(screen.frame, display: false)
-        panel = p
+        panel = p; self.screen = screen
         return p
     }
+
+    #if TOOLS
+    /// Where it is drawing, and what the shader is told about that screen.
+    var drawing: (frame: CGRect, told: LightUniforms, sharp: CGFloat, reaction: LightScore.Reaction)? {
+        guard let panel, let reaction else { return nil }
+        return (panel.frame, base, strips.first?.contentsScale ?? 0, reaction)
+    }
+    #endif
 
     private func stopDrawing() {
         link?.invalidate(); link = nil
@@ -1266,16 +1345,23 @@ final class LivingLight: NSObject {
         reaction = nil; cableShown = nil
     }
 
-    /// Takes everything down. Nothing of this is left running.
+    /// Takes everything down, on every screen. Nothing of this is left running.
     func finish() {
+        if self === Self.shared { for light in Self.beside { light.leave() } }
+        leave()
+    }
+
+    /// Takes down this window only.
+    private func leave() {
         stopDrawing()
         cancelWait(); dim = false
         coveredAt = nil
-        panel?.orderOut(nil); panel = nil
+        panel?.orderOut(nil); panel = nil; screen = nil
         space?.hide()
+        Self.beside.removeAll { $0 === self }
     }
 
-    var isIdle: Bool { panel == nil && link == nil && strips.isEmpty }
+    var isIdle: Bool { panel == nil && link == nil && strips.isEmpty && (self !== Self.shared || Self.beside.isEmpty) }
 }
 
 extension Date {

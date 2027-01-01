@@ -142,8 +142,9 @@ struct Rule: Codable, Equatable, Identifiable {
     @discardableResult
     func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2) -> Bool {
         guard let r = matching(kind, value, ends: ends).first else { return false }
+        if Busy.shared.keeps(r) { return true }
         // A device with a rule of its own never gets the light for every device instead, even when the rule can't play now.
-        guard LivingLight.shared.hearsRules else { return kind == .device }
+        guard LivingLight.shared.hears(kind.asker) else { return kind == .device }
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
@@ -154,12 +155,16 @@ struct Rule: Codable, Equatable, Identifiable {
 
     /// Waits up to three seconds for whatever is on screen to end.
     private func attempt(_ r: Rule, side: Float, tries: Int) {
+        if Busy.shared.keeps(r) { waiting.remove(r.id); return }          // a call began meanwhile
         // It may have been turned off, changed or deleted while it waited.
-        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hearsRules else { waiting.remove(r.id); return }
+        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hears(r.when.kind.asker) else { waiting.remove(r.id); return }
         if LivingLight.shared.play(now, side: side) { waiting.remove(r.id); note(r.id); return }
         guard tries > 1 else { waiting.remove(r.id); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, tries: tries - 1) } }
     }
+
+    /// One that waited for a call to end.
+    func playLate(_ r: Rule) { if waiting.insert(r.id).inserted { attempt(r, side: 2, tries: 10) } }
 
     /// A network adapter brings a network too, a little later. A rule for the adapter speaks for both.
     var deviceJustPlayed: Bool { (0..<6).contains(Date().timeIntervalSince(deviceAt)) }

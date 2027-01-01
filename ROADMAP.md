@@ -41,6 +41,13 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Opening several effects at once adds all of them
 - [x] Settings that VoiceOver can read out
 
+**0.1.2**
+
+- [x] [Quiet](docs/quiet.md) during calls, and between two hours of the day, both off until you turn them on
+- [x] [The screen you want](docs/displays.md): the Mac's own, the one in use, or every one
+- [x] On a screen without a notch the light melts into the top edge, where there used to be a bright bar
+- [x] Added effects can tell whether there's a notch
+
 ## What we want
 
 ### Next: tried on real hardware

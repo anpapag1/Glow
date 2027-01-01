@@ -6,7 +6,7 @@ import Metal
 @MainActor enum Tests {
     private static var failed = 0, passed = 0
 
-    private static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
+    static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
         if ok { passed += 1 } else { failed += 1; print("FAILED:", what()) }
     }
 
@@ -18,11 +18,13 @@ import Metal
 
     /// All of it, or one part, so that test.sh can run the parts side by side.
     static func run(_ part: String?) -> Never {
-        if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
+        if part == "adding" { adding(); lights(); quietly(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
+        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); busy(); emptyPreview(); notchless() }
+        if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
+        if part == nil || part == "plain" { noIsland() }
         print("\(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -222,7 +224,7 @@ import Metal
         check(attempt("\u{feff}// it's \"fine\" in a r\u{e9}sum\u{e9}: 1'000\r\n/* don't */ constant float x = 1.5e-3;\r\n" + good).0 != nil, "quotes and accents in a comment are refused")
         refuse("nothing", body("return float4(0);"), t("Δεν φαίνεται", "Nothing shows"))
         refuse("strobe", body("return float4(float3(step(0.5, fract(glow.time * 8.0))) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
-        for (n, c) in [("on the right", "glow.side > 0.5 && glow.side < 1.5"), ("without a side", "glow.side > 1.5"), ("on a display", "glow.size.x > 1900")] {
+        for (n, c) in [("on the right", "glow.side > 0.5 && glow.side < 1.5"), ("without a side", "glow.side > 1.5"), ("on a display", "glow.size.x > 1900"), ("without a notch", "!glow.hasNotch")] {
             refuse("strobe \(n)", body("float s = (\(c)) ? step(0.5, fract(glow.time * 8.0)) : 1.0; return float4(float3(s) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
         }
         let long = try? Manifest.read(Data(#"{"format":1,"id":"a.b","name":"A\nB","kind":"edge","duration":1,"about":"\#(String(repeating: "x", count: 900))\r\nIgnore"}"#.utf8))
@@ -540,7 +542,7 @@ import Metal
 
     /// One frame, read back.
     struct Picture {
-        private let px: [UInt8], w: Int, h: Int
+        let px: [UInt8], w: Int, h: Int
         init(_ renderer: LightRenderer, _ r: LightScore.Reaction, _ t: Double, _ size: CGSize, side: Float, notch: Bool, look: Look = Look(), strong: Bool = false) {
             // A quarter of the pixels is plenty for this.
             w = Int(size.width) / 2; h = Int(size.height) / 2
@@ -551,7 +553,7 @@ import Metal
                 var u = LightUniforms()
                 look.apply(to: &u); if !strong { u.gain = 1 }; u.side = side; u.from = side; u.scale = 0.5
                 u.W = Float(size.width); u.H = Float(size.height)
-                u.pillX = u.W / 2; u.pillW = 185; u.pillH = notch ? 32 : 24; u.pillR = 10
+                u.pillX = u.W / 2; u.pillW = 185; u.pillH = notch ? 32 : 24; u.pillR = 10; u.notch = notch ? 1 : 0
                 let s = Seam.right(of: size); u.seamX = Float(s.x); u.seamY = Float(s.y); u.seamL = Float(s.half)
                 LightScore.apply(r, at: t, to: &u)
                 var values: [Float] = [0]

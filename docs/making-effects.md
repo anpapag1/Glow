@@ -36,11 +36,12 @@ It's the [Metal Shading Language](https://developer.apple.com/metal/Metal-Shadin
 | | |
 |---|---|
 | `size` | the screen, in points |
-| `notch`, `notchSize` | the middle of the notch and its size (without a notch, the top middle) |
+| `notch`, `notchSize` | the middle of the notch and its size (without a notch, a place of 185 by 24 at the top middle) |
 | `time`, `duration` | seconds since it began, and how long it lasts |
 | `progress` | the same, from 0 to 1 |
 | `side` | where the cable is: 0 left, 1 right, 2 when Glow can't tell |
 | `leaving` | true when something was pulled out |
+| `hasNotch` | false on a screen without a notch. Nothing hides what you draw there then, so leave the shape out and start from the edge |
 
 **`kit`, a few helpers**
 
@@ -109,7 +110,7 @@ Before accepting an effect Glow draws it where nobody sees it. It says no when:
 - outside comments it has anything but plain ASCII, a raw string (`R"…"`) or a `'` inside a number, which could hide an `#include`. Text in
   quotes can't have `/`, `\`, `'` or `@` in it either. A mistake in lines joined with `\` is reported at the first of them.
 
-The flashing is looked for on a MacBook's screen with the cable on either side, and on a display. This finds mistakes; someone who sets
+The flashing is looked for on a MacBook's screen with the cable on either side, and on a display without a notch. This finds mistakes; someone who sets
 out to hide flashing from it could, so add effects from people you trust.
 
 If one still holds up the graphics card while it plays, Glow stops it. After the third time it stays off, until its files change or you

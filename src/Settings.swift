@@ -107,7 +107,6 @@ private struct GeneralPage: View {
     @AppStorage("intensity") private var intensity = 1.0
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
-    @AppStorage("quietFullScreen") private var quiet = true
 
     var body: some View {
         VStack(spacing: 14) {
@@ -131,8 +130,7 @@ private struct GeneralPage: View {
             Panel {
                 SwitchRow(title: t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), note: t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), on: $out)
                 PanelLine()
-                SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
-                PanelLine()
+                ScreensRow()
                 LoginRow()
             }
             HStack {
@@ -141,6 +139,41 @@ private struct GeneralPage: View {
                     .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
+    }
+}
+
+/// Only there when there is something to choose, or something that was chosen earlier.
+private struct ScreensRow: View {
+    @AppStorage(P.screensKey) private var choice = Screens.Choice.own
+    @State private var several = Screens.connected.count > 1
+    private let builtin = Screens.hasBuiltin
+
+    var body: some View {
+        Group {
+            if several || choice != .own {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Το φως εμφανίζεται", "Show the light on")).font(.system(size: 13))
+                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker(t("Το φως εμφανίζεται", "Show the light on"), selection: $choice) {
+                        Text(builtin ? t("Στην οθόνη του Mac", "The Mac's own screen") : t("Στην κύρια οθόνη", "The main screen")).tag(Screens.Choice.own)
+                        Text(t("Στην οθόνη σε χρήση", "The screen in use")).tag(Screens.Choice.pointer)
+                        Text(t("Σε όλες τις οθόνες", "Every screen")).tag(Screens.Choice.all)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .frame(minHeight: 54)
+                PanelLine()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in several = Screens.connected.count > 1 }
+    }
+
+    private var note: String {
+        choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
+            : t("Για συνδέσεις, μπαταρία και κανόνες", "For connections, battery and rules")
     }
 }
 
@@ -229,7 +262,7 @@ private struct Welcome: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, rules, effects, general
+    case wake, connections, battery, rules, effects, quiet, general
 
     var title: String {
         switch self {
@@ -238,6 +271,7 @@ private enum Page: String, CaseIterable {
         case .battery: t("Μπαταρία", "Battery")
         case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
+        case .quiet: t("Ησυχία", "Quiet")
         case .general: t("Γενικά", "General")
         }
     }
@@ -248,6 +282,7 @@ private enum Page: String, CaseIterable {
         case .battery: "battery.75percent"
         case .rules: "bolt.fill"
         case .effects: "sparkles"
+        case .quiet: "moon.fill"
         case .general: "gearshape"
         }
     }
@@ -295,6 +330,7 @@ struct SettingsView: View {
                         case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
+                        case .quiet: QuietPage()
                         case .general: GeneralPage()
                         } }
                     }
@@ -351,6 +387,7 @@ struct SettingsView: View {
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
         case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
+        case .quiet: t("Πότε το Glow δεν παίζει.", "When Glow holds back.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
         }
     }
@@ -448,7 +485,7 @@ struct SettingsView: View {
     #if TOOLS
     /// Saves a picture of the window without putting it on screen. `-page general` picks the page.
     func snapshot(to path: String) {
-        PreviewStage.shared.posing = true
+        PreviewStage.shared.posing = true; PreviewStage.shared.notched = P.bool("notch", true)
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
         Plugins.shared.loadNow()
         let w = make(), view = w.contentView!

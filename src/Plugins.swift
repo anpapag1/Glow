@@ -236,7 +236,7 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
         fragment float4 pluginFragment(V in [[stage_in]], constant U& u [[buffer(0)]], constant float* v [[buffer(1)]]) {
           float2 p=in.p.xy/u.scale+float2(u.ox,u.oy);
           Glow g; g.size=float2(u.W,u.H); g.notch=float2(u.pillX,u.pillY+u.pillH*0.5); g.notchSize=float2(u.pillW,u.pillH);
-          g.time=u.t; g.duration=u.length; g.progress=saturate(u.t/u.length); g.side=u.from; g.leaving=u.leaving>0.5;
+          g.time=u.t; g.duration=u.length; g.progress=saturate(u.t/u.length); g.side=u.from; g.leaving=u.leaving>0.5; g.hasNotch=u.notch>0.5;
           Controls my; \(fill)
           float4 c=effect(p,g,my);
           if(!all(isfinite(c))) c=float4(0.0);
@@ -263,6 +263,7 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
       float progress;     // the same, from 0 to 1
       float side;         // where the cable is: 0 left, 1 right, 2 not known
       bool leaving;       // something was pulled out, not plugged in
+      bool hasNotch;      // whether the screen really has one
     };
     namespace kit {
       static float random(float n){ return fract(sin(n)*43758.5453); }
@@ -291,7 +292,7 @@ enum Inspector {
     /// Its level, if it's fit to be shown.
     static func check(_ p: Plugin) throws -> Float {
         guard let device = LightRenderer.gpu, let queue = device.makeCommandQueue(), let pipe = p.pipelines[.bgra8Unorm] else { throw Problem("Αυτό το Mac δεν έχει Metal.", "This Mac has no Metal.") }
-        let mac = CGSize(width: 1512, height: 982), wake = p.manifest.kind == .wake
+        let mac = CGSize(width: 1512, height: 982), display = CGSize(width: 1920, height: 1080), wake = p.manifest.kind == .wake
         var kept: [String: MTLTexture] = [:]
         func texture(_ w: Int, _ h: Int) throws -> MTLTexture {
             if let t = kept["\(w)x\(h)"] { return t }
@@ -301,7 +302,7 @@ enum Inspector {
             kept["\(w)x\(h)"] = made
             return made
         }
-        struct Moment { var time: Double, out = false, values: [Float], side: Float = 0, size: CGSize }
+        struct Moment { var time: Double, out = false, values: [Float], side: Float = 0, notch = true, size: CGSize }
         /// Draws parts of the screen and says how many milliseconds the GPU took.
         func draw(_ m: Moment, _ parts: [CGRect], _ scale: Double) throws -> Double {
             guard let b = queue.makeCommandBuffer() else { throw Problem("Η κάρτα γραφικών δεν απαντά.", "The graphics card doesn't answer.") }
@@ -310,6 +311,7 @@ enum Inspector {
                 u.gain = 1; u.scale = Float(scale); u.W = Float(m.size.width); u.H = Float(m.size.height)
                 u.ox = Float(part.minX); u.oy = Float(part.minY); u.side = m.side; u.from = m.side
                 u.pillX = u.W / 2; u.pillW = 185; u.pillH = 32; u.pillR = 10
+                if !m.notch { u.notch = 0; u.pillW = 0; u.pillH = 0 }
                 LightScore.apply(.custom(p, out: m.out), at: m.time, to: &u)
                 LightRenderer.encode(u, pipe, m.values, into: try texture(Int((part.width * scale).rounded()), Int(part.height * scale)), b)
             }
@@ -346,6 +348,7 @@ enum Inspector {
                 let time = p.duration(out: out) * part
                 for values in ends { try weigh(Moment(time: time, out: out, values: values, size: mac), p.strips(mac), scale) }
                 for side in [Float(1), 2] { try weigh(Moment(time: time, out: out, values: plain, side: side, size: mac), p.strips(mac), scale) }
+                try weigh(Moment(time: time, out: out, values: plain, side: 2, notch: false, size: display), p.strips(display), scale)
                 try weigh(Moment(time: time, out: out, values: plain, size: small), [CGRect(origin: .zero, size: small)], 0.8)
             }
         }
@@ -353,7 +356,7 @@ enum Inspector {
         // What it looks like, all the way through.
         // At the other places a cable can be and on another display it's the same light, unless the effect asks where it is.
         let w = 192, tiles = 8, whole = CGRect(origin: .zero, size: mac)
-        let takes: [(values: [Float], size: CGSize, side: Float)] = ends.map { ($0, mac, 0) } + [(plain, mac, 1), (plain, mac, 2), (plain, CGSize(width: 1920, height: 1080), 2)]
+        let takes: [(values: [Float], size: CGSize, side: Float)] = ends.map { ($0, mac, 0) } + [(plain, mac, 1), (plain, mac, 2), (plain, display, 2)]
         var level: Float = 1
         for out in ways {
             for (n, take) in takes.enumerated() {
@@ -364,7 +367,7 @@ enum Inspector {
                 let tracks = wake ? 4 : 3
                 var film = [[Double]](repeating: [], count: tiles * tiles * tracks), fullest = 0.0, brightest = 0
                 for time in stride(from: 0, to: p.duration(out: out), by: 1.0 / 60) {
-                    _ = try draw(Moment(time: time, out: out, values: values, side: take.side, size: take.size), [CGRect(origin: .zero, size: take.size)], sharp)
+                    _ = try draw(Moment(time: time, out: out, values: values, side: take.side, notch: take.size == mac, size: take.size), [CGRect(origin: .zero, size: take.size)], sharp)
                     seen.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, seen.width, seen.height), mipmapLevel: 0)
                     var sums = [Int](repeating: 0, count: tiles * tiles * 4), total = 0
                     px.withUnsafeBufferPointer { b in

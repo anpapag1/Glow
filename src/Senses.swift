@@ -13,10 +13,18 @@ import SystemConfiguration
     private var camera: Camera?, microphone: Microphone?, wifi: Reach?, internet: Reach?, vpn: VPN?
     private var sound: Sound?, lowPower: MacState?, heat: MacState?, capsLock: CapsLock?
     private var timer: Timer?, since = Date()
+    private(set) var forCalls = false
+    /// Some app is using the camera or the microphone, as far as anyone here is listening.
+    var inUse: Bool {
+        #if TOOLS
+        if Tools.inCall { return true }
+        #endif
+        return camera?.on == true || microphone?.on == true
+    }
 
     /// Turns on what the rules need and turns off the rest. Call it again when they change.
     func listen() {
-        listening = true
+        listening = true; forCalls = P.quietCalls
         let kinds = Set(Rules.shared.all.filter(\.on).map(\.when.kind))
         func hear(_ kind: When.Kind) -> @MainActor (Bool) -> Void {
             { on in
@@ -25,8 +33,10 @@ import SystemConfiguration
                 Rules.shared.happened(kind, ends: !on)
             }
         }
-        if kinds.contains(.camera) { camera = camera ?? Camera(hear(.camera)) } else { camera = nil }
-        if kinds.contains(.microphone) { microphone = microphone ?? Microphone(hear(.microphone)) } else { microphone = nil }
+        /// One listener does for the rules and for staying quiet in a call.
+        func use(_ kind: When.Kind) -> @MainActor (Bool) -> Void { { on in hear(kind)(on); Busy.shared.callChanged() } }
+        if forCalls || kinds.contains(.camera) { camera = camera ?? Camera(use(.camera)) } else { camera = nil }
+        if forCalls || kinds.contains(.microphone) { microphone = microphone ?? Microphone(use(.microphone)) } else { microphone = nil }
         if kinds.contains(.wifi) { wifi = wifi ?? Reach(NWPathMonitor(requiredInterfaceType: .wifi), hear(.wifi)) } else { wifi = nil }
         if kinds.contains(.internet) { internet = internet ?? Reach(NWPathMonitor(), hear(.internet)) } else { internet = nil }
         if kinds.contains(.lowpower) { lowPower = lowPower ?? .lowPower(hear(.lowpower)) } else { lowPower = nil }
@@ -342,8 +352,15 @@ private func soundMoved(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioObjec
     deinit { for var h in heard { AudioObjectRemovePropertyListener(h.id, &h.address, microphoneChanged, nil) } }
 }
 
+extension Settled { var current: Bool? { known } }
+extension Camera { var on: Bool? { state.current } }
+extension Microphone { fileprivate var on: Bool? { state.current } }
+
 #if TOOLS
 extension Senses {
+    /// Who is listening to the camera and the microphone, if anyone.
+    var ears: [ObjectIdentifier?] { [camera.map { ObjectIdentifier($0) }, microphone.map { ObjectIdentifier($0) }] }
+
     /// What each sense says now, for checking by hand.
     static func list() {
         let camera = Camera { _ in }, microphone = Microphone { _ in }, wifi = Reach(NWPathMonitor(requiredInterfaceType: .wifi)) { _ in }, internet = Reach(NWPathMonitor()) { _ in }, vpn = VPN { _ in }
@@ -355,9 +372,6 @@ extension Senses {
         print("sound goes to:", Headphones.output() ?? "unknown", "of", Headphones.outputs().map(\.name))
     }
 }
-extension Settled { var current: Bool? { known } }
-extension Camera { var on: Bool? { state.current } }
-extension Microphone { fileprivate var on: Bool? { state.current } }
 extension Reach { var on: Bool? { state.current } }
 extension VPN { var on: Bool? { state.current } }
 extension MacState { var on: Bool? { state.current } }

@@ -2,9 +2,10 @@
 // For checking Glow by hand; not in the app itself. None of these draws on the screen.
 //   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding (needs an empty GLOW_EFFECTS)
 //   --render <folder>  four moments of every effect, as pictures
+//   --screens <folder> a few effects on made-up displays beside a Mac, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
-//   --snapshot <png>   the settings window, as a picture
+//   --snapshot <png>   the settings window, as a picture; with -notch NO as on a Mac without one
 //   --timings          when each effect is first seen, at its brightest, and gone
 //   --reach            how far from the edges each effect goes, and what it costs the graphics card
 //   --watch <id>       for ten seconds, when that app shows and hides its window, and what it costs to know
@@ -23,6 +24,7 @@ import Metal
         }
         if arguments.contains("--test") { Tests.run(value("--test")) }
         if let dir = value("--render") { renderFrames(to: dir); exit(0) }
+        if let dir = value("--screens") { Tests.pictures(of: dir); exit(0) }
         if let dir = value("--film") { Pictures.film(value("--group") ?? "wake", to: dir); exit(0) }
         if let path = value("--banner") { Pictures.banner(to: path, icon: "assets/Glow.icns"); exit(0) }
         if let path = value("--aurora") { render(.wake(.aurora), at: 0.62, size: CGSize(width: 1440, height: 960), alone: true, to: path); exit(0) }
@@ -40,7 +42,7 @@ import Metal
         if arguments.contains("--list") { list(); exit(0) }
     }
 
-    static var unseen = false
+    static var unseen = false, inCall = false
 
     private static func cost() -> Never {
         let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
@@ -117,6 +119,7 @@ import Metal
         print("battery:", batteryReading().map { "\($0)" } ?? "none")
         print("power comes in by:", ChargePort.current().map { "\($0)" } ?? "nothing")
         if let c = IslandController.shared { print("full screen now:", c.fullscreenForLight) }
+        print("the light plays on:", Screens.quiet() ? "nothing now" : Screens.now().map(\.localizedName).joined(separator: ", "), "(\(P.showOn))")
     }
 }
 
@@ -128,15 +131,15 @@ import Metal
     }
 }
 
-@MainActor func render(_ r: LightScore.Reaction, at t: Double, size: CGSize = CGSize(width: 1512, height: 982), scale: Int = 1, alone: Bool = false, to path: String) {
+@MainActor func render(_ r: LightScore.Reaction, at t: Double, size: CGSize = CGSize(width: 1512, height: 982), scale: Int = 1, side: Float = 0, pill: CGRect? = nil, alone: Bool = false, to path: String) {
     let w = Int(size.width) * scale, h = Int(size.height) * scale
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
     d.usage = .renderTarget; d.storageMode = .shared
     guard let renderer = LightRenderer(format: .bgra8Unorm), let tex = renderer.device.makeTexture(descriptor: d), let b = renderer.queue.makeCommandBuffer() else { return }
     var u = LightUniforms()
-    u.gain = 1; u.scale = Float(scale); u.side = 0
+    u.gain = 1; u.scale = Float(scale); u.side = side; u.from = side
     u.W = Float(size.width); u.H = Float(size.height)
-    u.pillX = u.W / 2; u.pillW = 185; u.pillH = 32; u.pillR = 10
+    u.pillX = u.W / 2; u.pillW = 185; u.pillH = Float(pill?.height ?? 32); u.pillR = 10
     let s = Seam.right(of: size); u.seamX = Float(s.x); u.seamY = Float(s.y); u.seamL = Float(s.half)
     LightScore.apply(r, at: t, to: &u)
     renderer.encode(u, into: tex, b); b.commit(); b.waitUntilCompleted()

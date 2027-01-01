@@ -39,20 +39,17 @@ enum LockCards {
     static let shared: IslandController? = IslandController()
     /// The Mac's own screen, or else the one with the menu bar. None while a closed Mac has nothing connected.
     var lightScreen: NSScreen? {
-        let all = NSScreen.screens
+        let all = Screens.connected
         return all.first { $0.safeAreaInsets.top > 0 } ?? all.first { CGDisplayIsBuiltin(Self.displayID($0)) != 0 } ?? all.first
     }
-    var lightPill: CGRect {
-        guard let s = lightScreen else { return .zero }
-        let h = s.safeAreaInsets.top
-        var w: CGFloat = 185, mid = s.frame.midX
-        if h > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
-            w = r.minX - l.maxX; mid = (l.maxX + r.minX) / 2
-        }
-        let height = h > 0 ? h : 24
-        return CGRect(x: mid - w / 2, y: s.frame.maxY - height, width: w, height: height)
+    static func hasNotch(_ screen: NSScreen) -> Bool { screen.safeAreaInsets.top > 0 }
+    func pill(on s: NSScreen) -> CGRect {
+        Screens.pill(in: s.frame, top: s.safeAreaInsets.top, left: s.auxiliaryTopLeftArea?.width, right: s.auxiliaryTopRightArea?.width)
     }
-    var quietForLight: Bool { LockCards.isLocked || LockCards.isAway || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// Nobody would see it, or something fills the screen.
+    var hiddenForLight: Bool { LockCards.isLocked || LockCards.isAway || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// For whatever plays by itself and means nothing later; see Busy for the rest.
+    var quietForLight: Bool { hiddenForLight || Busy.shared.answer(.passing) != .play }
     var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
     /// True too when there is no screen at all.
     var displayAsleep: Bool { lightScreen.map { CGDisplayIsAsleep(Self.displayID($0)) != 0 } ?? true }
@@ -98,7 +95,10 @@ func onACPower() -> Bool? {
         item.button?.image = menuBarIcon()
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+            MainActor.assumeIsolated {
+                Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                if Senses.shared.forCalls != P.quietCalls { Senses.shared.listen() }
+            }
         })
         Pause.shared.check()
         NSApp.mainMenu = keys()
@@ -151,7 +151,7 @@ func onACPower() -> Bool? {
             }
         })
         add(.default, NSApplication.didChangeScreenParametersNotification) {
-            for light in [LivingLight.shared, .lock, .far] { light.screensChanged() }
+            for light in [LivingLight.shared, .lock, .far] + LivingLight.beside { light.screensChanged() }
         }
 
         let source = IOPSNotificationCreateRunLoopSource({ _ in
@@ -184,6 +184,7 @@ func onACPower() -> Bool? {
         }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
+            if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
             let waits = NSMenu()
             for (title, tag) in [(t("Για 1 ώρα", "For 1 hour"), 1), (t("Μέχρι το πρωί", "Until morning"), 2), (t("Μέχρι να τα ανάψω", "Until I turn them on"), 0)] {
                 let i = waits.addItem(withTitle: title, action: #selector(pause), keyEquivalent: "")

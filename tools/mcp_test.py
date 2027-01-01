@@ -1,5 +1,5 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
-import base64, json, os, subprocess, sys
+import base64, datetime, json, os, subprocess, sys
 
 glow = sys.argv[1]
 server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -65,6 +65,12 @@ check("plays test.rain" in call("get_settings")[1], "a refused change changes so
 check("its own effect" in call("customise", card="usb-stick", reset=True)[1], "putting a card back")
 ok, text, _ = call("change_settings", cards={"bluetooth": False}, wake_effect="aurora")
 check(ok and "off bluetooth" in text and "wake_effect: aurora" in text, f"changing settings: {text}")
+check("show_on: own" in text, "the screen it plays on, before anyone chooses")
+ok, text, _ = call("change_settings", show_on="all")
+check(ok and "show_on: all" in text and "show_on: all" in call("get_settings")[1], f"choosing the screens: {text}")
+refused("a screen there isn't", "own, pointer, all", "change_settings", show_on="left")
+check(tools["change_settings"]["inputSchema"]["properties"]["show_on"]["enum"] == ["own", "pointer", "all"], "the screens to choose from")
+call("change_settings", show_on="own")
 refused("a wrong switch", "true or false", "change_settings", wake="yes")
 refused("half a change", "no card", "change_settings", wake_effect="neon", cards={"toaster": True})
 check("wake_effect: aurora" in call("get_settings")[1], "a change that was refused was made in part")
@@ -72,6 +78,18 @@ refused("too strong", "from 0.4", "change_settings", strength=50)
 refused("nothing", "Nothing", "change_settings")
 refused("an edge effect for waking", "waking", "change_settings", wake_effect="test.rain")
 call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
+text = call("get_settings")[1]
+check("quiet_during_calls: false" in text and "quiet_hours: false" in text, f"quiet before anyone asked for it: {text}")
+ok, text, _ = call("change_settings", quiet_during_calls=True, quiet_hours=True, quiet_from="9:05", quiet_to="17:30")
+check(ok and all(s in text for s in ["quiet_during_calls: true", "quiet_hours: true", "quiet_from: 09:05", "quiet_to: 17:30"]), f"quiet hours: {text}")
+refused("an hour that doesn't exist", "22:00", "change_settings", quiet_from="25:00")
+refused("quiet hours with nothing in them", "same", "change_settings", quiet_to="09:05")
+check("quiet_to: 17:30" in call("get_settings")[1], "quiet hours that were refused are kept")
+now = datetime.datetime.now(); hour = datetime.timedelta(hours=1)
+call("change_settings", quiet_from=f"{now - hour:%H:%M}", quiet_to=f"{now + hour:%H:%M}")
+refused("playing in the quiet hours", "quiet_hours", "play", card="bluetooth")
+check("quiet now, until" in call("get_settings")[1], "it doesn't say that it's quiet")
+call("change_settings", quiet_during_calls=False, quiet_hours=False, quiet_from="22:00", quiet_to="07:00")
 ok, text, _ = call("rule_options")
 check(ok and "Open apps:" in text and "--signal" in text, "what rules can wait for")
 ok, text, _ = call("set_rule", kind="signal", value="build-done", name="Build")
