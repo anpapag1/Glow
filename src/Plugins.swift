@@ -261,8 +261,13 @@ enum Inspector {
     /// How many times a check waits a quarter of a second for other programs to leave the card some room.
     static let patience = 24
     static var busy: Problem { Problem("Η κάρτα γραφικών έχει πολλή δουλειά αυτή τη στιγμή, οπότε το εφέ δεν μπορεί να ελεγχθεί. Δοκίμασε ξανά σε λίγο.", "The graphics card is busy right now, so the effect can't be checked. Try again in a while.") }
-    /// Whether the card was slow even with nothing to draw, more often than not.
-    static func crowded(_ ms: [Double]) -> Bool { ms.sorted()[ms.count / 2] > slowest / 8 }
+    /// Whether a flat colour took a good part of what an effect may, more often than not.
+    static func crowded(_ flat: [Double], _ most: Double) -> Bool { flat.sorted()[flat.count / 2] > most / 5 }
+    /// The least an effect can do.
+    private static let flat: MTLRenderPipelineState? = LightRenderer.gpu.flatMap { d in
+        guard let l = try? d.makeLibrary(source: LightRenderer.head + "\nfragment float4 flatFragment(V in [[stage_in]]) { return float4(0.1); }", options: nil) else { return nil }
+        return try? LightRenderer.pipeline(d, l, "flatFragment", .bgra8Unorm)
+    }
 
     /// Its level, if it's fit to be shown.
     static func check(_ p: Plugin) throws -> Float {
@@ -279,7 +284,7 @@ enum Inspector {
         }
         struct Moment { var time: Double, out = false, values: [Float], side: Float = 0, size: CGSize }
         /// Draws parts of the screen and says how many milliseconds the GPU took.
-        func draw(_ m: Moment, _ parts: [CGRect], _ scale: Double) throws -> Double {
+        func draw(_ m: Moment, _ parts: [CGRect], _ scale: Double, with other: MTLRenderPipelineState? = nil) throws -> Double {
             guard let b = queue.makeCommandBuffer() else { throw Problem("Η κάρτα γραφικών δεν απαντά.", "The graphics card doesn't answer.") }
             for part in parts {
                 var u = LightUniforms()
@@ -287,7 +292,7 @@ enum Inspector {
                 u.ox = Float(part.minX); u.oy = Float(part.minY); u.side = m.side; u.from = m.side
                 u.pillX = u.W / 2; u.pillW = 185; u.pillH = 32; u.pillR = 10
                 LightScore.apply(.custom(p, out: m.out), at: m.time, to: &u)
-                LightRenderer.encode(u, pipe, m.values, into: try texture(Int((part.width * scale).rounded()), Int(part.height * scale)), b)
+                LightRenderer.encode(u, other ?? pipe, m.values, into: try texture(Int((part.width * scale).rounded()), Int(part.height * scale)), b)
             }
             let done = DispatchSemaphore(value: 0)
             b.addCompletedHandler { _ in done.signal() }
@@ -297,23 +302,14 @@ enum Inspector {
             }
             return (b.gpuEndTime - b.gpuStartTime) * 1000
         }
-        /// What the card takes for next to nothing. Most of that is other programs' work, if it has any.
-        func nothing() throws -> Double {
-            guard let b = queue.makeCommandBuffer() else { throw Problem("Η κάρτα γραφικών δεν απαντά.", "The graphics card doesn't answer.") }
-            let pass = MTLRenderPassDescriptor()                // only wiping a few pixels; the effect itself may be what's slow
-            pass.colorAttachments[0].texture = try texture(32, 32); pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
-            b.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
-            b.commit(); b.waitUntilCompleted()
-            return (b.gpuEndTime - b.gpuStartTime) * 1000
-        }
         var waits = 0
         /// A handful of pixels first, then more, so that something endless or very heavy is caught while it is still small.
         func weigh(_ m: Moment, _ parts: [CGRect], _ scale: Double) throws {
             for (share, most) in [(0.02, slowest / 2), (0.1, slowest / 2), (1.0, slowest)] {
                 var ms = Double.infinity                     // the best of a few: an idle card starts slowly
                 for _ in 0..<5 where ms > most { ms = min(ms, try draw(m, parts, scale * share)) }
-                // While a film is being exported, say, everything looks heavy. That says nothing about the effect.
-                while ms > most, try crowded((0..<5).map { _ in try nothing() }) {
+                // While a film is being exported, say, everything looks heavy: a flat colour over the same pixels too.
+                while ms > most, let flat, try crowded((0..<5).map { _ in try draw(m, parts, scale * share, with: flat) }, most) {
                     guard waits < patience else { throw busy }
                     waits += 1
                     Thread.sleep(forTimeInterval: 0.25)

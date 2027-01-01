@@ -19,6 +19,7 @@ struct Look: Codable, Equatable {
 
     var effect: String?                                  // nil is the card's own; else another card's id, or a plugin's key
     var colours: [Tone] = []                             // none keeps the effect's own; the second is for the far end
+    var own: Bool?                                       // true keeps those when a palette is on, false takes the palette; else see `painted`
     var strength = 1.0, speed = 1.0
     var controls: [String: [String: [Double]]] = [:]     // by plugin, then by control
 
@@ -28,6 +29,7 @@ struct Look: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         effect = try c.decodeIfPresent(String.self, forKey: .effect)
         colours = Array(try c.decodeIfPresent([Tone].self, forKey: .colours)?.prefix(2) ?? [])
+        own = try c.decodeIfPresent(Bool.self, forKey: .own)
         strength = (try c.decodeIfPresent(Double.self, forKey: .strength) ?? 1).kept(in: Self.strengths)
         speed = (try c.decodeIfPresent(Double.self, forKey: .speed) ?? 1).kept(in: Self.speeds)
         controls = try c.decodeIfPresent([String: [String: [Double]]].self, forKey: .controls) ?? [:]
@@ -84,16 +86,18 @@ extension Comparable {
 @MainActor struct Shown {
     var reaction: LightScore.Reaction, look: Look
 
+    private init(_ id: String, _ reaction: LightScore.Reaction, _ look: Look) { self.reaction = reaction; self.look = look.painted(id, reaction) }
+
     /// `own` is what the card plays when nobody has picked something else, or when that is gone.
     static func of(_ id: String, _ own: LightScore.Reaction, out: Bool = false) -> Shown {
         let look = Looks.shared[id]
-        guard let pick = look.effect else { return Shown(reaction: own, look: look) }
+        guard let pick = look.effect else { return Shown(id, own, look) }
         if let p = Plugins.shared.plugin(pick), p.manifest.kind == .edge, !out || p.manifest.leaving != nil {
-            return Shown(reaction: .custom(p, out: out), look: look)
+            return Shown(id, .custom(p, out: out), look)
         }
         if let card = Effect.card(pick) {
-            return Shown(reaction: out ? (card.either ? nil : card.out) ?? own : card.into, look: look)
+            return Shown(id, out ? (card.either ? nil : card.out) ?? own : card.into, look)
         }
-        return Shown(reaction: own, look: look)
+        return Shown(id, own, look)
     }
 }

@@ -43,8 +43,8 @@ app sends to its maker is up to that app.
 | `list_effects`, `read_effect` | What there is, and how it's made |
 | `check_effect` | Tries an effect and gives back a picture of six moments of it. Nothing is added or shown on the screen |
 | `save_effect` | Adds it. One with the same id is only replaced when asked, and the old one goes to the Bin |
-| `customise` | What a card plays, and its colours, strength, speed and controls |
-| `get_settings`, `change_settings` | Everything on the settings pages except Open at login, with [which screen](displays.md) plays and the battery's levels |
+| `customise` | What a card plays, and its colours, strength, speed and controls. `follow_palette` gives it the palette's colours or keeps them off |
+| `get_settings`, `change_settings` | Everything on the settings pages except Open at login, with [which screen](displays.md) plays, the battery's levels and the [palette](palettes.md) |
 | `rule_options`, `set_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens |
 | `send_signal`, `clear_signal` | Sets off the rules that wait for a signal, and ends the ones that play until they are answered |
 | `timer` | Starts, lengthens or stops [the timer](timer.md), or says how much is left |

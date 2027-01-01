@@ -96,6 +96,9 @@ can choose other levels, and Full can be the limit you charge to. An Apple mouse
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
 preview follows as you go.
 
+**All of it in your colours:** pick a palette, or the accent colour of your Mac, and every effect takes it at once. Red for a very low
+battery stays red. [How palettes work](docs/palettes.md).
+
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
@@ -112,7 +115,8 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
 
-**Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
+**Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Six come with Glow, from Fireflies to
+Frost.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
 [An example](#ask-an-ai).

@@ -55,8 +55,8 @@ import Metal
         unseen = true
         let light = LivingLight.shared
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-        light.prepare(); wait(1.5)
-        for (name, r) in [("bluetooth", LightScore.Reaction.pair), ("usb", .usb(kind: .device, out: false)), ("charger", .plugIn), ("wake, silk", .wake(.silk))] {
+        Plugins.shared.loadNow(); light.prepare(); wait(1.5)
+        for (name, r) in [("bluetooth", LightScore.Reaction.pair), ("usb", .usb(kind: .device, out: false)), ("charger", .plugIn), ("wake, silk", .wake(.silk))] + Plugins.shared.all.map({ ($0.manifest.name, .custom($0, out: false)) }) {
             let before = usage(), end = Date().addingTimeInterval(LightScore.duration(r) / P.speed + 0.3)
             var most = 0.0, frames = 0
             light.play(r)

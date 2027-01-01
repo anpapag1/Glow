@@ -102,7 +102,7 @@ extension P {
 
     /// The card's colour, warmer towards the end.
     static func tone(_ left: Double, _ length: Double) -> Tone {
-        let look = Looks.shared[Effect.timer.id]
+        let look = Shown.of(Effect.timer.id, Effect.timer.into).look      // in the palette too
         let own = look.colours.first ?? look.effect.flatMap { pick in Plugins.shared.plugin(pick)?.manifest.tone ?? Effect.card(pick).map { Tone($0.tint) } } ?? Tone(Effect.timer.tint)
         let k = 0.65 * Countdown.warmth(left: left, length: length)
         return Tone(own.r + (1 - own.r) * k, own.g + (0.58 - own.g) * k, own.b + (0.26 - own.b) * k)
