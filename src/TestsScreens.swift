@@ -153,6 +153,10 @@ extension Tests {
         check(!Screens.quiet() && usb() && on == [own.frame], "a film on the display: it plays on \(on)")
         set(.pointer, [own, left], pointer: CGPoint(x: -900, y: 500), full: [2])
         check(Screens.quiet(), "a film on the screen in use")
+        // Waking up and a second display's light play on the Mac's own screen, whatever the choice.
+        check(!Screens.quiet(own: true), "a film on the screen in use holds back what plays on the Mac's own")
+        set(.all, [own, left], full: [1])
+        check(Screens.quiet(own: true) && !Screens.quiet(), "a film on the Mac's own screen doesn't hold back what only plays there")
         set(.own, [own, left], full: [1])
         check(Screens.quiet(), "a film on the Mac's own screen, when only that one is used")
         set(.own, [own, left], full: [2])

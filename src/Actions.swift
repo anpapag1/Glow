@@ -162,7 +162,7 @@ extension Problem: CustomLocalizedStringResourceConvertible {
         try needsOn(P.livingLight)
         guard let e = Effect.any(id) else { throw Problem("Αυτό το εφέ δεν υπάρχει πια στο Glow.", "This effect is no longer in Glow.") }
         for _ in 0..<10 {
-            guard LivingLight.shared.hearsRules else { return false }
+            guard LivingLight.shared.hears(.passing, own: e.onOwnScreen) else { return false }
             if LivingLight.shared.isIdle {
                 e.play()
                 if !LivingLight.shared.isIdle { return true }          // else the shaders aren't ready yet

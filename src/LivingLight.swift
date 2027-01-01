@@ -1062,7 +1062,7 @@ final class LivingLight: NSObject {
     }
 
     /// Whether a rule may play now, leaving aside what is on screen.
-    func hears(_ who: Quiet.Asker) -> Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && !Screens.quiet(for: who) }
+    func hears(_ who: Quiet.Asker, own: Bool = false) -> Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && !Screens.quiet(for: who, own: own) }
     /// The same for anything that isn't a rule.
     var hearsRules: Bool { hears(.passing) }
 
