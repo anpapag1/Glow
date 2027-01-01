@@ -89,6 +89,8 @@ every one. [How that works](docs/displays.md).
 can choose other levels, and Full can be the limit you charge to. An Apple mouse, keyboard or trackpad gets a light of its own at 15%.
 [More about the battery](docs/battery.md).
 
+**With a notch or without:** the light runs into the notch. On a Mac or a display that has none, it melts into the top edge instead.
+
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
 
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
