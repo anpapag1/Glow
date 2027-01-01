@@ -40,7 +40,7 @@ import Metal
         if arguments.contains("--list") { list(); exit(0) }
     }
 
-    static var unseen = false
+    static var unseen = false, inCall = false
 
     private static func cost() -> Never {
         let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()

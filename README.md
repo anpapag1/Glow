@@ -100,6 +100,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
 
+**Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
+A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
+
 **Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
 
 ---

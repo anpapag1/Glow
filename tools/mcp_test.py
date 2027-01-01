@@ -1,5 +1,5 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
-import base64, json, os, subprocess, sys
+import base64, datetime, json, os, subprocess, sys
 
 glow = sys.argv[1]
 server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -72,6 +72,18 @@ refused("too strong", "from 0.4", "change_settings", strength=50)
 refused("nothing", "Nothing", "change_settings")
 refused("an edge effect for waking", "waking", "change_settings", wake_effect="test.rain")
 call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
+text = call("get_settings")[1]
+check("quiet_during_calls: false" in text and "quiet_hours: false" in text, f"quiet before anyone asked for it: {text}")
+ok, text, _ = call("change_settings", quiet_during_calls=True, quiet_hours=True, quiet_from="9:05", quiet_to="17:30")
+check(ok and all(s in text for s in ["quiet_during_calls: true", "quiet_hours: true", "quiet_from: 09:05", "quiet_to: 17:30"]), f"quiet hours: {text}")
+refused("an hour that doesn't exist", "22:00", "change_settings", quiet_from="25:00")
+refused("quiet hours with nothing in them", "same", "change_settings", quiet_to="09:05")
+check("quiet_to: 17:30" in call("get_settings")[1], "quiet hours that were refused are kept")
+now = datetime.datetime.now(); hour = datetime.timedelta(hours=1)
+call("change_settings", quiet_from=f"{now - hour:%H:%M}", quiet_to=f"{now + hour:%H:%M}")
+refused("playing in the quiet hours", "quiet_hours", "play", card="bluetooth")
+check("quiet now, until" in call("get_settings")[1], "it doesn't say that it's quiet")
+call("change_settings", quiet_during_calls=False, quiet_hours=False, quiet_from="22:00", quiet_to="07:00")
 ok, text, _ = call("rule_options")
 check(ok and "Open apps:" in text and "--signal" in text, "what rules can wait for")
 ok, text, _ = call("set_rule", kind="signal", value="build-done", name="Build")

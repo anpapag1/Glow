@@ -6,7 +6,7 @@ import Metal
 @MainActor enum Tests {
     private static var failed = 0, passed = 0
 
-    private static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
+    static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
         if ok { passed += 1 } else { failed += 1; print("FAILED:", what()) }
     }
 
@@ -18,9 +18,9 @@ import Metal
 
     /// All of it, or one part, so that test.sh can run the parts side by side.
     static func run(_ part: String?) -> Never {
-        if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
+        if part == "adding" { adding(); quietly(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
+        if rules { battery(); seams(); settings(); looks(); manifests(); rules_(); busy(); emptyPreview() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")

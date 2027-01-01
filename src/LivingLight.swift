@@ -821,6 +821,7 @@ final class LivingLight: NSObject {
     func powerChanged(plugged: Bool, showBattery: @escaping @MainActor () -> Void) {
         let already = Self.lock.dim          // the charger moved again while the last light was on black
         Self.lock.cancelWait()
+        if plugged { remember("livingLightPower") }
         if !plugged, !P.outLight { Self.lock.finish(); showBattery(); return }
         if let c = IslandController.shared {
             let locked = LockCards.isLocked
@@ -829,7 +830,7 @@ final class LivingLight: NSObject {
             let asleep = c.displayAsleep
             let dark = already || (P.livingLightDark && (asleep || Self.lock.litByCharger))
             if locked || dark || asleep {
-                if P.livingLightLocked, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
+                if P.livingLightLocked, Busy.shared.answer(.passing) == .play, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
                 else { Self.lock.finish() }                      // never leave the black up
                 if !locked { showBattery() }
                 return
@@ -970,6 +971,9 @@ final class LivingLight: NSObject {
         }
     }
 
+    /// While Glow is quiet nothing asks for the side, but pulling the cable out later has to come from the right one.
+    private func remember(_ id: String) { if Busy.shared.answer(.passing) != .play { _ = side(for: id, out: false) } }
+
     /// Plays what a card has been set to. `own` is its own effect.
     @discardableResult
     func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil) -> Bool {
@@ -992,13 +996,16 @@ final class LivingLight: NSObject {
             // A hub brings several devices at once: don't start over for each, only for something more telling.
             replacing = leaving == out ? kind.rawValue > current.rawValue : current != .network || kind == .network
         }
+        if !out { remember(Effect.key(kind)) }
         guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
         if let side { usbSide = side }
         if show(Effect.key(kind), .usb(kind: kind, out: out), out: out), !Self.gentle { cableShown = (kind, out) }
     }
 
     /// Whether a rule may play now, leaving aside what is on screen.
-    var hearsRules: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && IslandController.shared?.quietForLight == false }
+    func hears(_ who: Quiet.Asker) -> Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && IslandController.shared?.hiddenForLight == false && Busy.shared.answer(who) == .play }
+    /// The same for anything that isn't a rule.
+    var hearsRules: Bool { hears(.passing) }
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
     func play(_ r: Rule, side: Float) -> Bool {
@@ -1010,8 +1017,10 @@ final class LivingLight: NSObject {
 
     /// The battery is low or full. False if it can't be seen now and is worth another try.
     func battery(_ n: BatteryNews) -> Bool {
-        guard P.livingLight, P.bool(n.key, true) else { return true }
-        guard let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return false }
+        // In the quiet hours it counts as shown, even on a locked Mac, or it would come in the morning.
+        let may = Busy.shared.answer(n == .full ? .lasting : .warning)
+        guard P.livingLight, P.bool(n.key, true), may != .drop else { return true }
+        guard may == .play, let c = IslandController.shared, !c.hiddenForLight, coveredAt == nil, panel == nil else { return false }
         guard n == .full, let port = ChargePort.current() else { return show(n.key, .battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
         return show(n.key, .charged(magSafe: port == .magSafe))

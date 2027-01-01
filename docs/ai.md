@@ -47,7 +47,7 @@ app sends to its maker is up to that app.
 | `get_settings`, `change_settings` | Everything on the settings pages except Open at login |
 | `rule_options`, `set_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens |
 | `send_signal` | Sets off the rules that wait for a signal |
-| `play` | Plays an effect once on your screen |
+| `play` | Plays an effect once on your screen, unless Glow is [staying quiet](quiet.md) |
 
 What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects,
 and a rule can only pick from Glow's own list of things to wait for: it never runs anything.

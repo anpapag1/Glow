@@ -50,7 +50,10 @@ enum LockCards {
         let height = h > 0 ? h : 24
         return CGRect(x: mid - w / 2, y: s.frame.maxY - height, width: w, height: height)
     }
-    var quietForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// Nobody would see it, or something fills the screen.
+    var hiddenForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// For whatever plays by itself and means nothing later; see Busy for the rest.
+    var quietForLight: Bool { hiddenForLight || Busy.shared.answer(.passing) != .play }
     var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
     /// True too when there is no screen at all.
     var displayAsleep: Bool { lightScreen.map { CGDisplayIsAsleep(Self.displayID($0)) != 0 } ?? true }
@@ -95,7 +98,10 @@ func onACPower() -> Bool? {
         item.button?.image = menuBarIcon()
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+            MainActor.assumeIsolated {
+                Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                if Senses.shared.forCalls != P.quietCalls { Senses.shared.listen() }
+            }
         })
         Pause.shared.check()
         NSApp.mainMenu = keys()
@@ -171,6 +177,7 @@ func onACPower() -> Bool? {
         }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
+            if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
             let waits = NSMenu()
             for (title, tag) in [(t("Για 1 ώρα", "For 1 hour"), 1), (t("Μέχρι το πρωί", "Until morning"), 2), (t("Μέχρι να τα ανάψω", "Until I turn them on"), 0)] {
                 let i = waits.addItem(withTitle: title, action: #selector(pause), keyEquivalent: "")
