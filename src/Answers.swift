@@ -83,7 +83,7 @@ struct Waits {
     /// Call it when the settings or the rules change.
     func check() {
         guard waiting else { return }
-        if P.livingLight { waits.keep(Rules.shared.all) } else { waits.stop() }
+        if P.livingLight { waits.keep(Rules.shared.parts) } else { waits.stop() }
         plan()
     }
 

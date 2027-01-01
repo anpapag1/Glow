@@ -25,7 +25,7 @@ import SystemConfiguration
     /// Turns on what the rules need and turns off the rest. Call it again when they change.
     func listen() {
         listening = true; forCalls = P.quietCalls
-        let kinds = Set(Rules.shared.all.filter(\.on).map(\.when.kind))
+        let kinds = Set(Rules.shared.parts.filter(\.on).map(\.when.kind))
         func hear(_ kind: When.Kind) -> @MainActor (Bool) -> Void {
             { on in
                 // Networks and cameras drop out in sleep and come back by themselves.
@@ -52,12 +52,12 @@ import SystemConfiguration
         if kinds.contains(.app) { apps = apps ?? Apps { Rules.shared.happened(.app, $0, ends: $1) } } else { apps = nil }
         if kinds.contains(.window) {
             windows = windows ?? Windows { Rules.shared.happened(.window, $0, ends: $1) }
-            windows?.listen(Set(Rules.shared.all.filter { $0.on && $0.when.kind == .window }.map(\.when.value)))
+            windows?.listen(Set(Rules.shared.parts.filter { $0.on && $0.when.kind == .window }.map(\.when.value)))
         } else { windows = nil }
         if kinds.contains(.front) { front = front ?? Front { Rules.shared.happened(.front, $0, ends: $1) } } else { front = nil }
         if kinds.contains(.shortcut) {
             shortcuts = shortcuts ?? Shortcuts { Rules.shared.happened(.shortcut, $0) }
-            shortcuts?.listen(Set(Rules.shared.all.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
+            shortcuts?.listen(Set(Rules.shared.parts.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
         } else { shortcuts = nil }
         Breaks.shared.listen()
         plan()
@@ -87,7 +87,7 @@ import SystemConfiguration
 
     private func plan() {
         timer?.invalidate(); timer = nil
-        guard let next = Self.next(Rules.shared.all.filter { $0.when.kind != .every }, after: Date(), since: since) else { return }
+        guard let next = Self.next(Rules.shared.parts.filter { $0.when.kind != .every }, after: Date(), since: since) else { return }
         let t = Timer(fire: next.at, interval: 0, repeats: false) { _ in
             MainActor.assumeIsolated {
                 // Late means that the Mac was asleep; then the moment has passed.
@@ -357,6 +357,31 @@ extension Settled { var current: Bool? { known } }
 extension Camera { var on: Bool? { state.current } }
 extension Microphone { fileprivate var on: Bool? { state.current } }
 
+extension Reach { fileprivate var on: Bool? { state.current } }
+extension VPN { fileprivate var on: Bool? { state.current } }
+extension MacState { fileprivate var on: Bool? { state.current } }
+extension CapsLock { fileprivate var on: Bool? { state.current } }
+
+extension Senses {
+    /// Whether it is so right now, as far as anyone can tell.
+    func says(_ w: When) -> Bool? {
+        let on: Bool? = switch w.kind {
+        case .camera: camera?.on
+        case .microphone: microphone?.on
+        case .wifi: wifi?.on
+        case .internet: internet?.on
+        case .vpn: vpn?.on
+        case .lowpower: lowPower?.on
+        case .heat: heat?.on
+        case .capslock: capsLock?.on
+        case .app: NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == w.value }
+        case .front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == w.value
+        default: nil
+        }
+        return on.map { $0 != w.ends }
+    }
+}
+
 #if TOOLS
 extension Senses {
     /// Who is listening to the camera and the microphone, if anyone.
@@ -373,8 +398,4 @@ extension Senses {
         print("sound goes to:", Headphones.output() ?? "unknown", "of", Headphones.outputs().map(\.name))
     }
 }
-extension Reach { var on: Bool? { state.current } }
-extension VPN { var on: Bool? { state.current } }
-extension MacState { var on: Bool? { state.current } }
-extension CapsLock { var on: Bool? { state.current } }
 #endif

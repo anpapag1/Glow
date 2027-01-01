@@ -123,7 +123,7 @@ struct BreakCount {
     func listen() {
         if paused, P.livingLight { count.wake(at: Self.now) }
         paused = !P.livingLight
-        count.follow(Rules.shared.all.compactMap { r in
+        count.follow(Rules.shared.parts.compactMap { r in
             guard !paused, r.on, r.when.kind == .every, let n = Int(r.when.value), n > 0 else { return nil }
             return BreakCount.Turn(id: r.id, step: Double(n) * 60, rests: r.when.afterAway)
         }, at: Self.now)
@@ -140,7 +140,7 @@ struct BreakCount {
 
     func played(_ r: Rule) { if r.when.kind == .every { count.played(r.id, at: Self.now) } }
     /// The rule that played in the last few minutes, and can come again.
-    var offer: Rule? { count.offered(at: Self.now).flatMap(Rules.shared.rule) }
+    var offer: Rule? { count.offered(at: Self.now).flatMap(Rules.shared.every) }
     func later() { count.snooze(at: Self.now); plan() }
 
     private func plan() {
@@ -155,7 +155,7 @@ struct BreakCount {
 
     private func check() {
         for id in count.check(at: Self.now, Self.reading) {
-            if let r = Rules.shared.rule(id), Rules.shared.happened(.every, r.when.value, only: id) { break }
+            if let r = Rules.shared.every(id), Rules.shared.happened(.every, r.when.value, only: id) { break }
         }
         plan()
     }

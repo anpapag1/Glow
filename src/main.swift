@@ -88,6 +88,7 @@ func onACPower() -> Bool? {
         Senses.shared.listen()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
+        Charger.shared.changed()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
         Wired.shared.watch { if !Rules.shared.deviceJustPlayed { LivingLight.shared.cable(.network, out: $0) } }
 
@@ -123,7 +124,7 @@ func onACPower() -> Bool? {
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
             if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
         }
-        add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke() }
+        add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke(); Updates.shared.check() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
         for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Pause.shared.check(); Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
@@ -142,7 +143,7 @@ func onACPower() -> Bool? {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 MainActor.assumeIsolated {
                     self.told = false
-                    Looks.shared.reload(); Rules.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                    Looks.shared.reload(); Rules.shared.reload(); Board.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
                 }
             }
         }
@@ -161,6 +162,7 @@ func onACPower() -> Bool? {
 
         let source = IOPSNotificationCreateRunLoopSource({ _ in
             MainActor.assumeIsolated {
+                Charger.shared.changed()
                 if let now = onACPower(), now != SystemModel.shared.plugged {
                     SystemModel.shared.plugged = now
                     LivingLight.shared.powerChanged(plugged: now) {}
@@ -174,6 +176,7 @@ func onACPower() -> Bool? {
         // If an action in Shortcuts started Glow, or a file that someone opened is already showing, that waits for the next time.
         if !P.bool("welcomed", false) { Actions.unlessCalled { if SettingsWindow.shared.window != nil { return }; P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) } }
         ready = true; Actions.launched = true
+        Updates.shared.check()
         if !waiting.isEmpty { let all = waiting; waiting = []; DispatchQueue.main.async { Importer.shared.open(all) } }
     }
 
@@ -190,6 +193,7 @@ func onACPower() -> Bool? {
         }
         if Answers.shared.waiting { add(t("Σταμάτα τις υπενθυμίσεις", "Stop reminding me"), #selector(answered)) }
         if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
+        if let v = Updates.shared.news { add(Updates.fromHomebrew() ? t("Νέα έκδοση \(v): αντιγραφή εντολής", "New version \(v): copy the command") : t("Νέα έκδοση \(v)…", "New version \(v)…"), #selector(update)) }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
@@ -219,6 +223,7 @@ func onACPower() -> Bool? {
     @objc func settings() { SettingsWindow.shared.show() }
     @objc func customizeLast() { if let id = LivingLight.last?.id { SettingsWindow.shared.show(card: id) } }
     @objc func pause(_ i: NSMenuItem) { Pause.shared.start(until: i.tag == 1 ? Date().addingTimeInterval(3600) : i.tag == 2 ? Pause.morning(after: Date()) : nil) }
+    @objc func update() { if let v = Updates.shared.news { Updates.get(v) } }
     @objc func remindLater() { Breaks.shared.later() }
     @objc func resume() { Pause.shared.end() }
     @objc func answered() { Answers.shared.stop() }

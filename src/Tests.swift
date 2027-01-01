@@ -20,7 +20,7 @@ import Metal
     static func run(_ part: String?) -> Never {
         if part == "adding" { adding(); lights(); quietly(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); breaks(); emptyPreview(); notchless(); agents() }
+        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); breaks(); emptyPreview(); notchless(); agents(); tabs(); updates() }
         if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
@@ -324,7 +324,7 @@ import Metal
         Looks.shared[card].effect = "plugin:glow.tide"
         if case .custom(let p, let leaving) = Shown.of(card, out, out: true).reaction { check(p.id == "glow.tide" && leaving, "the wrong goodbye") } else { check(false, "a card doesn't play the plugin it was given") }
         Looks.shared[card].effect = "pairLight"
-        check(Shown.of(card, into).reaction == .pair && Shown.of(card, out, out: true).reaction == out, "a card doesn't play another card's effect")
+        check(Shown.of(card, into).reaction == .pair && Shown.of(card, out, out: true).reaction == .pair, "a card doesn't play another card's effect")
         Looks.shared[card].effect = "plugin:gone.away"
         check(Shown.of(card, into).reaction == into, "a plugin that is gone leaves its card with nothing")
         Looks.shared[card] = Look()
@@ -425,6 +425,13 @@ import Metal
         var px = [UInt8](repeating: 9, count: 256)
         tex.getBytes(&px, bytesPerRow: 32, from: MTLRegionMake2D(0, 0, 8, 8), mipmapLevel: 0)
         check(px.allSatisfy { $0 == 0 }, "an empty preview hides the desktop behind it (\(px[0]) \(px[1]) \(px[2]) \(px[3]))")
+        // Which sides a preview lights up, a little under the middle of the screen.
+        func lit(_ from: Float) -> [Bool] {
+            guard let data = stage.image(.plugIn, at: 0.4, from: from)?.dataProvider?.data as Data? else { return [] }
+            let w = PreviewStage.pixels.w, h = PreviewStage.pixels.h
+            return [0..<w / 8, (w - w / 8)..<w].map { xs in xs.contains { x in (h / 3..<h * 2 / 3).contains { y in data[(y * w + x) * 4 + 1] > 40 } } }
+        }
+        for (from, sides) in [(Float(0), [true, false]), (1, [false, true]), (2, [true, true])] { check(lit(from) == sides, "a preview from side \(from) lights \(lit(from))") }
         stage.unload()
     }
 

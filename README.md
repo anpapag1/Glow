@@ -51,6 +51,19 @@ A short welcome opens the first time, with a switch for opening Glow at login. A
 says what the last light was. To remove Glow, quit it and drag it to the Bin, or run `brew uninstall --cask glow`. Add `--zap` and your
 settings and added effects go too.
 
+### New versions
+
+Glow can tell you when there is one. It's off until you turn on **Tell me about new versions**, in the welcome or in **Settings ›
+General**. Then, when Glow opens or the Mac wakes up, and at most once a day, it sends one request to
+`https://api.github.com/repos/anpapag1/Glow/releases/latest`. **Check now** sends the same one when you press it, also with the switch
+off.
+
+The request says that it comes from "Glow", and nothing about you, your Mac or your version. GitHub sees your IP address, as any site
+does. Of the answer Glow keeps only the version's number.
+
+If it's newer than yours, the menu gets one more line, which copies the Homebrew command or opens the release's page. Glow downloads and
+installs nothing by itself.
+
 ---
 
 ## Overview
@@ -89,11 +102,13 @@ every one. [How that works](docs/displays.md).
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
 
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
-preview follows as you go.
+preview follows as you go. A cable on the left can look different from one on the right, and going in different from coming out.
+[Tabs and states](docs/tabs.md).
 
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
-Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
+Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md). Or write one as text, with
+conditions and states of your own: [the format](docs/advanced-rules.md).
 
 **Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
 answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
@@ -115,7 +130,8 @@ from the menu bar for an hour or until morning, and it comes back by itself.
 **Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
 A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
-**Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
+**Private:** it asks for no permissions, and all it saves is your settings, your rules and the effects you add. It doesn't go online unless
+you turn on **Tell me about new versions** or press **Check now**. [What that sends](#new-versions).
 
 ---
 
@@ -147,7 +163,7 @@ it can't read files, use the network or see your screen.
 
 ### Ask an AI
 
-Don't want to write code? In **Settings › More effects**, write what you'd like under **Make it with AI**, click **Copy prompt** and paste
+Don't want to write code? In **Settings › AI**, write what you'd like under **What should it make?**, click **Copy prompt** and paste
 it to an AI that can run commands on your Mac, such as Claude Code. This is the kind of thing you can ask for:
 
 > When Claude Code finishes, throw a cable out of each side of the screen with current running through it. Let it fall with gravity,
@@ -202,12 +218,15 @@ You need Xcode or its command line tools. There's no project file.
 | `src/LivingLight.swift` | The shader, the timing of each effect (`LightScore`) and the windows they're drawn in |
 | `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift` | Noticing that something happened |
 | `src/Effect.swift` | The list of effects, and what each card plays |
-| `src/Settings.swift`, `Customizer.swift`, `Parts.swift` | The settings window and what its pages are made of |
+| `src/Settings.swift`, `TabPages.swift`, `Customizer.swift`, `Parts.swift` | The settings window and what its pages are made of |
+| `src/Triggers.swift`, `Board.swift` | What sets a light off and the states it has, and the tabs they're shown in |
 | `src/Preview.swift` | The live previews in the settings |
 | `src/Pause.swift` | Switching the effects off for a while |
+| `src/Updates.swift` | Asking GitHub if there is a new version |
 | `src/Look.swift` | How someone has changed an effect |
 | `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
 | `src/Rules.swift`, `Senses.swift`, `Watchers.swift`, `RulesPage.swift` | Playing an effect when something else happens |
+| `src/Steps.swift`, `StepsPage.swift` | Rules written as text: reading them, and the editor |
 | `src/MCP.swift` | The tools an AI uses, and the prompt to copy |
 | `effects/` | The ones that come with Glow, and the one new effects start from |
 | `src/Tests.swift` | What `test.sh` checks |

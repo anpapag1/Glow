@@ -8,7 +8,7 @@ My effect.gloweffect
 └── effect.metal    one function that says what colour each point of the screen is
 ```
 
-The quickest start is **Settings › More effects › New effect**. Glow makes a small one that already works and shows it in the Finder.
+The quickest start is **Settings › Effects › New effect**. Glow makes a small one that already works and shows it in the Finder.
 Open `effect.metal` in any text editor, change something and save: the preview in Settings follows. If there's a mistake, the same page
 tells you the line.
 
@@ -121,7 +121,7 @@ network or what's on the screen.
 
 ## Sharing
 
-Zip the folder and send it. To add one, people drop the folder on **Settings › More effects** or double-click it.
+Zip the folder and send it. To add one, people drop the folder on **Settings › Effects** or double-click it.
 
 If you'd like yours to come with Glow, open a pull request that adds it to [`effects/`](../effects), under a licence that allows it. The
 tests check it like the rest: `./test.sh`.

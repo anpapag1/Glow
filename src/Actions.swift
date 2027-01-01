@@ -200,7 +200,7 @@ extension Problem: CustomLocalizedStringResourceConvertible {
         IntentItemCollection(sections: groups.map { g in IntentItemSection("\(g.title)", items: g.choices.map { IntentItem($0) }) })
     }
 
-    private static func waiting(_ rules: [Rule]) -> [Rule] { rules.filter { $0.on && $0.when.kind == .signal } }
+    private static func waiting(_ rules: [Rule]) -> [Rule] { rules.flatMap(\.parts).filter { $0.on && $0.when.kind == .signal } }
 
     /// Any name that a signal can have, so that a shortcut can be made before its rule.
     static func signal(_ name: String, _ rules: [Rule]) -> SignalChoice? {

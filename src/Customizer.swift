@@ -23,24 +23,16 @@ let palettes: [(name: String, tones: [Tone])] = [
 
 // MARK: - One effect
 
+/// A way of waking up, which always plays itself.
 struct CustomizerPage: View {
     let card: Effect
     @ObservedObject private var looks = Looks.shared
-    @ObservedObject private var plugins = Plugins.shared
-
-    private var look: Binding<Look> { Binding(get: { looks[card.id] }, set: { looks[card.id] = $0 }) }
-
-    /// The plugin that plays, if one does.
-    private var plugin: Plugin? {
-        if case .custom(let p, _) = card.shown.into { return p }
-        return nil
-    }
 
     var body: some View {
         VStack(spacing: 14) {
             Panel {
-                EffectPreview(effect: card, playing: true).id(card.shown.into.isWake ? card.id : looks[card.id].effect ?? "")
-                    .frame(width: 340).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                EffectPreview(effect: card, playing: true)
+                    .frame(maxWidth: 400).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                 PanelLine()
                 HStack {
@@ -50,7 +42,30 @@ struct CustomizerPage: View {
                 }
                 .controlSize(.small).frame(height: 42)
             }
-            if !card.into.isWake { choice }
+            LookEditor(id: card.id, own: card.into, ownName: card.title, poster: card.poster, marker: nil)
+        }
+    }
+}
+
+/// Which effect plays, its colours, strength, speed and controls, for whatever keeps its look under `id`.
+struct LookEditor: View {
+    let id: String, own: LightScore.Reaction, ownName: String, poster: Double
+    var needs = 1                        // the states it has to have; one with fewer is there but can't be picked
+    let marker: String?                  // what says "its own effect" here; nothing is enough where there is nothing else to fall back on
+    @ObservedObject private var looks = Looks.shared
+    @ObservedObject private var plugins = Plugins.shared
+
+    private var look: Binding<Look> { Binding(get: { looks[id] }, set: { looks[id] = $0 }) }
+
+    /// The plugin that plays, if one does.
+    private var plugin: Plugin? {
+        if case .custom(let p, _) = own { return p }
+        return looks[id].effect.flatMap(plugins.plugin)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if !own.isWake { choice }
             Panel {
                 colours
                 PanelLine()
@@ -74,43 +89,42 @@ struct CustomizerPage: View {
     private var choice: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(t("Εφέ", "Effect")).font(.system(size: 13, weight: .semibold))
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    thumb(nil, card.title, card)
-                    ForEach(plugins.edges) { thumb($0.key, $0.manifest.name, .plugin($0)) }
-                    ForEach(Effect.cards.filter { $0.id != card.id }) { thumb($0.id, $0.title, $0) }
-                }
-                .padding(2)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 10)], spacing: 10) {
+                thumb(marker, ownName, Effect(id: id + "?", title: ownName, note: "", tint: .white, poster: poster, into: own, out: nil))
+                ForEach(plugins.edges) { thumb($0.key, $0.manifest.name, .plugin($0)) }
+                ForEach(Effect.cards.filter { $0.into != own }) { thumb($0.id, Effect.names[$0.id] ?? $0.title, $0) }
             }
-            .scrollIndicators(.automatic)
         }
     }
 
     private func thumb(_ key: String?, _ title: String, _ effect: Effect) -> some View {
-        let picked = looks[card.id].effect == key || (key == nil && card.shown.into == card.into)
-        return Button { looks[card.id].effect = key } label: {
+        let now = looks[id].effect, gone = now.map { plugins.plugin($0) == nil && Effect.card($0) == nil } ?? true
+        let picked = key == marker ? gone : now == key, has = key == marker ? needs : Form.count(effect), few = has < needs
+        return Button { var l = looks[id]; if l.effect != key { l.effect = key; l.form = nil; looks[id] = l } } label: {
             VStack(spacing: 0) {
                 Thumb(effect: effect)
                 Text(title).font(.system(size: 11, weight: picked ? .semibold : .regular)).lineLimit(1).padding(.horizontal, 6).frame(height: 24)
             }
-            .frame(width: 118).background(Skin.card)
+            .background(Skin.card)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(picked ? Skin.accent : Skin.line, lineWidth: picked ? 2 : 1))
         }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(picked ? .isSelected : [])
+        .buttonStyle(.plain).saturation(few ? 0 : 1).opacity(few ? 0.35 : 1).disabled(few)
+        .help(few ? t("Έχει \(has) από τις \(needs) καταστάσεις που χρειάζονται εδώ. Μπορείς να το βάλεις σε μία κατάσταση μόνη της.", "It has \(has) of the \(needs) states needed here. You can still give it to a single state.") : "")
+        .accessibilityLabel(title).accessibilityAddTraits(picked ? .isSelected : [])
     }
 
     // MARK: colours
 
     private var colours: some View {
-        let now = looks[card.id].colours
+        let now = looks[id].colours
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(t("Χρώματα", "Colours")).font(.system(size: 13))
                 Spacer()
                 if let a = now.first {
-                    picker(t("Χρώμα κοντά στο καλώδιο", "Colour by the cable"), a) { looks[card.id].colours = [$0, now.last ?? $0] }
-                    picker(t("Χρώμα στην άλλη άκρη", "Colour at the far end"), now.last ?? a) { looks[card.id].colours = [a, $0] }
+                    picker(t("Χρώμα κοντά στο καλώδιο", "Colour by the cable"), a) { looks[id].colours = [$0, now.last ?? $0] }
+                    picker(t("Χρώμα στην άλλη άκρη", "Colour at the far end"), now.last ?? a) { looks[id].colours = [a, $0] }
                 }
             }
             .frame(height: 24)
@@ -128,7 +142,7 @@ struct CustomizerPage: View {
 
     private func swatch(_ name: String, _ tones: [Tone]?, _ picked: Bool) -> some View {
         let own = [Color(red: 0.1, green: 0.8, blue: 0.9), Color(red: 0.4, green: 0.4, blue: 1), Color(red: 1, green: 0.3, blue: 0.6), Color(red: 1, green: 0.6, blue: 0.2)]
-        return Button { looks[card.id].colours = tones ?? [] } label: {
+        return Button { looks[id].colours = tones ?? [] } label: {
             VStack(spacing: 5) {
                 RoundedRectangle(cornerRadius: 7).fill(LinearGradient(colors: tones?.map(\.color) ?? own, startPoint: .leading, endPoint: .trailing)).frame(height: 18)
                     .padding(4).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(picked ? Color.white.opacity(0.9) : .clear, lineWidth: 1.5))
@@ -152,7 +166,7 @@ struct CustomizerPage: View {
     }
 
     @ViewBuilder private func control(_ c: Manifest.Control, _ p: Plugin) -> some View {
-        let set = looks[card.id].controls[p.id]?[c.id], now = set?.count == c.start.count ? set! : c.start
+        let set = looks[id].controls[p.id]?[c.id], now = set?.count == c.start.count ? set! : c.start
         if c.color != nil {
             HStack { Text(c.name).font(.system(size: 13)); Spacer(); picker(c.name, Tone(now[0], now[1], now[2])) { keep([$0.r, $0.g, $0.b], c, p) } }.frame(height: 44)
         } else {
@@ -160,11 +174,11 @@ struct CustomizerPage: View {
         }
     }
 
-    private func keep(_ v: [Double], _ c: Manifest.Control, _ p: Plugin) { looks[card.id].controls[p.id, default: [:]][c.id] = v }
+    private func keep(_ v: [Double], _ c: Manifest.Control, _ p: Plugin) { looks[id].controls[p.id, default: [:]][c.id] = v }
 }
 
 /// Moves while the pointer is on it.
-private struct Thumb: View {
+struct Thumb: View {
     let effect: Effect
     @State private var over = false
     var body: some View { EffectPreview(effect: effect, playing: over, plain: true).onHover { over = $0 } }
@@ -173,16 +187,21 @@ private struct Thumb: View {
 // MARK: - The effects of others
 
 struct EffectsPage: View {
+    let open: (String) -> Void           // the page of a trigger
+    let ask: () -> Void                  // the page about AI
     @ObservedObject private var plugins = Plugins.shared
     @ObservedObject private var importer = Importer.shared
     @State private var aimed = false
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
+    private let columns = [GridItem(.adaptive(minimum: 220), spacing: 14)]
+    @ObservedObject private var looks = Looks.shared
+    @ObservedObject private var board = Board.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Button { Importer.shared.choose() } label: { Label(t("Προσθήκη…", "Add…"), systemImage: "plus") }
                 Button { Importer.shared.create() } label: { Label(t("Νέο εφέ", "New effect"), systemImage: "wand.and.stars") }
+                Button(action: ask) { Label(t("Με AI", "With AI"), systemImage: "sparkles") }
                 Button { Importer.shared.reveal() } label: { Label(t("Φάκελος", "Folder"), systemImage: "folder") }
                 Spacer()
                 Link(t("Οδηγός", "Guide"), destination: URL(string: "https://github.com/anpapag1/Glow/blob/main/docs/making-effects.md")!).font(.system(size: 12))
@@ -209,8 +228,14 @@ struct EffectsPage: View {
                 }
                 .newsBox()
             }
-            if !plugins.all.isEmpty { LazyVGrid(columns: columns, spacing: 14) { ForEach(plugins.all) { installed($0) } } }
-            AskAI()
+            if !plugins.all.isEmpty {
+                heading(t("Πρόσθετα", "Added"))
+                LazyVGrid(columns: columns, spacing: 14) { ForEach(plugins.all) { p in EffectTile(effect: .plugin(p), name: p.manifest.name, by: p.manifest.author, open: open) { options(p.folder, p.manifest.name) } } }
+            }
+            heading(t("Του Glow", "Glow's own"))
+            LazyVGrid(columns: columns, spacing: 14) { ForEach(Effect.cards) { e in EffectTile(effect: e, name: Effect.names[e.id] ?? e.title, by: nil, open: open) { EmptyView() } } }
+            heading(t("Για το ξύπνημα", "For waking up"))
+            LazyVGrid(columns: columns, spacing: 14) { ForEach(WakeStyle.allCases.map(Effect.wake)) { e in EffectTile(effect: e, name: e.title, by: nil, open: open) { EmptyView() } } }
             if !offers.isEmpty {
                 Text(t("Μαζί με το Glow", "Comes with Glow")).font(.system(size: 13, weight: .semibold)).padding(.top, 6)
                 Panel {
@@ -242,25 +267,7 @@ struct EffectsPage: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(aimed ? Skin.accent : Color.white.opacity(0.18), style: StrokeStyle(lineWidth: aimed ? 2 : 1, dash: [6, 5])))
     }
 
-    private func installed(_ p: Plugin) -> some View {
-        VStack(spacing: 0) {
-            Button { Effect.plugin(p).play() } label: { Thumb(effect: .plugin(p)).contentShape(Rectangle()) }
-                .buttonStyle(.plain).help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
-                .accessibilityLabel(t("Παίξε το εφέ \(p.manifest.name) στην οθόνη", "Play the \(p.manifest.name) effect on the screen"))
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.manifest.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text([p.manifest.kind == .wake ? t("Ξύπνημα", "Waking up") : t("Συνδέσεις και μπαταρία", "Connections and battery"), p.manifest.author].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                options(p.folder, p.manifest.name)
-            }
-            .padding(.horizontal, 12).frame(height: 50)
-        }
-        .background(Skin.card).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.line))
-    }
+    private func heading(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .semibold)).padding(.top, 6) }
 
     private func options(_ folder: URL, _ name: String) -> some View {
         Menu {
@@ -272,43 +279,100 @@ struct EffectsPage: View {
     }
 }
 
-/// Hands an AI everything it needs to make an effect or change a setting.
-private struct AskAI: View {
-    @State private var wish = ""
-    @State private var copied: String?
+/// One of the states an effect is drawn for, as it comes.
+struct Form {
+    let id: String, name: String, reaction: LightScore.Reaction, side: Float, poster: Double
+    var number = 0, out = false
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(t("Φτιάξ' το με AI", "Make it with AI"), systemImage: "wand.and.rays").font(.system(size: 13, weight: .semibold))
-            HStack(spacing: 10) {
-                TextField(t("Τι θέλεις; π.χ. βροχή από φως όταν βάζω USB", "What would you like? Say, a rain of light when I plug in a USB stick"), text: $wish)
-                    .textFieldStyle(.roundedBorder).font(.system(size: 12)).onSubmit(copyPrompt)
-                Button(action: copyPrompt) { Label(copied == "prompt" ? t("Αντιγράφηκε", "Copied") : t("Αντιγραφή prompt", "Copy prompt"), systemImage: copied == "prompt" ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(.borderedProminent).tint(Skin.accent)
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text(t("Κάνε επικόλληση σε όποιο AI θέλεις. Αν μπορεί να τρέχει εντολές στο Mac σου, φτιάχνει το εφέ, το βάζει στο Glow και αλλάζει ρυθμίσεις.",
-                       "Paste it to any AI. One that can run commands on your Mac makes the effect, adds it to Glow and changes settings too."))
-                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Menu {
-                    Button(t("Εντολή για το Claude Code", "Command for Claude Code")) { copy(MCP.claudeCode, "mcp") }
-                    Button(t("Ρύθμιση JSON για άλλες εφαρμογές", "JSON for other apps")) { copy(MCP.config, "mcp") }
-                } label: { Text(copied == "mcp" ? t("Αντιγράφηκε", "Copied") : t("Σύνδεση MCP", "Connect by MCP")) }
-                    .controlSize(.small).fixedSize()
+    /// Those of Glow's own are the states of what they were made for. Full is a state of charging too, but with another effect.
+    static func all(of e: Effect) -> [Form] {
+        if e.either, let other = e.out {
+            let sides = [("usb-left", t("USB-C αριστερά", "USB-C on the left")), ("usb-right", t("USB-C δεξιά", "USB-C on the right")), ("usb-both", t("USB-C, και από τις δύο πλευρές", "USB-C, on both sides"))]
+            return [Form(id: "magsafe", name: "MagSafe", reaction: e.into, side: 0, poster: e.poster)]
+                + sides.enumerated().map { Form(id: $1.0, name: $1.1, reaction: other, side: Float($0), poster: LightScore.duration(other) * 0.4, number: $0 + 1) }
+        }
+        if let tr = (Trigger.connections + [Trigger.current]).first(where: { $0.id == e.id }) {
+            return tr.halves.enumerated().filter { $1.event == e.id }.map { i, s in Form(id: s.id, name: s.title, reaction: s.own, side: s.side, poster: s.out ? LightScore.duration(s.own) * 0.4 : s.poster ?? e.poster, number: tr.number(i), out: s.out) }
+        }
+        if case .custom(let p, _) = e.into, !e.into.isWake {
+            return [("left", t("Μπήκε αριστερά", "In on the left"), t("Βγήκε από αριστερά", "Out on the left")), ("right", t("Μπήκε δεξιά", "In on the right"), t("Βγήκε από δεξιά", "Out on the right")), ("both", t("Μπήκε, και από τις δύο πλευρές", "In, on both sides"), t("Βγήκε, και από τις δύο πλευρές", "Out, on both sides"))].enumerated().flatMap { i, way in
+                [Form(id: way.0, name: way.1, reaction: e.into, side: Float(i), poster: p.poster, number: i)]
+                    + (e.out.map { [Form(id: way.0 + "-out", name: way.2, reaction: $0, side: Float(i), poster: LightScore.duration($0) * 0.4, number: i, out: true)] } ?? [])
             }
         }
-        .padding(14).background(Skin.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.accent.opacity(0.35)))
+        return [Form(id: "in", name: e.title, reaction: e.into, side: 2, poster: e.poster)]
     }
 
-    private func copyPrompt() { copy(MCP.prompt(wish), "prompt") }
+    /// How many states an effect has, leaving aside that each may go in and out.
+    static func count(_ e: Effect) -> Int { Set(all(of: e).map(\.number)).count }
 
-    private func copy(_ s: String, _ what: String) {
-        copyText(s)
-        copied = what
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if copied == what { copied = nil } }
+    /// Those to choose from for an effect that was picked. None for one that looks the same from everywhere.
+    @MainActor static func choices(_ pick: String?) -> [Form] {
+        guard let pick, let e = Plugins.shared.plugin(pick).map({ $0.manifest.kind == .edge ? Effect.plugin($0) : nil }) ?? Effect.card(pick) else { return [] }
+        let all = all(of: e)
+        return Set(all.map(\.number)).count > 1 ? all : []
     }
+    @MainActor static func at(_ number: Int, of pick: String) -> String? { choices(pick).first { $0.number == number && !$0.out }?.id }
+    /// On the way out it is the same one going out, if the effect has that.
+    @MainActor static func named(_ id: String?, of pick: String, out: Bool) -> Form? {
+        guard let id, case let all = choices(pick), let f = all.first(where: { $0.id == id }) else { return nil }
+        return out && !f.out ? all.first { $0.out && $0.number == f.number } ?? f : f
+    }
+}
+
+/// An effect in the library: its own states as numbers, where it plays, and a way to put it somewhere.
+private struct EffectTile<Options: View>: View {
+    let effect: Effect, name: String, by: String?      // whoever made it
+    let open: (String) -> Void
+    @ViewBuilder let options: Options
+    @ObservedObject private var looks = Looks.shared
+    @ObservedObject private var board = Board.shared
+    @State private var over = false
+    @State private var picked = 0
+
+    private var states: [Form] { Form.all(of: effect) }
+    /// The triggers in use that play it, in any of their states.
+    private var used: [Trigger] {
+        Trigger.all.filter { tr in
+            guard board.tab(of: tr.id) != nil, tr.isOn else { return false }
+            if tr.id == Trigger.wake { return Wakes.has(effect.id) }
+            return tr.halves.contains { s in !tr.isSilent(s) && { let p = looks.look(s.event, out: s.out, side: s.side).effect; return p == effect.id || (s.event == effect.id && (p == nil || p == Look.own)) }() }
+        }
+    }
+
+    var body: some View {
+        let s = states[min(picked, states.count - 1)], used = used, many = states.contains { $0.number > 0 }
+        VStack(spacing: 0) {
+            EffectPreview(effect: effect, playing: over, scene: Scene(id: "\(effect.id) \(picked)", reaction: s.reaction, look: Look(), from: s.side, poster: s.poster))
+                .overlay(alignment: .topLeading) { if states.count > 1 { Marks(halves: states.map { ($0.name, $0.number, $0.out) }, current: min(picked, states.count - 1), picked: picked, shown: over) { picked = $0 ?? picked }.padding(8) } }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).help(by.map { t("Από: \($0)", "By \($0)") } ?? "")
+                    if states.count > 1 { Text((many ? "\(s.number + 1) · " : "") + s.name).font(.system(size: 11)).lineLimit(1) }
+                    Text(used.isEmpty ? t("Δεν παίζει κάπου", "Not in use") : t("Παίζει σε: ", "Plays for: ") + used.map(\.title).joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                if effect.into.isWake {
+                    Toggle(name, isOn: Binding(get: { Wakes.has(effect.id) }, set: { _ in Wakes.toggle(effect.id) })).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Skin.accent)
+                } else {
+                    Menu(t("Βάλε σε", "Use for")) {
+                        ForEach(board.tabs) { tab in
+                            let inside = tab.cards.filter { $0 != Trigger.wake }.compactMap(Trigger.find)
+                            if !inside.isEmpty { Section(tab.title) { ForEach(inside) { tr in Button(tr.title) { use(tr) }.disabled(Form.count(effect) < tr.needs) } } }
+                        }
+                    }
+                    .controlSize(.small).fixedSize()
+                }
+                options
+            }
+            .padding(.horizontal, 12).frame(height: 64)
+        }
+        .background(Skin.card).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Skin.line))
+        .onHover { over = $0 }
+    }
+
+    private func use(_ tr: Trigger) { var l = looks[tr.id]; l.effect = tr.states.contains { $0.event == effect.id } ? nil : effect.id; l.form = nil; looks[tr.id] = l; open(tr.id) }
 }
 
 /// Brings effects in and says how it went.
@@ -345,8 +409,8 @@ private struct AskAI: View {
             self.busy = false
             switch result {
             case .success(let p):
-                let how = p.manifest.kind == .wake ? t("Θα το βρεις στο «Ξύπνημα».", "It's under “Waking up”.")
-                    : t("Διάλεξέ το από το κουμπί με τις ρυθμίσεις σε όποια κάρτα θες.", "Pick it with the sliders button on any card.")
+                let how = p.manifest.kind == .wake ? t("Βάλε το στο ξύπνημα με τον διακόπτη του.", "Its switch adds it to waking up.")
+                    : t("Με το «Βάλε σε» διαλέγεις πού παίζει.", "“Use for” picks where it plays.")
                 self.message = Message(text: t("Προστέθηκε το «\(p.manifest.name)». ", "Added “\(p.manifest.name)”. ") + how, bad: false)
             case .failure(let e): self.message = Message(text: e.text, bad: true)
             }

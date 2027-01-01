@@ -80,6 +80,8 @@ import SwiftUI
         let touch = Seam.right(of: Self.size)
         u.seamX = Float(touch.x); u.seamY = Float(touch.y); u.seamL = Float(touch.half)
         look.apply(to: &u); u.from = from
+        if from == 1 { if case .screen = reaction {} else { let far = Seam.left(of: Self.size); u.side = 1; u.seamX = Float(far.x) } }
+        if from == 2 { u.side = 2 }                              // up both sides, as on the real screen
         LightScore.apply(reaction, at: t, to: &u)
         var values: [Float] = [0]
         if case .custom(let p, _) = reaction { values = p.values(look) }
@@ -114,11 +116,14 @@ import SwiftUI
 /// would have it lay out the whole window each time, and that takes a whole processor core.
 private struct Moving: NSViewRepresentable {
     let effect: Effect, look: Look, from: Float
-    func makeNSView(context: Context) -> Stage { Stage(effect, look, from) }
-    func updateNSView(_ v: Stage, context: Context) { if v.effect.id != effect.id { v.restart() }; v.effect = effect; v.look = look; v.from = from }
+    var calm = false                     // one of many on the page
+    func makeNSView(context: Context) -> Stage { let s = Stage(effect, look, from); s.calm = calm; return s }
+    func updateNSView(_ v: Stage, context: Context) { if v.effect.id != effect.id { v.restart() }; v.calm = calm; v.effect = effect; v.look = look; v.from = from }
 
     final class Stage: NSView {
         var effect: Effect, look: Look, from: Float
+        var calm = false { didSet { if calm != oldValue { link?.preferredFrameRateRange = rate } } }
+        private var rate: CAFrameRateRange { calm ? CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30) : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) }
         private var began = CACurrentMediaTime()
         private var link: CADisplayLink?, watching: NSObjectProtocol?
         private var sent: CFTimeInterval?, turn = 0, blank = false        // when the frame still being drawn was sent
@@ -147,7 +152,7 @@ private struct Moving: NSViewRepresentable {
             watching = nil
             guard let window else { return }
             let l = displayLink(target: self, selector: #selector(tick))
-            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            l.preferredFrameRateRange = rate
             l.add(to: .main, forMode: .common)
             link = l
             // Behind another window nothing needs to move.
@@ -192,6 +197,8 @@ struct EffectPreview: View {
     let effect: Effect
     let playing: Bool
     var plain = false                    // as it comes, not as it has been set
+    var scene: Scene?                    // one state of a trigger, in place of all that
+    var calm = false
     @ObservedObject private var stage = PreviewStage.shared
     @ObservedObject private var looks = Looks.shared
     @ObservedObject private var plugins = Plugins.shared
@@ -199,13 +206,13 @@ struct EffectPreview: View {
     @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
 
     var body: some View {
-        let e = plain ? effect : effect.shown, look = plain ? Look() : looks[effect.id]
-        let from: Float = effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0
+        let e = scene?.effect ?? (plain ? effect : effect.shown), look = scene?.look ?? (plain ? Look() : looks[effect.id])
+        let from: Float = scene?.from ?? (effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0)
         return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if playing, !still, !stage.posing {
-                if stage.ready { Moving(effect: e, look: look, from: from) }
+                if stage.ready { Moving(effect: e, look: look, from: from, calm: calm) }
             } else if let image = stage.image(e.into, at: e.poster, look: look, from: from) {
                 Image(decorative: image, scale: 1).resizable().id(intensity)
             }

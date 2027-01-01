@@ -3,56 +3,6 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-private struct Card: View {
-    let effect: Effect
-    @AppStorage private var on: Bool
-    @State private var over = false
-    @State private var second = false
-
-    private let customize: () -> Void
-
-    init(_ effect: Effect, customize: @escaping () -> Void) {
-        self.effect = effect; self.customize = customize
-        _on = AppStorage(wrappedValue: true, effect.id)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                effect.play(second: second)                    // each click shows the other form
-                second.toggle()
-            } label: {
-                EffectPreview(effect: effect, playing: over)
-                    .saturation(on ? 1 : 0).opacity(on ? 1 : 0.45)
-                    .overlay(alignment: .bottomTrailing) { PlayHint().opacity(over ? 1 : 0) }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
-            .accessibilityLabel(t("Παίξε το εφέ \(effect.title) στην οθόνη", "Play the \(effect.title) effect on the screen"))
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(effect.title).font(.system(size: 13, weight: .semibold))
-                    Text(effect.note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                CustomizeButton(id: effect.id, title: effect.title, action: customize)
-                Toggle(effect.title, isOn: $on).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(effect.tint)
-            }
-            .padding(.horizontal, 12).frame(height: 50)
-        }
-        .background(Skin.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(over ? effect.tint.opacity(0.55) : Skin.line))
-        .onHover { over = $0 }
-        .animation(.easeOut(duration: 0.15), value: over)
-    }
-}
-
-private struct PlayHint: View {
-    var body: some View { Image(systemName: "play.fill").font(.system(size: 11)).foregroundStyle(.white.opacity(0.85)).padding(10).accessibilityHidden(true) }
-}
-
 /// Lit when the effect has been changed.
 struct CustomizeButton: View {
     let id: String, title: String, action: () -> Void
@@ -63,42 +13,6 @@ struct CustomizeButton: View {
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)") + (looks.isChanged(id) ? t(", αλλαγμένο", ", changed") : ""))
-    }
-}
-
-private struct WakeCard: View {
-    let effect: Effect
-    @Binding var chosen: String
-    let customize: () -> Void
-    @State private var over = false
-
-    var body: some View {
-        let gone = chosen != "rotate" && Effect.any(chosen) == nil          // a plugin that was taken away: silk plays instead
-        let picked = chosen == effect.id || chosen == "rotate" || (gone && effect.id == WakeStyle.silk.rawValue)
-        return VStack(spacing: 0) {
-            // Playing it doesn't pick it: that's the row below.
-            Button { effect.play() } label: { EffectPreview(effect: effect, playing: over).overlay(alignment: .bottomTrailing) { PlayHint().opacity(over ? 1 : 0) }.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .help(t("Κλικ για να παίξει στην οθόνη", "Click to play it on the screen"))
-                .accessibilityLabel(t("Παίξε το \(effect.title) στην οθόνη", "Play \(effect.title) on the screen"))
-            HStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: picked ? "checkmark.circle.fill" : "circle").foregroundStyle(picked ? effect.tint : .secondary)
-                Text(effect.title).fontWeight(.semibold).lineLimit(1)
-                Spacer()
-            }
-            .font(.system(size: 13)).padding(.leading, 12).frame(height: 36)
-            .contentShape(Rectangle()).onTapGesture { chosen = effect.id }
-            .accessibilityElement(children: .ignore).accessibilityLabel(effect.title)
-            .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton).accessibilityAction { chosen = effect.id }
-            CustomizeButton(id: effect.id, title: effect.title, action: customize).padding(.trailing, 8)
-            }
-        }
-        .background(Skin.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(picked ? effect.tint.opacity(0.8) : Skin.line, lineWidth: picked ? 1.5 : 1))
-        .onHover { over = $0 }
-        .animation(.easeOut(duration: 0.15), value: over)
     }
 }
 
@@ -133,6 +47,10 @@ private struct GeneralPage: View {
                 ScreensRow()
                 LoginRow()
             }
+            Text(t("Ησυχία", "Quiet")).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            QuietPage()
+            Text(t("Νέες εκδόσεις", "New versions")).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            UpdatesPanel()
             HStack {
                 Spacer()
                 Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
@@ -204,8 +122,8 @@ private struct LoginRow: View {
 private struct Welcome: View {
     /// Everything Glow plays, one after the other.
     private let all = Effect.connections.map { ($0, $0.title) }
-        + (batteryReading() == nil ? [] : Effect.battery.map { ($0, Page.battery.title + ": " + $0.title) })
-        + Effect.wakes.map { ($0, Page.wake.title + ": " + $0.title) }
+        + (batteryReading() == nil ? [] : Effect.battery.map { ($0, t("Μπαταρία", "Battery") + ": " + $0.title) })
+        + Effect.wakes.map { ($0, t("Ξύπνημα", "Waking up") + ": " + $0.title) }
     @State private var turn = 0
 
     var body: some View {
@@ -235,6 +153,8 @@ private struct Welcome: View {
                 .frame(minHeight: 54)
                 PanelLine()
                 LoginRow()
+                PanelLine()
+                UpdatesSwitch()
             }
             .frame(width: 420)
             HStack(spacing: 12) {
@@ -251,59 +171,75 @@ private struct Welcome: View {
 
 /// Where in the settings someone is, so that the menu can send them to a card.
 @MainActor private final class Route: ObservableObject {
+    enum Place: Equatable { case trigger(String, fresh: Bool), wake(String), add(tab: String) }
     static let shared = Route()
-    @Published private(set) var card: String?
-    @Published private(set) var fresh = false              // the card is a rule made a moment ago
+    @Published private(set) var path: [Place] = []          // what was opened on top of the page, the last one in front
+    @Published var page = P.defaults.string(forKey: "page") ?? "wake" { didSet { P.defaults.set(page, forKey: "page") } }
     @Published var welcome = false
+    @Published var peeking = false                          // the sidebar over the page, where there is no room beside it
     #if TOOLS
-    private init() { card = P.defaults.string(forKey: "customize"); welcome = P.defaults.bool(forKey: "welcome") }      // for a picture
+    private init() {                                        // for a picture
+        if let id = P.defaults.string(forKey: "customize") { open(card: id) }
+        if let tab = P.defaults.string(forKey: "adding") { path = [.add(tab: tab)] }
+        welcome = P.defaults.bool(forKey: "welcome")
+    }
     #endif
-    func go(_ id: String?, fresh: Bool = false) { card = id; self.fresh = fresh }
+    func go(_ page: String) { self.page = page; path = []; peeking = false }
+    func push(_ p: Place) { path.append(p) }
+    func back() { _ = path.popLast() }
+    /// Opens a card by the name the light engine knows it by.
+    func open(card: String) {
+        let id = Trigger.owner(card)
+        path = [.trigger(id, fresh: false)] + (id == Trigger.wake && card != id ? [.wake(card)] : [])
+        if let tab = Board.shared.tab(of: id) { page = tab.id }
+    }
 }
 
-private enum Page: String, CaseIterable {
-    case wake, connections, battery, rules, effects, quiet, general
-
+private enum Library: String, CaseIterable {
+    case rules, effects, ai, general
     var title: String {
         switch self {
-        case .wake: t("Ξύπνημα", "Waking up")
-        case .connections: t("Συνδέσεις", "Connections")
-        case .battery: t("Μπαταρία", "Battery")
         case .rules: t("Κανόνες", "Rules")
-        case .effects: t("Πρόσθετα εφέ", "More effects")
-        case .quiet: t("Ησυχία", "Quiet")
+        case .effects: t("Εφέ", "Effects")
+        case .ai: "AI"
         case .general: t("Γενικά", "General")
         }
     }
     var symbol: String {
         switch self {
-        case .wake: "sunrise.fill"
-        case .connections: "cable.connector"
-        case .battery: "battery.75percent"
         case .rules: "bolt.fill"
-        case .effects: "sparkles"
-        case .quiet: "moon.fill"
+        case .effects: "wand.and.stars"
+        case .ai: "sparkles.rectangle.stack"
         case .general: "gearshape"
+        }
+    }
+    var note: String {
+        switch self {
+        case .rules: t("Πότε παίζει κάτι. Το φως του αλλάζει μέσα στο tab του.", "When something plays. Its light is changed in its tab.")
+        case .effects: t("Πώς είναι το κάθε φως, και πού παίζει.", "What each light looks like, and where it plays.")
+        case .ai: t("Πες τι θέλεις, και το φτιάχνει ένα AI μέσα στο Glow.", "Say what you want, and an AI makes it in Glow.")
+        case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
         }
     }
 }
 
 struct SettingsView: View {
-    static let size = CGSize(width: 800, height: 772)
-    @AppStorage("page") private var page = Page.wake
+    static let size = CGSize(width: 980, height: 740), least = CGSize(width: 420, height: 420)
+    private static let side = 200.0, roomy = 680.0          // below that the sidebar goes over the page
     @AppStorage("livingLight") private var on = true
-    @AppStorage("livingLightWake") private var wake = true
-    @AppStorage("wakeStyle") private var style = "rotate"
+    @AppStorage("sidebar") private var open = true
+    @State private var editing = false
     @ObservedObject private var route = Route.shared
+    @ObservedObject private var board = Board.shared
+    @ObservedObject private var rules = Rules.shared
     @ObservedObject private var plugins = Plugins.shared
     @Environment(\.accessibilityReduceMotion) private var still
     private let battery = batteryReading() != nil
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
 
     var body: some View {
         Group { if route.welcome { Welcome().transition(.opacity) } else { pages.transition(.opacity) } }
             .animation(still ? nil : .easeOut(duration: 0.25), value: route.welcome)
-            .frame(width: Self.size.width)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Skin.back)
             .ignoresSafeArea()
             .environment(\.colorScheme, .dark)
@@ -311,35 +247,75 @@ struct SettingsView: View {
     }
 
     private var pages: some View {
-        HStack(spacing: 0) {
-            sidebar
-            Divider().overlay(Skin.line)
-            VStack(alignment: .leading, spacing: 0) {
-                header.padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 14)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if !on { paused }
-                        if still {
-                            Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
-                                    "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                        }
-                        if let card { CustomizerPage(card: card) } else { switch shown {
-                        case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
-                        case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
-                        case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
-                        case .rules: RulesPage { route.go($0.key, fresh: $1) }
-                        case .effects: EffectsPage()
-                        case .quiet: QuietPage()
-                        case .general: GeneralPage()
-                        } }
-                    }
-                    .padding(.horizontal, 24).padding(.bottom, 24)
+        GeometryReader { g in
+            let wide = g.size.width >= Self.roomy, beside = wide && open
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    if beside { sidebar.transition(.move(edge: .leading)); Divider().overlay(Skin.line) }
+                    content
                 }
-                .id(card?.id ?? shown.rawValue).transition(.opacity)                                  // each page starts from its top
-                .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)     // a visible bar would push the cards aside
+                if !wide, route.peeking {
+                    Color.black.opacity(0.45).onTapGesture { route.peeking = false }.transition(.opacity).accessibilityHidden(true)
+                    sidebar.background(Skin.back).shadow(radius: 18).transition(.move(edge: .leading))
+                }
+                Button("") { toggle(wide) }.keyboardShortcut("s", modifiers: [.command, .control]).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
-            .animation(still ? nil : .easeOut(duration: 0.16), value: card?.id ?? shown.rawValue)
+            .animation(still ? nil : .easeOut(duration: 0.2), value: beside)
+            .animation(still ? nil : .easeOut(duration: 0.2), value: route.peeking)
+            .onReceive(NotificationCenter.default.publisher(for: SettingsWindow.sidebar)) { _ in toggle(wide) }
+            .onChange(of: wide) { route.peeking = false }
+        }
+    }
+
+    private func toggle(_ wide: Bool) { if wide { open.toggle() } else { route.peeking.toggle() } }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, 24).padding(.top, 38).padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !on { paused }
+                    if still {
+                        Label(t("Η «Μείωση κίνησης» του macOS είναι ανοιχτή, οπότε παίζει μόνο μια απαλή λάμψη στην εγκοπή, και τίποτα στο ξύπνημα.",
+                                "Reduce Motion is on in macOS, so there is only a soft glow at the notch, and nothing on waking."), systemImage: "figure.walk.motion")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    page
+                }
+                .frame(maxWidth: readable ? 760 : .infinity, alignment: .leading)
+                .padding(.horizontal, 24).padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: readable ? .center : .leading)
+            }
+            .id(place).transition(.opacity)                                 // each page starts from its top
+            .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)     // a visible bar would push the cards aside
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(still ? nil : .easeOut(duration: 0.16), value: place)
+    }
+
+    /// Rows are hard to follow across a wide window; cards just become more.
+    private var readable: Bool { !route.path.isEmpty || library == .rules || library == .ai || library == .general }
+    private var place: String { shownPage + "\(route.path)" }
+    private var tabs: [Tab] { board.tabs.filter { battery || $0.id != "battery" } }
+    private var library: Library? { Library(rawValue: route.page == "quiet" ? "general" : route.page) }
+    private var tab: Tab? { library != nil ? nil : tabs.first { $0.id == route.page } ?? tabs.first }
+    private var shownPage: String { library?.rawValue ?? tab?.id ?? "" }
+
+    @ViewBuilder private var page: some View {
+        switch route.path.last {
+        case .trigger(let id, _): if let tr = Trigger.find(id) { TriggerPage(trigger: tr) { route.push(.wake($0)) } }
+        case .wake(let id): if let e = Effect.any(id) { CustomizerPage(card: e) }
+        case .add(let id): RulesPage(target: id, open: { route.go(id); route.push(.trigger($0, fresh: $1)) }, show: { route.go($0) })
+        case nil:
+            if let tab { TabPage(tab: tab, edit: { route.push(.trigger($0, fresh: false)) }, add: { route.push(.add(tab: tab.id)) }) }
+            else {
+                switch library {
+                case .rules: RulesPage(open: { route.push(.trigger($0, fresh: $1)) }, show: { route.go($0) })
+                case .effects: EffectsPage(open: { route.push(.trigger($0, fresh: false)) }, ask: { route.go(Library.ai.rawValue) })
+                case .ai: AIPage { route.push(.trigger($0, fresh: false)) }
+                default: GeneralPage()
+                }
+            }
         }
     }
 
@@ -354,83 +330,115 @@ struct SettingsView: View {
         .newsBox(.orange.opacity(0.12))
     }
 
-    private var card: Effect? { route.card.flatMap(Effect.any) }
-    private var shown: Page { page == .battery && !battery ? .wake : page }
+    // MARK: the top of a page
 
-    private func grid(@ViewBuilder _ cards: () -> some View) -> some View { LazyVGrid(columns: columns, spacing: 14, content: cards) }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            if card != nil {
-                Button { route.go(nil) } label: { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 30, height: 30).background(Skin.card, in: Circle()).contentShape(Circle()) }
-                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(t("Πίσω", "Back"))
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(card?.title ?? shown.title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
-                Text(note).font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if shown == .wake, card == nil {
-                Toggle(t("Εναλλάξ όλα", "Take turns"), isOn: Binding(get: { style == "rotate" }, set: { style = $0 ? "rotate" : WakeStyle.silk.rawValue }))
-                    .toggleStyle(.checkbox).font(.system(size: 12)).disabled(!wake)
-                Toggle(t("Ξύπνημα", "Waking up"), isOn: $wake).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent)
-            }
-            if card != nil, route.fresh { Button(t("Τέλος", "Done")) { route.go(nil) }.buttonStyle(.borderedProminent).tint(Skin.accent) }
+    private var title: String {
+        switch route.path.last {
+        case .trigger(let id, _): Trigger.find(id)?.title ?? ""
+        case .wake(let id): Effect.any(id)?.title ?? ""
+        case .add(let id): t("Νέο στο «\(board.tab(id)?.title ?? "")»", "New in “\(board.tab(id)?.title ?? "")”")
+        case nil: library?.title ?? tab?.title ?? ""
         }
-        .frame(height: 42)
     }
 
     private var note: String {
-        if card != nil { return route.fresh ? t("Ο κανόνας μπήκε. Διάλεξε το φως του.", "The rule is on. Now pick its light.") : t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.") }
-        return switch shown {
-        case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
-        case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
-        case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
-        case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
-        case .quiet: t("Πότε το Glow δεν παίζει.", "When Glow holds back.")
-        case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
+        switch route.path.last {
+        case .trigger(let id, let fresh): fresh ? t("Μπήκε. Διάλεξε το φως του.", "It's in. Now pick its light.") : Trigger.find(id)?.note ?? ""
+        case .wake: t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.")
+        case .add: t("Διάλεξε πότε θα παίζει. Μετά διαλέγεις το φως.", "Pick when it plays. Its light comes next.")
+        case nil: library?.note ?? (tab?.cards.isEmpty == true ? t("Άδειο ακόμα.", "Empty so far.") : t("Πάτα μια εικόνα για να παίξει στην οθόνη. Με το ποντίκι πάνω της βλέπεις και τις καταστάσεις.", "Press a picture to play it on the screen. Point at it to see its states."))
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            if !route.path.isEmpty {
+                Button { route.back() } label: { Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 30, height: 30).background(Skin.card, in: Circle()).contentShape(Circle()) }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(t("Πίσω", "Back"))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(title).font(.system(size: 20, weight: .bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    if route.path.isEmpty, let tab {
+                        Button { editing = true } label: { Image(systemName: "pencil").font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 22, height: 22).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).help(t("Όνομα και σύμβολο", "Name and symbol")).accessibilityLabel(t("Επεξεργασία tab", "Edit tab"))
+                            .popover(isPresented: $editing, arrowEdge: .bottom) { TabEditor(tab: tab) { editing = false }.id(tab.id) }
+                    }
+                }
+                Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            if case .trigger(_, fresh: true) = route.path.last { Button(t("Τέλος", "Done")) { route.back() }.buttonStyle(.borderedProminent).tint(Skin.accent) }
+        }
+        .frame(height: 46)
+    }
+
+    // MARK: the sidebar
+
+    private func item(_ id: String, _ title: String, _ symbol: String, key: Int?) -> some View {
+        let here = shownPage == id
+        return Button { route.go(id) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(here ? Color.white : Skin.accent)
+                Text(title).font(.system(size: 13, weight: here ? .semibold : .regular)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).frame(height: 32)
+            .background(here ? Skin.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).keyboardShortcut(key.map { KeyboardShortcut(KeyEquivalent(Character("\($0)"))) }).accessibilityAddTraits(here ? .isSelected : [])
     }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40).accessibilityHidden(true)
-                Text("Glow").font(.system(size: 17, weight: .bold))
-            }
-            .padding(.leading, 4).padding(.bottom, 16)
-            ForEach(Array(Page.allCases.filter { battery || $0 != .battery }.enumerated()), id: \.element) { i, p in
-                Button { page = p; route.go(nil) } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Skin.accent)
-                        Text(p.title).font(.system(size: 13, weight: shown == p ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.85)
-                        Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(tabs.enumerated()), id: \.element.id) { i, tab in
+                        item(tab.id, tab.title, tab.symbol, key: i < 6 ? i + 1 : nil).contextMenu {
+                            Button(t("Όνομα και σύμβολο…", "Name and symbol…")) { route.go(tab.id); editing = true }
+                            Button(t("Πιο πάνω", "Move up")) { board.moveTab(tab.id, by: -1) }.disabled(i == 0)
+                            Button(t("Πιο κάτω", "Move down")) { board.moveTab(tab.id, by: 1) }.disabled(i == tabs.count - 1)
+                            if tab.id != Tab.custom { Divider(); Button(t("Διαγραφή tab", "Delete tab")) { board.remove(tab.id) } }
+                        }
                     }
-                    .padding(.horizontal, 8).frame(height: 32)
-                    .background(shown == p ? Skin.accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .contentShape(Rectangle())
+                    Button { if let new = board.add(t("Νέο tab", "New tab")) { route.go(new.id); editing = true } } label: {
+                        HStack(spacing: 9) { Image(systemName: "plus").font(.system(size: 12)).frame(width: 20); Text(t("Νέο tab", "New tab")).font(.system(size: 13)); Spacer(minLength: 0) }
+                            .foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).disabled(board.tabs.count >= Board.most)
+                    Divider().overlay(Skin.line).padding(.vertical, 8).padding(.horizontal, 8)
+                    ForEach(Array(Library.allCases.enumerated()), id: \.element) { i, l in item(l.rawValue, l.title, l.symbol, key: (7 + i) % 10) }
                 }
-                .buttonStyle(.plain).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command).accessibilityAddTraits(shown == p ? .isSelected : [])
             }
-            Spacer()
+            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
             HStack {
                 Text(t("Όλα τα εφέ", "All effects")).font(.system(size: 13))
                 Spacer()
                 Toggle(t("Όλα τα εφέ", "All effects"), isOn: $on).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Skin.accent)
             }
-            .padding(.horizontal, 8)
-            Text(t("Έκδοση \(version)\nΒασισμένο στο Veylit", "Version \(version)\nBased on Veylit")).font(.system(size: 11)).foregroundStyle(.tertiary)
-                .padding(.horizontal, 8).padding(.top, 8)
+            .padding(.horizontal, 8).padding(.top, 8)
+            Text(t("Glow \(version), βασισμένο στο Veylit", "Glow \(version), based on Veylit")).font(.system(size: 10)).foregroundStyle(.tertiary)
+                .padding(.horizontal, 8).padding(.top, 6)
         }
-        .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 18)
-        .frame(width: 186).background(Color.white.opacity(0.025))
+        .padding(.horizontal, 12).padding(.top, 46).padding(.bottom, 16)
+        .frame(width: Self.side).background(Color.white.opacity(0.025))
     }
 
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 }
 
+/// Beside the window's own three buttons, where it stays when the sidebar is closed.
+private struct SidebarButton: View {
+    var body: some View {
+        Button { NotificationCenter.default.post(name: SettingsWindow.sidebar, object: nil) } label: { Image(systemName: "sidebar.left").font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 30, height: 24).contentShape(Rectangle()) }
+            .buttonStyle(.plain).padding(.leading, 6).help(t("Πλαϊνή στήλη (⌃⌘S)", "Sidebar (⌃⌘S)")).accessibilityLabel(t("Πλαϊνή στήλη", "Sidebar")).environment(\.colorScheme, .dark)
+    }
+}
+
 @MainActor final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
+    nonisolated static let sidebar = Notification.Name("sidebar")
     private(set) var window: NSWindow?
 
     func make() -> NSWindow {
@@ -448,8 +456,11 @@ struct SettingsView: View {
         let host = NSHostingView(rootView: SettingsView())
         host.sizingOptions = []
         w.contentView = host
-        w.contentMinSize = CGSize(width: SettingsView.size.width, height: 420)
-        w.contentMaxSize = SettingsView.size
+        w.contentMinSize = SettingsView.least
+        let button = NSTitlebarAccessoryViewController()
+        button.layoutAttribute = .leading
+        button.view = NSHostingView(rootView: SidebarButton()); button.view.frame.size = CGSize(width: 40, height: 28)
+        w.addTitlebarAccessoryViewController(button)
         w.center()
         if let place, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(place) }) { w.setFrame(place, display: false) }
         w.delegate = self
@@ -464,7 +475,7 @@ struct SettingsView: View {
         if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) }
         // The settings are open for a minute and Glow runs for weeks, so nothing of them stays behind.
         place = window?.frame
-        Route.shared.go(nil); Route.shared.welcome = false
+        Route.shared.go(Route.shared.page); Route.shared.welcome = false
         DispatchQueue.main.async { MainActor.assumeIsolated {
             guard let w = self.window, !w.isVisible else { return }
             w.contentView = nil; w.delegate = nil; self.window = nil
@@ -474,8 +485,9 @@ struct SettingsView: View {
     }
 
     func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
-        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
-        if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
+        Board.shared.tidy()
+        if let page { Route.shared.go(page) }
+        if let card { Route.shared.open(card: card) }
         Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()
         make().makeKeyAndOrderFront(nil)
@@ -488,12 +500,30 @@ struct SettingsView: View {
         PreviewStage.shared.posing = true; PreviewStage.shared.notched = P.bool("notch", true)
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
         Plugins.shared.loadNow()
+        if let c = P.defaults.string(forKey: "charger") { Charger.shared.set(.init(full: c.hasPrefix("full"), port: c == "full" ? .magSafe : .usbC(side: c.hasSuffix("right") ? 1 : c.hasSuffix("both") ? 2 : 0))) }
         let w = make(), view = w.contentView!
-        w.setContentSize(SettingsView.size)
+        w.setContentSize(CGSize(width: P.defaults.object(forKey: "wide") == nil ? SettingsView.size.width : P.defaults.double(forKey: "wide"), height: P.defaults.object(forKey: "tall") == nil ? SettingsView.size.height : P.defaults.double(forKey: "tall")))
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(1))
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
+        // Presses first, if any: places from the top left, with spaces between them, or “side” for the sidebar's button.
+        if let presses = P.defaults.string(forKey: "press") {
+            w.setFrameOrigin(CGPoint(x: -20000, y: 0)); w.orderFrontRegardless(); w.makeKey()     // off every screen, but a real window
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            for press in presses.split(separator: " ") {
+                let at = press.split(separator: ",").compactMap { Double($0) }
+                if at.count == 2 {
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let e = NSEvent.mouseEvent(with: type, location: CGPoint(x: at[0], y: view.bounds.height - at[1]), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+                    }
+                    while let e = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.3), inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
+                } else { NotificationCenter.default.post(name: Self.sidebar, object: nil) }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            }
+        }
+        let whole = view.superview ?? view                                   // with the title bar
+        guard let rep = whole.bitmapImageRepForCachingDisplay(in: whole.bounds) else { return }
+        whole.cacheDisplay(in: whole.bounds, to: rep)
+        if P.defaults.bool(forKey: "brief") { try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); return }
         // How heavy a moving preview is: every effect, through a whole loop.
         for e in Effect.connections + Effect.battery + Effect.wakes + Plugins.shared.edges.map(Effect.plugin) {
             var drawn = 0, worst = 0.0, sum = 0.0

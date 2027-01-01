@@ -2,6 +2,7 @@
 
 A rule plays an effect when something happens. Make one in **Settings › Rules › New rule**; after **Next** you choose its
 effect and colours, and the sliders button brings you back to them later. Under **Ideas** there are a few ready to add.
+For conditions, several triggers in one rule or states of your own, there are [rules written as text](advanced-rules.md).
 
 | When | |
 |---|---|
@@ -29,7 +30,7 @@ quiet hours, if you turned those on, [some still play and some wait](quiet.md).
 
 **Every so often** has a switch, **Start again after I've been away**. With it on, five minutes without a key, a click or a movement count as
 a break, and the minutes start from zero when you come back. If you're away at the moment it's due, nothing plays. New rules have it on.
-Rules you made with Glow 0.1.0 count as they did until you switch it on: click **⋯ › Edit**.
+Rules you made with Glow 0.1.0 count as they did until you switch it on: click **⋯ › When it plays**.
 
 - **Watching isn't being away.** While an app keeps the display awake, as players, browsers and video calls do, you count as being there,
   even if you don't touch anything. Tools that only keep a Mac awake don't count: `caffeinate`, and apps with no Dock icon. An app that has

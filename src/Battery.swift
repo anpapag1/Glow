@@ -112,3 +112,32 @@ enum ChargePort: Equatable {
         if let n = rules?.news(r), show(n) { rules?.shown(n, r) }
     }
 }
+
+/// How the Mac is charging just now, for the card that shows it.
+@MainActor final class Charger: ObservableObject {
+    static let shared = Charger()
+    struct Now: Equatable {
+        var full: Bool, port: ChargePort?            // nil when it can't be told
+        var side: Float { if case .usbC(let side)? = port { side } else { port == nil ? 2 : 0 } }
+        /// The state of the charger's card it stands for, and of the one for a full battery. None for a side or a charger nobody can tell.
+        var state: String? { side == 0 ? "left" : side == 1 ? "right" : nil }
+        var fullBy: String? { full ? port.map { $0 == .magSafe ? "magsafe" : "usb" } : nil }
+    }
+    @Published private(set) var now: Now?            // nil on battery
+    private(set) var last: Now?                      // the one before it came out
+
+    /// Asks the ports again. They can be a moment late, so it looks twice.
+    func changed() {
+        set(Self.read())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { self.set(Self.read()) } }
+    }
+    func set(_ new: Now?) {
+        if let new { last = new }
+        if new != now { now = new }
+    }
+
+    private static func read() -> Now? {
+        guard let battery = batteryReading(), battery.plugged else { return nil }
+        return Now(full: battery.charged || battery.percent >= 100, port: ChargePort.current())
+    }
+}
