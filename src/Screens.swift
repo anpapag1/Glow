@@ -88,7 +88,7 @@ extension LightScore.Reaction {
     }
 
     /// Nobody would see it, or it would be in the way, on every screen it would play on.
-    static var hidden: Bool { LockCards.isLocked || !chosen().contains(where: free) }
+    static var hidden: Bool { LockCards.isLocked || LockCards.isAway || !chosen().contains(where: free) }
     /// Also when a call or the quiet hours hold this back; see Busy.
     static func quiet(for who: Quiet.Asker = .passing) -> Bool { hidden || Busy.shared.answer(who) != .play }
 
