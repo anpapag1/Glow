@@ -11,22 +11,14 @@ extension Tone {
     }
 }
 
-/// Pairs that sit well together.
-let palettes: [(name: String, tones: [Tone])] = [
-    (t("Ηλιοβασίλεμα", "Sunset"), [Tone(1.0, 0.45, 0.15), Tone(0.95, 0.20, 0.55)]),
-    (t("Ωκεανός", "Ocean"), [Tone(0.10, 0.80, 0.85), Tone(0.15, 0.35, 1.0)]),
-    (t("Δάσος", "Forest"), [Tone(0.65, 0.90, 0.25), Tone(0.10, 0.70, 0.45)]),
-    (t("Λεβάντα", "Lavender"), [Tone(0.55, 0.45, 1.0), Tone(0.90, 0.50, 0.95)]),
-    (t("Κεχριμπάρι", "Amber"), [Tone(1.0, 0.75, 0.25), Tone(1.0, 0.45, 0.10)]),
-    (t("Λευκό", "White"), [Tone(1, 1, 1), Tone(1, 1, 1)]),
-]
-
 // MARK: - One effect
 
 struct CustomizerPage: View {
     let card: Effect
     @ObservedObject private var looks = Looks.shared
     @ObservedObject private var plugins = Plugins.shared
+    @ObservedObject private var accent = Accent.shared
+    @AppStorage(Palette.key) private var palette = Palette.original
 
     private var look: Binding<Look> { Binding(get: { looks[card.id] }, set: { looks[card.id] = $0 }) }
 
@@ -53,6 +45,7 @@ struct CustomizerPage: View {
             if !card.into.isWake { choice }
             Panel {
                 colours
+                if let paletteNote { Text(paletteNote).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 12) }
                 PanelLine()
                 slider(t("Ένταση", "Strength"), look.strength, Look.strengths, percent: true)
                 PanelLine()
@@ -90,7 +83,7 @@ struct CustomizerPage: View {
         let picked = looks[card.id].effect == key || (key == nil && card.shown.into == card.into)
         return Button { looks[card.id].effect = key } label: {
             VStack(spacing: 0) {
-                Thumb(effect: effect)
+                Thumb(effect: effect, ownColours: Palette.spares(card.id) || looks[card.id].own == true || !looks[card.id].colours.isEmpty)
                 Text(title).font(.system(size: 11, weight: picked ? .semibold : .regular)).lineLimit(1).padding(.horizontal, 6).frame(height: 24)
             }
             .frame(width: 118).background(Skin.card)
@@ -115,28 +108,36 @@ struct CustomizerPage: View {
             }
             .frame(height: 24)
             HStack(spacing: 8) {
-                swatch(t("Του εφέ", "Its own"), nil, now.isEmpty)
-                ForEach(palettes, id: \.name) { p in swatch(p.name, p.tones, now == p.tones) }
+                if let p = Palette.named(palette), paletted {
+                    Swatch(name: t("Της παλέτας", "Palette"), tones: p.tones, picked: follows) { looks[card.id].follow(true) }
+                    Swatch(name: t("Του εφέ", "Its own"), picked: now.isEmpty && !follows) { looks[card.id].follow(false) }
+                } else {
+                    Swatch(name: t("Του εφέ", "Its own"), picked: now.isEmpty) { looks[card.id].colours = [] }
+                }
+                ForEach(Palette.pairs) { p in Swatch(name: p.name, tones: p.tones, picked: now == p.tones) { looks[card.id].colours = p.tones; looks[card.id].own = nil } }
             }
         }
         .padding(.vertical, 12)
     }
 
-    private func picker(_ name: String, _ tone: Tone, _ set: @escaping (Tone) -> Void) -> some View {
-        ColorPicker(name, selection: Binding(get: { tone.color }, set: { set(Tone($0)) }), supportsOpacity: false).labelsHidden().help(name)
+    /// Whether the palette in use could paint this card.
+    private var paletted: Bool { Palette.named(palette) == nil || Palette.mayPaint(card.id, card.shown.into) }
+
+    /// Whether it does.
+    private var follows: Bool { looks[card.id].colours.isEmpty && !looks[card.id].painted(card.id, card.shown.into).colours.isEmpty }
+
+    private var paletteNote: String? {
+        guard Palette.named(palette) != nil else { return nil }
+        if !paletted { return t("Εδώ το χρώμα λέει κάτι, γι' αυτό η παλέτα δεν το αλλάζει. Εσύ μπορείς.", "The colour says something here, so the palette leaves it alone. You can still change it.") }
+        if case .unplug? = card.shown.out { return t("Όταν βγαίνει ο φορτιστής, το φως μένει πορτοκαλί με κάθε παλέτα.", "When the charger comes out, the light stays orange with any palette.") }
+        if follows, plugin?.manifest.controls?.contains(where: { $0.color != nil }) == true {
+            return t("Η παλέτα βάφει και αυτό το εφέ. Αν διαλέξεις πιο κάτω ένα δικό του χρώμα, κρατά τα δικά του.", "The palette paints this effect too. Pick one of its own colours below, and it keeps its own.")
+        }
+        return nil
     }
 
-    private func swatch(_ name: String, _ tones: [Tone]?, _ picked: Bool) -> some View {
-        let own = [Color(red: 0.1, green: 0.8, blue: 0.9), Color(red: 0.4, green: 0.4, blue: 1), Color(red: 1, green: 0.3, blue: 0.6), Color(red: 1, green: 0.6, blue: 0.2)]
-        return Button { looks[card.id].colours = tones ?? [] } label: {
-            VStack(spacing: 5) {
-                RoundedRectangle(cornerRadius: 7).fill(LinearGradient(colors: tones?.map(\.color) ?? own, startPoint: .leading, endPoint: .trailing)).frame(height: 18)
-                    .padding(4).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(picked ? Color.white.opacity(0.9) : .clear, lineWidth: 1.5))
-                Text(name).font(.system(size: 10)).foregroundStyle(picked ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(picked ? .isSelected : [])
+    private func picker(_ name: String, _ tone: Tone, _ set: @escaping (Tone) -> Void) -> some View {
+        ColorPicker(name, selection: Binding(get: { tone.color }, set: { set(Tone($0)) }), supportsOpacity: false).labelsHidden().help(name)
     }
 
     // MARK: sliders
@@ -160,14 +161,20 @@ struct CustomizerPage: View {
         }
     }
 
-    private func keep(_ v: [Double], _ c: Manifest.Control, _ p: Plugin) { looks[card.id].controls[p.id, default: [:]][c.id] = v }
+    private func keep(_ v: [Double], _ c: Manifest.Control, _ p: Plugin) {
+        var l = looks[card.id]
+        l.controls[p.id, default: [:]][c.id] = v
+        if c.color != nil { l.own = nil }                    // picked by hand, so a palette keeps off
+        looks[card.id] = l
+    }
 }
 
 /// Moves while the pointer is on it.
 private struct Thumb: View {
     let effect: Effect
+    var ownColours = false
     @State private var over = false
-    var body: some View { EffectPreview(effect: effect, playing: over, plain: true).onHover { over = $0 } }
+    var body: some View { EffectPreview(effect: effect, playing: over, plain: true, ownColours: ownColours).onHover { over = $0 } }
 }
 
 // MARK: - The effects of others

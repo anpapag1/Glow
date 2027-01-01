@@ -204,11 +204,15 @@ extension Tests {
         let odd = read { $0["settings"] = ["welcomed": true, "effectsChecked": ["x": "1"], "livingLight": false, "pausedUntil": 9e9, "AppleLanguages": ["el"], "wakeStyle": "plugin:../../x"] }
         check(odd?.settings.isEmpty == true && odd?.skippedOther == 6, "a file sets what isn't its business: \(odd?.settings ?? [:])")
 
-        let whole: [String: Any] = ["showOn": "all", "timerLine": false, "quietCalls": true, "quietHours": true, "quietFrom": "21:30", "quietTo": "06:00", "batteryLow": 30, "batteryCritical": 15, "batteryFull": 80]
+        let whole: [String: Any] = ["palette": "ocean", "showOn": "all", "timerLine": false, "quietCalls": true, "quietHours": true, "quietFrom": "21:30", "quietTo": "06:00", "batteryLow": 30, "batteryCritical": 15, "batteryFull": 80]
         let kept = read { $0["settings"] = whole }
         check(kept?.skippedOther == 0 && kept?.settings.count == whole.count && kept.map { NSDictionary(dictionary: $0.settings.mapValues(\.raw)).isEqual(to: whole) } == true, "where, when and how low: \(kept?.settings ?? [:])")
-        let off = read { $0["settings"] = ["showOn": "moon", "quietFrom": "25:00", "quietTo": "", "batteryLow": 17, "batteryCritical": 5.5, "batteryFull": 1e300, "timer": "{}"] }
-        check(off?.settings.isEmpty == true && off?.skippedOther == 7, "a screen, an hour or a level that doesn't exist: \(off?.settings ?? [:])")
+        let off = read { $0["settings"] = ["palette": "mud", "showOn": "moon", "quietFrom": "25:00", "quietTo": "", "batteryLow": 17, "batteryCritical": 5.5, "batteryFull": 1e300, "timer": "{}"] }
+        check(off?.settings.isEmpty == true && off?.skippedOther == 8, "a palette, a screen, an hour or a level that doesn't exist: \(off?.settings ?? [:])")
+        for own in [true, false] {
+            let look = read { $0["looks"] = [Effect.key(.device): ["own": own]] }
+            check(look?.skippedOther == 0 && look?.looks[Effect.key(.device)]?.own == own, "a card that does without the palette: \(own)")
+        }
         refuse("a level that is text") { $0["settings"] = ["batteryLow": "20"] }
         let told = ["untilAnswered": true, "byProject": true]
         let asked = read { $0["rules"] = [rule("a", ["kind": "signal", "value": "done", "afterAway": true]).merging(told) { a, _ in a }, rule("b", ["kind": "every", "value": "50", "afterAway": true]).merging(told) { a, _ in a }] }?.rules

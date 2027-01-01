@@ -90,7 +90,7 @@ import AppKit
         if let image = NSImage(contentsOfFile: icon)?.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: 8)]) { c.draw(image, in: CGRect(x: 50, y: 165, width: 250, height: 250)) }
         write("Glow", 84, .bold, 1, at: CGPoint(x: 312, y: 290), in: c)
         write("Light at the edge of your Mac.", 29, .medium, 0.92, at: CGPoint(x: 317, y: 242), in: c)
-        write("6 ways to wake  ·  11 more effects  ·  menu bar app", 19, .regular, 0.62, at: CGPoint(x: 318, y: 200), in: c)
+        write("6 ways to wake  ·  12 more effects  ·  menu bar app", 19, .regular, 0.62, at: CGPoint(x: 318, y: 200), in: c)
         save(c, path)
     }
 }

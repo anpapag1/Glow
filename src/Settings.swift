@@ -126,6 +126,8 @@ private struct GeneralPage: View {
                     .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                 PanelLine()
+                PalettePicker()
+                PanelLine()
                 PanelRow(title: t("Ένταση", "Strength")) {
                     Slider(value: $intensity, in: P.intensities).controlSize(.small).tint(Skin.accent).frame(width: 190).accessibilityLabel(t("Ένταση", "Strength"))
                     Percent(value: $intensity)

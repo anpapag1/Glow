@@ -169,7 +169,7 @@ private struct Moving: NSViewRepresentable {
             if layer.opacity != shown { CATransaction.begin(); CATransaction.setDisableActions(true); layer.opacity = shown; CATransaction.commit() }
             if moment == nil, blank { return }
             layer.device = device
-            guard let drawable = layer.nextDrawable(), let buffer = stage.draw(moment, look: look, from: from, into: drawable.texture) else { return }
+            guard let drawable = layer.nextDrawable(), let buffer = stage.draw(moment, look: moment.map { look.painted(effect.id, $0.0) } ?? look, from: from, into: drawable.texture) else { return }
             blank = moment == nil
             sent = now; turn += 1
             let mine = turn, reaction = moment?.0
@@ -192,22 +192,27 @@ struct EffectPreview: View {
     let effect: Effect
     let playing: Bool
     var plain = false                    // as it comes, not as it has been set
+    var ownColours = false               // and with no palette either
     @ObservedObject private var stage = PreviewStage.shared
     @ObservedObject private var looks = Looks.shared
     @ObservedObject private var plugins = Plugins.shared
+    @ObservedObject private var accent = Accent.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
+    @AppStorage(Palette.key) private var palette = Palette.original
 
     var body: some View {
-        let e = plain ? effect : effect.shown, look = plain ? Look() : looks[effect.id]
+        let e = plain ? effect : effect.shown
+        var look = plain ? Look() : looks[effect.id]
+        if ownColours { look.own = true }
         let from: Float = effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0
         return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if playing, !still, !stage.posing {
                 if stage.ready { Moving(effect: e, look: look, from: from) }
-            } else if let image = stage.image(e.into, at: e.poster, look: look, from: from) {
-                Image(decorative: image, scale: 1).resizable().id(intensity)
+            } else if let image = stage.image(e.into, at: e.poster, look: look.painted(effect.id, e.into), from: from) {
+                Image(decorative: image, scale: 1).resizable().id("\(intensity) \(palette)")
             }
             if stage.notched { GeometryReader { g in
                 let k = g.size.width / PreviewStage.size.width

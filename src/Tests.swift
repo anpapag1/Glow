@@ -22,7 +22,7 @@ import Metal
         if part == "file" { settingsFile(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
         if rules { settingsKeys() }
-        if rules { battery(); batteryLevels(); gadgets(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); timer(); breaks(); emptyPreview(); notchless(); agents() }
+        if rules { battery(); batteryLevels(); gadgets(); seams(); screens(); settings(); looks(); palettes(); manifests(); rules_(); actions(); busy(); timer(); breaks(); emptyPreview(); notchless(); agents() }
         if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
@@ -166,6 +166,8 @@ import Metal
     // MARK: plugins
 
     private static func manifests() {
+        check(!Inspector.crowded([0.09, 0.03, 0.02, 0.02, 0.02], 6) && !Inspector.crowded([7, 0.02, 0.02, 0.03, 5], 6), "a card with nothing to do counts as busy")
+        check(Inspector.crowded([7.38, 0.69, 6.71, 1.62, 5.72], 6) && Inspector.crowded([0.59, 3.75, 3.52, 4.1, 2.86], 6), "a busy card counts as free")      // as measured next to a film
         func reading(_ change: (inout [String: Any]) -> Void) -> String? {
             var m: [String: Any] = ["format": 1, "id": "a.b", "name": "A", "kind": "edge", "duration": 1.0]
             change(&m)

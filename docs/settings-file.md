@@ -6,8 +6,8 @@ a USB stick, or whatever you use already.
 
 ## What's in it
 
-- The settings: strength, speed, which effects are on, how the Mac wakes up, which screen plays, when Glow stays quiet, and the battery's
-  levels.
+- The settings: strength, speed, the palette, which effects are on, how the Mac wakes up, which screen plays, when Glow stays quiet, and the
+  battery's levels.
 - How you've customised each effect: its colours, strength, speed, sliders, and which effect plays.
 - Your rules.
 - The effects you've added, both files of each, so that nothing you chose is missing on the other Mac.

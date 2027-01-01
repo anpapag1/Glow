@@ -95,8 +95,10 @@ extension Tests {
         // In the quiet hours, in a call or not, nothing waits and the battery's news counts as shown.
         let hour = { (d: Double) -> String in let c = Calendar.current.dateComponents([.hour, .minute], from: Date() + d * 3600); return String(format: "%02d:%02d", c.hour!, c.minute!) }
         set(["quietCalls": true, "quietHours": true, "quietFrom": hour(-1), "quietTo": hour(1)])
+        try! rules.set(ask)
         for call in [true, false] {
             Tools.inCall = call
+            check(!Answers.shared.heard("ask") && !Answers.shared.waiting, "a question from the quiet hours waits for the morning")
             check(!rules.happened(.signal, "done") && BatteryNews.allCases.allSatisfy(light.battery) && !light.hearsRules && IslandController.shared?.quietForLight == true, "the gates in the quiet hours")
         }
         check(Busy.shared.answer(.wanted) == .play && Busy.shared.reason?.contains(clock(P.quietHours!.end(at: Date())!)) == true, "what plays in the quiet hours")

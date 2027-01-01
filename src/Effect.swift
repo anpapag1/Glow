@@ -33,7 +33,7 @@ struct Effect: Identifiable {
 
     static let timer = Effect(id: "light.timer", title: t("Χρονοδιακόπτης", "Timer"), note: t("Μόλις τελειώσει ο χρόνος", "When the time is up"), tint: Color(red: 0.50, green: 0.66, blue: 1.0), poster: 0.95, into: .timeUp, out: nil)
 
-    static let cards = connections + battery + [timer]
+    static var cards: [Effect] { connections + battery + [timer] }
     static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {
@@ -62,6 +62,9 @@ struct Effect: Identifiable {
         if case .screen = into { Displays.shared.demo(); return }
         LivingLight.shared.show(id, either && second ? out ?? into : into)
     }
+
+    /// Whether `play` leaves the other displays out of it, whichever ones are chosen.
+    var onOwnScreen: Bool { if case .screen = into { true } else { into.isWake } }
 
     static func wake(_ s: WakeStyle) -> Effect {
         Effect(id: s.rawValue, title: s.name, note: "", tint: Color(red: 0.62, green: 0.66, blue: 1.0), poster: [.ripple: 0.55, .neon: 0.75, .pixel: 0.70, .aurora: 0.72][s] ?? 0.42, into: .wake(s), out: nil)

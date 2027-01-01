@@ -191,7 +191,8 @@ import AppKit
         Tool(name: "customise", title: "Change an effect", about: "Changes what a card plays or how: another effect, its colours, strength, speed, or an added effect's own controls. Only what you give is changed. reset: true puts the card back first.",
              input: object(["card": string("A card (\(cards.map(\.name).joined(separator: ", "))), or a wake effect: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")) or the id of an added one, or a rule as rule:<id>"),
                             "effect": string("Cards only: the id of an added effect, the name of another card to play its effect, or “own”"),
-                            "colours": ["type": "array", "items": ["type": "string"], "maxItems": 2, "description": "One or two colours like #FF8800: by the cable, and at the far end. An empty list for its own."] as [String: Any],
+                            "colours": ["type": "array", "items": ["type": "string"], "maxItems": 2, "description": "One or two colours like #FF8800: by the cable, and at the far end. An empty list for none of its own: then the palette's, or the effect's if there is no palette."] as [String: Any],
+                            "follow_palette": flag("true drops the card's own colours and takes the palette's; false keeps the effect's own colours whatever the palette is"),
                             "strength": number("1 is normal", Look.strengths), "speed": number("1 is normal", Look.speeds),
                             "controls": ["type": "object", "description": "For an added effect: values by control id, a number or a colour like #FF8800"] as [String: Any],
                             "reset": flag("Put it back as it came first")], ["card"]), reads: false, run: customise),
@@ -202,6 +203,7 @@ import AppKit
                             "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"), "timer_line": flag("Show the line that gets shorter while a timer runs"),
                             "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
                             "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
+                            "palette": string("The colours of every effect at once. “original” is how Glow comes; “accent” follows the accent colour of macOS. Cards with colours of their own keep them, and so do the battery's news and the charger coming out, because those say something by their colour", [Palette.original] + Palette.ids),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
                             "battery_low": level("The battery-low card plays at this percentage; has to be above battery_very_low", BatteryRules.Levels.lows), "battery_very_low": level("The battery-very-low card plays at this percentage", BatteryRules.Levels.criticals),
                             "battery_full": level("What counts as full, for someone who charges to a limit", BatteryRules.Levels.fulls),
@@ -258,14 +260,15 @@ import AppKit
         }
         guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
         DistributedNotificationCenter.default().postNotificationName(signal, object: name, userInfo: Project.sent(project), deliverImmediately: true)
-        return Answer(text: "Sent.")
+        return Answer(text: "Sent." + (!P.livingLight ? " All effects are off, so nothing shows." : P.quietHours?.end(at: Date()).map { " Glow is quiet until \(clock($0)), so nothing shows: quiet_hours is on." } ?? (P.quietCalls ? " During a call it shows only once the call is over: quiet_during_calls is on." : "")))
     }
 
     /// Nothing to clear is fine: a hook does it over and over, just in case.
     private static func answered(_ name: String, _ project: String?) throws {
         if let p = When(.signal, name).problem { throw p }
         Rules.shared.reload()
-        guard Rules.shared.all.contains(where: { $0.on && $0.untilAnswered && $0.when.value == name }), running else { return }
+        // Any rule about it: one that plays once may be waiting for a call to end.
+        guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }), running else { return }
         DistributedNotificationCenter.default().postNotificationName(clear, object: name, userInfo: Project.sent(project), deliverImmediately: true)
     }
 
@@ -409,6 +412,7 @@ import AppKit
         if a.has("colours") {
             guard let c = a.all["colours"] as? [Any], c.count <= 2 else { throw wrong("“colours” is a list of up to two colours.") }
             look.colours = try c.map(tone)
+            if !c.isEmpty { look.own = nil }
         }
         look.strength = try a.number("strength", Look.strengths) ?? look.strength
         look.speed = try a.number("speed", Look.speeds) ?? look.speed
@@ -418,9 +422,13 @@ import AppKit
             let m = try added(String(key.dropFirst(7)), wake ? .wake : .edge)
             for (k, v) in given {
                 guard let c = m.controls?.first(where: { $0.id == k }) else { throw wrong("“\(m.name)” has no control “\(k)”. It has: \((m.controls ?? []).map(\.id).joined(separator: ", ")).") }
-                if c.color != nil { let t = try tone(v); look.controls[m.id, default: [:]][k] = [t.r, t.g, t.b] }
+                if c.color != nil { let t = try tone(v); look.controls[m.id, default: [:]][k] = [t.r, t.g, t.b]; look.own = nil }
                 else { look.controls[m.id, default: [:]][k] = [try Arguments([k: v]).number(k, c.min!...c.max!) ?? c.start[0]] }
             }
+        }
+        if let v = try a.flag("follow_palette") {
+            if let c = a.all["colours"] as? [Any], !c.isEmpty { throw wrong("Give “colours” or “follow_palette”, not both.") }
+            look.follow(v)
         }
         Looks.shared[id] = look
         tell()
@@ -451,6 +459,10 @@ import AppKit
             hours[keyPath: part] = m; new[key] = time(m)
         }
         if hours.from == hours.to, new["quietFrom"] != nil || new["quietTo"] != nil { throw wrong("quiet_from and quiet_to can't be the same.") }
+        if let v = try a.text("palette") {
+            guard v == Palette.original || Palette.ids.contains(v) else { throw wrong("There is no palette “\(v)”. There are: \(([Palette.original] + Palette.ids).joined(separator: ", ")).") }
+            new[Palette.key] = v
+        }
         if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" || WakeStyle(rawValue: v) != nil ? v : "plugin:" + (try added(v, .wake)).id }
         typealias L = BatteryRules.Levels
         for (k, key, steps) in [("battery_low", P.batteryLow, L.lows), ("battery_very_low", P.batteryCritical, L.criticals), ("battery_full", P.batteryFull, L.fulls)] {
@@ -467,7 +479,7 @@ import AppKit
                 new[id] = try Arguments(c).flag(k)
             }
         }
-        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "show_on", "wake_effect", "battery_low", "battery_very_low", "battery_full", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
+        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "show_on", "palette", "wake_effect", "battery_low", "battery_very_low", "battery_full", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
         if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
@@ -480,6 +492,7 @@ import AppKit
         var parts = [l.effect.map { "plays \(name($0))" } ?? "its own effect"]
         func hex(_ v: [Double]) -> String { "#" + v.map { String(format: "%02X", Int(($0.kept(in: 0...1) * 255).rounded())) }.joined() }
         if !l.colours.isEmpty { parts.append("colours " + l.colours.map { hex([$0.r, $0.g, $0.b]) }.joined(separator: " ")) }
+        if l.own == true { parts.append("keeps the effect's own colours with any palette") }
         if l.strength != 1 { parts.append("strength \(l.strength)") }
         if l.speed != 1 { parts.append("speed \(l.speed)") }
         let playing = l.effect ?? id
@@ -497,7 +510,7 @@ import AppKit
         s += ["quiet_from: \(time(P.quietSpan.from))", "quiet_to: \(time(P.quietSpan.to))"]
         if let end = P.quietHours?.end(at: Date()) { s.append("quiet now, until: \(clock(end))") }
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
-        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("wake_effect: \(name(P.wakeStyle))")
+        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("palette: \(Palette.now?.id ?? Palette.original)"); s.append("wake_effect: \(name(P.wakeStyle))")
         let l = P.levels
         s.append("battery_low: \(l.low)%"); s.append("battery_very_low: \(l.critical)%"); s.append("battery_full: \(l.full)%")
         s.append("\nCards (mouse-keyboard plays when an Apple mouse, keyboard or trackpad falls to \(GadgetRules.low)%):"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }

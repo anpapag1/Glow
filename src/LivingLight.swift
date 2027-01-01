@@ -1084,7 +1084,7 @@ final class LivingLight: NSObject {
     var isReady: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil }
 
     /// Whether a rule may play now, leaving aside what is on screen.
-    func hears(_ who: Quiet.Asker) -> Bool { isReady && !Screens.quiet(for: who) }
+    func hears(_ who: Quiet.Asker, own: Bool = false) -> Bool { isReady && !Screens.quiet(for: who, own: own) }
     /// The same for anything that isn't a rule.
     var hearsRules: Bool { hears(.passing) }
 
@@ -1168,7 +1168,7 @@ final class LivingLight: NSObject {
 
     private func playWake(_ id: String) -> Bool {
         let r: LightScore.Reaction = Plugins.shared.plugin(id).map { .custom($0, out: false) } ?? .wake(WakeStyle(rawValue: id) ?? .silk)
-        return note(id, play(r, look: Looks.shared[id], from: 2))
+        return note(id, play(r, look: Looks.shared[id].painted(id, r), from: 2))
     }
 
     /// The card that played last, for anyone who wonders what that light was.

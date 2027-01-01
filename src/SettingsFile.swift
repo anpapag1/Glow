@@ -19,6 +19,7 @@ import Foundation
         "intensity": .number(P.intensities), "speed": .number(0.5...2),
         "outLight": .flag, "quietFullScreen": .flag, "livingLightWake": .flag, "livingLightLocked": .flag, "livingLightDark": .flag,
         P.screensKey: .text { Screens.Choice(rawValue: $0) != nil }, "timerLine": .flag,
+        Palette.key: .text { $0 == Palette.original || Palette.ids.contains($0) },
         "quietCalls": .flag, "quietHours": .flag, "quietFrom": .text(isTime), "quietTo": .text(isTime),
         P.batteryLow: .choice(BatteryRules.Levels.lows), P.batteryCritical: .choice(BatteryRules.Levels.criticals), P.batteryFull: .choice(BatteryRules.Levels.fulls),
         "wakeStyle": .text { $0 == "rotate" || WakeStyle(rawValue: $0) != nil || isPlugin($0) },
