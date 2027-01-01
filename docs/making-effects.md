@@ -26,7 +26,8 @@ float4 effect(float2 p, Glow glow, Controls my) {
 ```
 
 It runs for every point of the screen, on every frame. `p` is the point, in points from the top left corner. Give back red, green, blue
-and, for wake effects, how much of the black cover is left. Black is no light at all.
+and, for wake effects, how much of the black cover is left. Black is no light at all, and a dark colour lets what is behind it through:
+see [Things that aren't light](#things-that-arent-light) for a brown that stays brown.
 
 It's the [Metal Shading Language](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf), so `sin`, `mix`,
 `smoothstep` and the rest are there.
@@ -83,9 +84,24 @@ It's the [Metal Shading Language](https://developer.apple.com/metal/Metal-Shadin
 | `leaving` | optional, `edge` only: 0.3 to 3 seconds. Plays with `glow.leaving` true when something is pulled out. Without it, the card keeps its own goodbye |
 | `edges` | optional: any of `top`, `bottom`, `left`, `right`. The bottom if you leave it out |
 | `depth` | optional: how far from the edge it may draw, 40 to 240 points. 112 if you leave it out |
+| `solid` | optional, `edge` only: `true` when it draws things and not only light |
 | `controls` | optional, up to 8. Each becomes `my.<id>`: a colour (`float3`) or a slider (`float`) |
 | `color`, `poster` | optional: its colour in Settings, and the second shown while the preview is still |
 | `author`, `about` | optional |
+
+## Things that aren't light
+
+Light is see-through, and the darker it is the more so. To draw a thing, like a leaf or a coffee bean, put `"solid": true` in
+`effect.json`. The fourth number you give back is then how much of the desktop that point hides: 1 for the thing, 0 for the light round
+it, and in between for a soft edge, with the colour multiplied by it.
+
+```metal
+  float leaf = smoothstep(1.0, -1.0, distance_to_it);
+  return float4(mix(glow_round_it, my.hue, leaf), leaf);
+```
+
+What is solid keeps its colour: Strength changes only the light. It may hide up to a third of the screen, and only near the edges.
+Before 0.2.1 Glow draws the same effect as light.
 
 ## Wake effects
 
@@ -95,7 +111,7 @@ The screen starts black. The fourth number you give back is how much of that bla
 ## What Glow does for you, and what it won't accept
 
 - The light fades out over the last quarter of a second, and near the end of its strip, whatever the effect does.
-- An `edge` effect can't cover the desktop.
+- An `edge` effect can't cover the desktop, unless it says it's `solid`; then only near the edges.
 - Strength is evened out, so that yours is about as bright as the others. People can still turn it up, slow it down or paint it in their
   own colours.
 - With Reduce Motion on, people get Glow's soft glow instead.
@@ -106,6 +122,7 @@ Before accepting an effect Glow draws it where nobody sees it. It says no when:
 - a part of the screen, or one colour in it, goes up and down more than 3 times a second when played at one and a half times its speed,
   because flashing can hurt people. Added effects never play faster than that;
 - nothing shows;
+- it's `solid` and hides more than a third of the screen;
 - it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine;
 - outside comments it has anything but plain ASCII, a raw string (`R"…"`) or a `'` inside a number, which could hide an `#include`. Text in
   quotes can't have `/`, `\`, `'` or `@` in it either. A mistake in lines joined with `\` is reported at the first of them.

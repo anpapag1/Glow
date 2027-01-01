@@ -188,16 +188,16 @@ import Metal
     }
 
     private static func plugins(refusals: Bool) {
-        func attempt(_ code: String, kind: String = "edge", check looked: Bool = true) -> (Plugin?, String) {
+        func attempt(_ code: String, kind: String = "edge", solid: Bool = false, check looked: Bool = true) -> (Plugin?, String) {
             do {
-                let m = try Manifest.read(Data(#"{"format":1,"id":"t.t","name":"T","kind":"\#(kind)","duration":1.5,\#(kind == "edge" ? "\"leaving\":1.0," : "")"controls":[{"id":"k","name":"K","min":0,"max":1,"value":0.5}]}"#.utf8))
+                let m = try Manifest.read(Data(#"{"format":1,"id":"t.t","name":"T","kind":"\#(kind)","solid":\#(solid),"duration":1.5,\#(kind == "edge" ? "\"leaving\":1.0," : "")"controls":[{"id":"k","name":"K","min":0,"max":1,"value":0.5}]}"#.utf8))
                 var p = try Plugin.make(m, code, mark: "", folder: URL(fileURLWithPath: "/"))
                 if looked { p.level = try Inspector.check(p) }
                 return (p, "")
             } catch { return (nil, (error as? Problem)?.text ?? "\(error)") }
         }
-        func refuse(_ name: String, _ code: String, _ why: String, kind: String = "edge") {
-            let (p, text) = attempt(code, kind: kind)
+        func refuse(_ name: String, _ code: String, _ why: String, kind: String = "edge", solid: Bool = false) {
+            let (p, text) = attempt(code, kind: kind, solid: solid)
             check(p == nil && text.contains(why), "plugin, \(name): \(p == nil ? "refused with “\(text)”, not “\(why)”" : "accepted")")
         }
         func body(_ s: String) -> String { "float4 effect(float2 p, Glow glow, Controls my) {\n\(s)\n}" }
@@ -257,6 +257,23 @@ import Metal
             if kind == "edge" { check(Picture(renderer, r, 0.7, size, side: 0, notch: true).outside(p.strips(size)) <= 8, "greedy edge: leaves its strip") }
             else { check(Picture(renderer, r, 0, size, side: 0, notch: true).clearest >= 245, "greedy wake: the desktop shows before it starts") }
         }
+        // One that says it is solid hides what is behind it, in its own colour; the same one without the word is only light.
+        let brown = body("float on = step(glow.size.y - p.y, 50.0); return float4(float3(0.3, 0.15, 0.05) * on, on);")
+        for solid in [true, false] {
+            guard var p = attempt(brown, solid: solid, check: false).0 else { check(false, "a solid effect doesn't compile"); continue }
+            var seen: [Picture] = []
+            for level in [Float(0.5), 2] { p.level = level; seen.append(Picture(renderer, .custom(p, out: false), 0.7, size, side: 0, notch: true)) }
+            check(solid ? seen.allSatisfy { $0.darkest >= 250 } : seen.allSatisfy { $0.darkest < 180 }, "solid \(solid): hides \(seen.map(\.darkest))")
+            check((seen[0].brightest == seen[1].brightest) == solid, "solid \(solid): how strong the light is \(solid ? "changes" : "doesn't change") its colour")
+            let last = Picture(renderer, .custom(p, out: false), 1.496, size, side: 0, notch: true)
+            check(last.darkest <= 10, "solid \(solid): still there at the end")
+        }
+        if let p = attempt(body("return float4(0, 0, 0, 1);"), solid: true, check: false).0 {
+            check(Picture(renderer, .custom(p, out: false), 0.7, size, side: 0, notch: true).outside(p.strips(size)) <= 8, "solid: leaves its strip")
+        } else { check(false, "solid black doesn't compile") }
+        check(attempt(brown, solid: true).0 != nil, "a solid effect is refused: \(attempt(brown, solid: true).1)")
+        refuse("solid that blinks", body("float on = step(glow.size.y - p.y, 100.0); return float4(float3(0.3) * on, on * step(0.5, fract(glow.time * 5.0)));"), t("Αναβοσβήνει", "flashes"), solid: true)
+        refuse("solid for waking up", body("return float4(0.3);"), "solid", kind: "wake", solid: true)
         check(Inspector.flashes([0, 1, 1, 1, 0], top: 1, rate: 60) <= 1 && Inspector.flashes((0..<60).map { $0 % 10 < 5 ? 1 : 0 }, top: 1, rate: 60) > 3, "counting flashes")
 
         }

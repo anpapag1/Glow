@@ -31,6 +31,7 @@ struct Manifest: Decodable, Equatable {
     let leaving: Double?                                     // how long it plays when something is pulled out
     let edges: [Edge]?, depth: Double?
     let poster: Double?
+    let solid: Bool?                                         // “edge” only: the fourth number is how much of the desktop it hides
     let controls: [Control]?
 
     var tone: Tone { color.flatMap(Tone.init(hex:)) ?? Tone(0.55, 0.60, 1.0) }
@@ -61,6 +62,7 @@ struct Manifest: Decodable, Equatable {
         try need((0.4...longest).contains(m.duration), "το «duration» είναι από 0.4 έως \(longest) δευτερόλεπτα.", "“duration” goes from 0.4 to \(longest) seconds.")
         if let l = m.leaving { try need((0.3...3).contains(l) && m.kind == .edge, "το «leaving» είναι από 0.3 έως 3 δευτερόλεπτα, μόνο για «edge».", "“leaving” goes from 0.3 to 3 seconds, for “edge” only.") }
         try need((40...240).contains(m.reach), "το «depth» είναι από 40 έως 240.", "“depth” goes from 40 to 240.")
+        try need(m.solid != true || m.kind == .edge, "το «solid» είναι μόνο για «edge».", "“solid” is for “edge” only.")
         try need(!m.sides.isEmpty, "το «edges» είναι άδειο.", "“edges” is empty.")
         if let p = m.poster { try need(p >= 0 && p < m.duration, "το «poster» πρέπει να είναι πριν το τέλος.", "“poster” has to come before the end.") }
         if let c = m.color { try need(Tone(hex: c) != nil, "το «color» γράφεται σαν #FF8800.", "“color” is written like #FF8800.") }
@@ -240,10 +242,10 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
           Controls my; \(fill)
           float4 c=effect(p,g,my);
           if(!all(isfinite(c))) c=float4(0.0);
-          float3 L=max(c.rgb,0.0); float end=1.0-smoothstep(u.length-0.25,u.length-0.03,u.t), dark=0.0;
+          float3 L=max(c.rgb,0.0); float end=1.0-smoothstep(u.length-0.25,u.length-0.03,u.t), dark=0.0, own=0.0;
           \(wake ? "float start=smoothstep(0.0,0.08,u.t); dark=mix(1.0,saturate(c.a),start)*end; L*=start;"
-                 : "float near=\(near); L*=smoothstep(\(d),\(d * 0.6),near);")
-          L=min(dye(L,p,u)*end*u.gain*u.level,u.peak);
+                 : "float near=\(near), strip=smoothstep(\(d),\(d * 0.6),near); L*=strip; " + (m.solid == true ? "own=saturate(c.a); dark=own*strip*end;" : ""))
+          L=min(dye(L,p,u)*end*mix(u.gain*u.level,1.0,own),u.peak);      // what is solid keeps its own colour, however strong the light is
           float m=max(L.r,max(L.g,L.b));
           return float4(L,max(dark,saturate(m*0.8))); }
         #line 1 "effect.metal"
@@ -364,8 +366,8 @@ enum Inspector {
                 let seen = try texture(w, h)
                 var px = [UInt8](repeating: 0, count: w * h * 4)
                 // The light of each tile over time, colour by colour, and for waking up how much it hides.
-                let tracks = wake ? 4 : 3
-                var film = [[Double]](repeating: [], count: tiles * tiles * tracks), fullest = 0.0, brightest = 0
+                let solid = p.manifest.solid == true, tracks = wake || solid ? 4 : 3
+                var film = [[Double]](repeating: [], count: tiles * tiles * tracks), fullest = 0.0, brightest = 0, hidden = 0.0
                 for time in stride(from: 0, to: p.duration(out: out), by: 1.0 / 60) {
                     _ = try draw(Moment(time: time, out: out, values: values, side: take.side, notch: take.size == mac, size: take.size), [CGRect(origin: .zero, size: take.size)], sharp)
                     seen.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, seen.width, seen.height), mipmapLevel: 0)
@@ -380,8 +382,10 @@ enum Inspector {
                         }
                     }
                     fullest = max(fullest, Double(total) / Double(w * h))
+                    hidden = max(hidden, Double((0..<tiles * tiles).reduce(0) { $0 + sums[$1 * 4 + 3] }) / Double(255 * w * h))
                     for tile in 0..<tiles * tiles { for c in 0..<tracks { film[tile * tracks + c].append(Double(sums[tile * 4 + c])) } }
                 }
+                guard !solid || hidden <= 1.0 / 3 else { throw Problem("Κρύβει πάνω από το ένα τρίτο της οθόνης.", "It hides more than a third of the screen.") }
                 if n == 0 {
                     guard brightest > 40, fullest > 0.02 else {
                         throw out ? Problem("Δεν φαίνεται τίποτα στην αποσύνδεση.", "Nothing shows when something is pulled out.") : Problem("Δεν φαίνεται τίποτα.", "Nothing shows.")
