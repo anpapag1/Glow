@@ -6,7 +6,7 @@ import Metal
 @MainActor enum Tests {
     private static var failed = 0, passed = 0
 
-    private static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
+    static func check(_ ok: Bool, _ what: @autoclosure () -> String) {
         if ok { passed += 1 } else { failed += 1; print("FAILED:", what()) }
     }
 
@@ -14,13 +14,13 @@ import Metal
         + [.plugIn, .unplug, .pair, .glow(warm: false), .glow(warm: true)]
         + [CableKind.device, .storage, .network, .audio].flatMap { [.usb(kind: $0, out: false), .usb(kind: $0, out: true)] }
         + BatteryNews.allCases.map { .battery($0) } + [.charged(magSafe: true), .charged(magSafe: false)]
-        + [.screen(.leave), .screen(.arrive), .screen(.back)]
+        + [.screen(.leave), .screen(.arrive), .screen(.back), .gadget]
 
     /// All of it, or one part, so that test.sh can run the parts side by side.
     static func run(_ part: String?) -> Never {
         if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
+        if rules { battery(); batteryLevels(); gadgets(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")

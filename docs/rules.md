@@ -16,7 +16,7 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Wi‑Fi, VPN | It connects or drops |
 | Low Power Mode | It comes on or goes off |
 | Heat | macOS starts to slow the Mac down to cool it, or stops |
-| Caps Lock | It comes on or goes off. This is the one thing Glow has to keep checking, which takes about 0.1% of a processor core while you have such a rule |
+| Caps Lock | It comes on or goes off. Of the things a rule can wait for, this is the only one Glow has to keep checking, which takes about 0.1% of a processor core while you have such a rule |
 | Time of day | Every day at that time |
 | Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac. Good for breaks |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |

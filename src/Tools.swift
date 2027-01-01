@@ -115,6 +115,7 @@ import Metal
         USB.shared.list(); Wired.shared.list(); Displays.shared.list()
         print("headphone socket in use:", Headphones.inJack())
         print("battery:", batteryReading().map { "\($0)" } ?? "none")
+        Gadgets.list()
         print("power comes in by:", ChargePort.current().map { "\($0)" } ?? "nothing")
         if let c = IslandController.shared { print("full screen now:", c.fullscreenForLight) }
     }

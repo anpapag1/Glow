@@ -147,11 +147,12 @@ import AppKit
 
     /// The cards, by names that are easy to say.
     static let cards: [(name: String, id: String)] = [("bluetooth", "pairLight"), ("headphones", Effect.key(.audio)), ("usb-device", Effect.key(.device)), ("usb-stick", Effect.key(.storage)), ("ethernet", Effect.key(.network)),
-        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key)]
+        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key), ("mouse-keyboard", Gadgets.key)]
 
     private static func object(_ p: [String: Any], _ needed: [String] = []) -> [String: Any] { ["type": "object", "properties": p, "required": needed, "additionalProperties": false] }
     private static func string(_ d: String, _ only: [String]? = nil) -> [String: Any] { ["type": "string", "description": d].merging(only.map { ["enum": $0] } ?? [:]) { a, _ in a } }
     private static func number(_ d: String, _ r: ClosedRange<Double>) -> [String: Any] { ["type": "number", "description": d, "minimum": r.lowerBound, "maximum": r.upperBound] }
+    private static func level(_ d: String, _ steps: [Int]) -> [String: Any] { ["type": "integer", "description": d, "enum": steps] }
     private static func flag(_ d: String) -> [String: Any] { ["type": "boolean", "description": d] }
     private static let files: [String: Any] = ["json": ["type": "object", "description": "The contents of effect.json"], "metal": string("The contents of effect.metal")]
 
@@ -194,6 +195,8 @@ import AppKit
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
                             "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
+                            "battery_low": level("The battery-low card plays at this percentage; has to be above battery_very_low", BatteryRules.Levels.lows), "battery_very_low": level("The battery-very-low card plays at this percentage", BatteryRules.Levels.criticals),
+                            "battery_full": level("What counts as full, for someone who charges to a limit", BatteryRules.Levels.fulls),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
@@ -373,6 +376,14 @@ import AppKit
             new["speed"] = p.1
         }
         if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" || WakeStyle(rawValue: v) != nil ? v : "plugin:" + (try added(v, .wake)).id }
+        typealias L = BatteryRules.Levels
+        for (k, key, steps) in [("battery_low", P.batteryLow, L.lows), ("battery_very_low", P.batteryCritical, L.criticals), ("battery_full", P.batteryFull, L.fulls)] {
+            guard let v = try a.number(k, 0...100) else { continue }
+            guard let n = Int(exactly: v), steps.contains(n) else { throw wrong("“\(k)” is one of \(steps.map(String.init).joined(separator: ", ")).") }
+            new[key] = n
+        }
+        let was = P.levels, low = new[P.batteryLow] as? Int ?? was.low, critical = new[P.batteryCritical] as? Int ?? was.critical
+        guard low > critical else { throw wrong("battery_low (\(low)) has to be above battery_very_low (\(critical)). Give both to change both.") }
         if a.has("cards") {
             guard let c = a.all["cards"] as? [String: Any] else { throw wrong("“cards” is an object, by card.") }
             for k in c.keys {
@@ -380,7 +391,7 @@ import AppKit
                 new[id] = try Arguments(c).flag(k)
             }
         }
-        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "wake_effect", "cards"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
+        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "wake_effect", "battery_low", "battery_very_low", "battery_full", "cards"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
         if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
@@ -407,7 +418,9 @@ import AppKit
         var s = switches.map { "\($0.0): \(P.bool($0.1, true))" }
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
         s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("wake_effect: \(name(P.wakeStyle))")
-        s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
+        let l = P.levels
+        s.append("battery_low: \(l.low)%"); s.append("battery_very_low: \(l.critical)%"); s.append("battery_full: \(l.full)%")
+        s.append("\nCards (mouse-keyboard plays when an Apple mouse, keyboard or trackpad falls to \(GadgetRules.low)%):"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
         Rules.shared.reload()
         if !Rules.shared.all.isEmpty { s.append("\nRules:"); s += Rules.shared.all.map { "- " + line($0) } }
         let wakes = Looks.shared.changedIDs.filter { id in !id.hasPrefix("rule:") && !cards.contains { $0.id == id } }.sorted()

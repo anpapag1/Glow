@@ -92,7 +92,7 @@ enum ChargerSide: Float {
 /// Matches `U` in the shader: floats only, same order.
 struct LightUniforms {
     var t: Float = 0
-    var plug: Float = 0, plugA: Float = 0, tail: Float = 420   // head position along the edge, brightness, tail length
+    var plug: Float = 0, plugA: Float = 0, tail: Float = 420   // head position along the edge, brightness, tail length; for a battery, how much of it is left
     var hit: Float = 0, hitA: Float = 0                        // the splash as it lands on the island
     var unplug: Float = 0, unplugA: Float = 0
     var wake: Float = 1, wakeOn: Float = 0, style: Float = 0   // 0 = covers the screen, 1 = clear
@@ -103,7 +103,7 @@ struct LightUniforms {
     var side: Float = 0
     var peak: Float = 1                                        // brightest value the display can show; 1 is white
     var pair: Float = 0                                        // 1 while a wireless device is linking
-    var usb: Float = 0, stick: Float = 0                       // 1 plugged in, -1 pulled out; CableKind
+    var usb: Float = 0, stick: Float = 0                       // 1 plugged in, -1 pulled out; CableKind, or 1 for a low battery that isn't the Mac's
     var gain: Float = Float(P.intensity)                       // how strong all the light is
     var power: Float = 0                                       // 1 low, 2 very low, 3 full, 4 full by MagSafe, 5 full by USB-C; screens: 6 leave, 7 arrive, 8 back
     var seamX: Float = 0, seamY: Float = 0, seamL: Float = 0   // where the other screen touches this one: middle, half length
@@ -545,16 +545,16 @@ final class LightRenderer: @unchecked Sendable {
     static float3 battery(float2 p, constant U& u){
       const float t=u.t; float a=u.W*0.5-abs(p.x-u.W*0.5), b=u.H-p.y;
       if(u.power<2.5){
-        bool worse=u.power>1.5; float left=worse?0.10:0.20;
-        float3 tone=worse?float3(1.0,0.13,0.10):float3(1.0,0.46,0.10);
-        float k=smoothstep(0.30,1.15,t), half_=u.W*0.5*mix(1.0,left,k), e=u.W*0.5-a;
+        bool worse=u.power>1.5, two=u.stick>0.5;                                  // two: a mouse or a keyboard, a short line on each side
+        float3 tone=worse?float3(1.0,0.13,0.10):two?float3(1.0,0.64,0.08):float3(1.0,0.46,0.10);
+        float whole=u.W*(two?0.19:0.5), k=smoothstep(0.30,1.15,t), half_=whole*mix(1.0,u.tail,k), e=u.W*0.5-a; if(two) e=abs(e-u.W*0.24);
         float in_=1.0-smoothstep(half_-14.0,half_+10.0,e), beat=worse?0.75:1.35;
         float breath=t>1.15?0.72+0.28*cos((t-1.15)*6.2832/beat):1.0;
         float fade=smoothstep(0.0,0.30,t)*(1.0-smoothstep(worse?2.35:2.05,worse?2.85:2.6,t));
         float r=length(float2(max(e-half_+8.0,0.0),b));                           // round the ends, so the glow has no sides
         float3 L=(mix(tone,pearl,0.22)*exp(-b/2.4)*0.95*in_+tone*(exp(-r/15.0)*0.42+exp(-r/42.0)*0.20))*breath;
         L+=tone*exp(-abs(e-half_)/26.0)*exp(-b/10.0)*0.45*k*(1.0-k)*4.0;       // the ends glow as they draw in
-        L+=tone*exp(-b/2.0)*0.13*smoothstep(0.30,0.6,t);                          // the empty part stays faintly marked
+        L+=tone*exp(-b/2.0)*0.13*smoothstep(0.30,0.6,t)*(two?1.0-smoothstep(whole-14.0,whole+10.0,e):1.0);                          // the empty part stays faintly marked
         return L*fade; }
       float d=max(-box(p-float2(u.W,u.H)*0.5,float2(u.W,u.H)*0.5,12.0),0.0);
       float s=u.W*0.5+b+a*mix(-1.0,1.0,smoothstep(0.7,0.3,p.y/u.H));             // way round the edge from the middle of the bottom
@@ -610,7 +610,7 @@ enum CableKind: Int { case device, storage, network, audio }
 /// step through it.
 enum LightScore {
     enum Reaction: Equatable {
-        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing), custom(Plugin, out: Bool)
+        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), gadget, charged(magSafe: Bool), screen(Crossing), custom(Plugin, out: Bool)
         enum Crossing: Int { case leave, arrive, back }
         var isWake: Bool {
             switch self {
@@ -623,14 +623,14 @@ enum LightScore {
         var still: Reaction {
             switch self {
             case .glow: self
-            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back), .custom(_, out: true): .glow(warm: true)
+            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .gadget, .screen(.back), .custom(_, out: true): .glow(warm: true)
             default: .glow(warm: false)
             }
         }
     }
 
     /// Whether what a card is about comes in by a port.
-    static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key].contains(id) }
+    static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Gadgets.key, Displays.key].contains(id) }
 
     /// When the light reaches the island and the battery should appear.
     static let arrival = 0.5
@@ -652,6 +652,7 @@ enum LightScore {
         case .screen(let c): [.leave: 1.65, .arrive: 2.4][c] ?? 1.25
         case .custom(let p, let out): p.duration(out: out)
         case .battery(let n): [.low: 2.6, .critical: 2.85][n] ?? 2.25
+        case .gadget: 2.6
         }
     }
 
@@ -673,7 +674,7 @@ enum LightScore {
         case .wake: return [CGRect(origin: .zero, size: size)]
         // No taller than the light is, with some room to spare; see --reach.
         case .usb(.device, out: true), .usb(.storage, out: true), .usb(.audio, out: true): return [bottom(d)]
-        case .usb, .battery(.low), .battery(.critical), .charged(magSafe: false): return [bottom(192)]
+        case .usb, .battery(.low), .battery(.critical), .gadget, .charged(magSafe: false): return [bottom(192)]
         case .custom(let p, _): return p.strips(size)
         case .pair: return [CGRect(x: 0, y: 0, width: w, height: 240)]
         case .glow: return [top]
@@ -751,8 +752,9 @@ enum LightScore {
         case .custom(let p, let out): u.leaving = out ? 1 : 0; u.length = Float(p.duration(out: out))
         case .screen(let c): u.power = Float(6 + c.rawValue)
         case .battery(let n):
-            u.power = Float(n.rawValue + 1)
+            u.power = Float(n.rawValue + 1); u.tail = Float(n == .critical ? P.levels.critical : P.levels.low) / 100
             if n == .full { u.halo = ramp(1.2, 1.45, t) * (1 - ramp(1.55, 2.2, t)) * 0.6 }
+        case .gadget: u.power = 1; u.stick = 1; u.tail = Float(GadgetRules.low) / 100
         case .glow(let warm):
             u.warm = warm ? 1 : 0
             u.halo = ramp(0, 0.3, t) * (1 - ramp(0.4, 0.88, t)) * 0.8
@@ -1081,8 +1083,10 @@ final class LivingLight: NSObject {
 
     /// The card that played last, for anyone who wonders what that light was.
     private(set) static var last: (id: String, at: Date)?
+    /// What it was about, when the card alone doesn't say: "Magic Mouse, 12%".
+    static var about: String?
     private func note(_ id: String, _ played: Bool) -> Bool {
-        if played { Self.last = (id, Date()) }
+        if played { Self.last = (id, Date()); Self.about = nil }
         return played
     }
 

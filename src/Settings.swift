@@ -3,7 +3,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-private struct Card: View {
+struct Card: View {
     let effect: Effect
     @AppStorage private var on: Bool
     @State private var over = false
@@ -171,7 +171,7 @@ private struct LoginRow: View {
 private struct Welcome: View {
     /// Everything Glow plays, one after the other.
     private let all = Effect.connections.map { ($0, $0.title) }
-        + (batteryReading() == nil ? [] : Effect.battery.map { ($0, Page.battery.title + ": " + $0.title) })
+        + Effect.battery(here: batteryReading() != nil).map { ($0, Page.battery.title + ": " + $0.title) }
         + Effect.wakes.map { ($0, Page.wake.title + ": " + $0.title) }
     @State private var turn = 0
 
@@ -292,7 +292,7 @@ struct SettingsView: View {
                         if let card { CustomizerPage(card: card) } else { switch shown {
                         case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
-                        case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
+                        case .battery: BatteryPage(battery: battery) { route.go($0) }
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .general: GeneralPage()
@@ -319,7 +319,7 @@ struct SettingsView: View {
     }
 
     private var card: Effect? { route.card.flatMap(Effect.any) }
-    private var shown: Page { page == .battery && !battery ? .wake : page }
+    private var shown: Page { page }
 
     private func grid(@ViewBuilder _ cards: () -> some View) -> some View { LazyVGrid(columns: columns, spacing: 14, content: cards) }
 
@@ -362,7 +362,7 @@ struct SettingsView: View {
                 Text("Glow").font(.system(size: 17, weight: .bold))
             }
             .padding(.leading, 4).padding(.bottom, 16)
-            ForEach(Array(Page.allCases.filter { battery || $0 != .battery }.enumerated()), id: \.element) { i, p in
+            ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
                 Button { page = p; route.go(nil) } label: {
                     HStack(spacing: 9) {
                         Image(systemName: p.symbol).font(.system(size: 13)).frame(width: 20).foregroundStyle(shown == p ? Color.white : Skin.accent)

@@ -89,13 +89,14 @@ func onACPower() -> Bool? {
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
+        Gadgets.shared.check()
         Wired.shared.watch { if !Rules.shared.deviceJustPlayed { LivingLight.shared.cable(.network, out: $0) } }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = menuBarIcon()
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+            MainActor.assumeIsolated { Pause.shared.check(); Gadgets.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
         })
         Pause.shared.check()
         NSApp.mainMenu = keys()
@@ -119,7 +120,7 @@ func onACPower() -> Bool? {
             // A watch or a finger can unlock it before the screen is lit; then waking lifts the cover.
             if IslandController.shared?.displayAsleep == false { LivingLight.shared.uncover() }
         }
-        add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke() }
+        add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke(); Gadgets.shared.soon() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
         for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
@@ -127,7 +128,7 @@ func onACPower() -> Bool? {
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
         })
         // An AI changed something, or was asked to show it.
-        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); Gadgets.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
         observers.append(dnc.addObserver(forName: MCP.play, object: nil, queue: .main) { n in
             let id = n.object as? String ?? ""
             MainActor.assumeIsolated {
@@ -166,7 +167,8 @@ func onACPower() -> Bool? {
             return i
         }
         if let last = LivingLight.last, let e = Effect.any(last.id) {
-            add(t("Τελευταίο: \(e.title), \(clock(last.at))", "Last: \(e.title), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
+            let what = LivingLight.about ?? e.title
+            add(t("Τελευταίο: \(what), \(clock(last.at))", "Last: \(what), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
             menu.addItem(.separator())
         }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
