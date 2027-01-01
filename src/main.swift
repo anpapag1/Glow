@@ -88,6 +88,7 @@ func onACPower() -> Bool? {
         Senses.shared.listen()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
+        Charger.shared.changed()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
         Wired.shared.watch { if !Rules.shared.deviceJustPlayed { LivingLight.shared.cable(.network, out: $0) } }
 
@@ -142,7 +143,7 @@ func onACPower() -> Bool? {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 MainActor.assumeIsolated {
                     self.told = false
-                    Looks.shared.reload(); Rules.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                    Looks.shared.reload(); Rules.shared.reload(); Board.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
                 }
             }
         }
@@ -161,6 +162,7 @@ func onACPower() -> Bool? {
 
         let source = IOPSNotificationCreateRunLoopSource({ _ in
             MainActor.assumeIsolated {
+                Charger.shared.changed()
                 if let now = onACPower(), now != SystemModel.shared.plugged {
                     SystemModel.shared.plugged = now
                     LivingLight.shared.powerChanged(plugged: now) {}

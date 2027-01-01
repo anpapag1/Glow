@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 14, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 16, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -136,6 +136,38 @@ for hooks in written:
             for folder in ("/tmp/it's a \"project\" $(exit 3)", ""):
                 r = subprocess.run(["/bin/sh", "-c", c.replace(home, f"'{program}'")], capture_output=True, text=True, timeout=10, env={"CLAUDE_PROJECT_DIR": folder, "GEMINI_PROJECT_DIR": folder})
                 check(r.returncode == 0 and r.stdout.strip() in ("", "{}"), f"a hook that fails or talks: {c}: {r}")
+# Tabs, and the states of a card.
+text = call("get_settings")[1]
+check("- connections" in text and "1 left, 1 left-out, 2 right, 2 right-out" in text and "rule:" + rule in text.split("Tabs")[1], f"the tabs: {text}")
+ok, text, _ = call("set_tab", name="Work", symbol="briefcase.fill")
+check(ok and "“Work”" in text, f"a new tab: {text}")
+work = text.split("(")[1].split(")")[0]
+check("usb-stick" in call("place_card", card="usb-stick", tab="Work")[1].split(work + " “")[1], "putting a card in a tab")
+ok, text, _ = call("customise", card="usb-stick", state="2", effect="test.rain")
+check(ok and "plays test.rain" in text and "2 right (plays test.rain)" in call("get_settings")[1], f"a state with an effect of its own: {text}")
+check("1 left-out (no light)" in (call("customise", card="usb-stick", state="left-out", effect="none"), call("get_settings"))[1][1], "a state with no light")
+check("like the other states" in call("customise", card="usb-stick", state="right", reset=True)[1], "a state that follows the others again")
+call("customise", card="usb-stick", state="left-out", reset=True)
+refused("a form for a card with sides", "state", "customise", card="usb-stick", form="left")
+refused("a form for an effect that has one", "only one form", "customise", card="bluetooth", form="left")
+check("form right" in call("customise", card="bluetooth", effect="usb-stick", form="right")[1], "picking a state of an effect")
+refused("a form there isn't", "left-out", "customise", card="bluetooth", form="up")
+check("form both" in call("customise", card="bluetooth", effect="test.rain", form="both")[1], "picking a state of an added effect")
+check("form" not in call("customise", card="bluetooth", effect="charging")[1], "another effect keeps the old form")
+call("customise", card="bluetooth", reset=True)
+refused("a state there isn't", "1 left", "customise", card="usb-stick", state="upside")
+refused("no light without a state", "state", "customise", card="usb-stick", effect="none")
+ok, text, _ = call("set_rule", kind="app", value="com.apple.finder", both=True, tab="Work")
+check(ok and "when it starts and when it ends" in text, f"a rule with two states: {text}")
+two = text.split("rule:")[1].split()[0]
+check("1 in, 1 in-out" in call("get_settings")[1].split(work + " “")[1], "the states of a rule")
+call("remove_rule", id=two)
+check(call("set_tab", id=work, remove=True)[0] and "usb-stick" in call("get_settings")[1].split("- custom ")[1].split("Rules:")[0], "the cards of a tab that is gone")
+call("place_card", card="usb-stick", tab="connections")
+refused("removing the last tab", "always stays", "set_tab", id="custom", remove=True)
+refused("a card nobody knows", "no card", "place_card", card="toaster", tab="custom")
+check("wake_effect: silk,neon" in call("change_settings", wake_effect="silk, neon")[1], "two ways to wake up, in turn")
+call("change_settings", wake_effect="rotate")
 refused("an answer to a camera", "signals only", "set_rule", kind="camera", until_answered=True)
 check("until" not in call("set_rule", id=rule, kind="camera")[1].split("\n")[0], "a camera that waits for an answer")
 call("set_rule", id=rule, kind="signal", value="build-done")

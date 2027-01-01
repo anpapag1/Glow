@@ -38,7 +38,7 @@ extension P {
     /// Whether pulling something out is shown too.
     static var outLight: Bool { bool("outLight", true) }
     static var quietFullScreen: Bool { bool("quietFullScreen", true) }
-    /// A `WakeStyle`, or "rotate" to take turns.
+    /// A `WakeStyle` or several with commas between them, or "rotate" for all of them to take turns.
     static var wakeStyle: String { P.defaults.string(forKey: "wakeStyle") ?? "rotate" }
 }
 
@@ -1007,7 +1007,7 @@ final class LivingLight: NSObject {
 
     /// The side the light for a card comes from.
     private func side(for id: String, out: Bool) -> Float {
-        switch id {                                        // the lookups are slow, and once it's out no port can be asked
+        switch Looks.base(id) {                            // the lookups are slow, and once it's out no port can be asked
         case "livingLightPower": if !out { Self.noteChargerSide() }; return Self.chargerSide
         case Effect.key(.network): if !out { cableSide = USB.networkSide() }; return cableSide
         case Effect.key(.device), Effect.key(.storage), Effect.key(.audio): return usbSide
@@ -1022,9 +1022,11 @@ final class LivingLight: NSObject {
     /// Plays what a card has been set to. `own` is its own effect; `tones` go before the colours it has.
     @discardableResult
     func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil, tones: [Tone]? = nil) -> Bool {
-        var s = Shown.of(id, own, out: out)
-        if let tones { s.look.colours = tones }
         var from = known ?? side(for: id, out: out)
+        var s = Shown.of(id, own, out: out, side: from)
+        guard s.look.effect != Look.nothing else { return false }
+        if let tones { s.look.colours = tones }
+        if let form = s.form { from = form.side }
         if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
         let start = Start()
         func play(_ light: LivingLight, on screen: NSScreen?) -> Bool {
@@ -1070,8 +1072,8 @@ final class LivingLight: NSObject {
     var hearsRules: Bool { hears(.passing) }
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
-    func play(_ r: Rule, side: Float, tones: [Tone]? = nil) -> Bool {
-        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, r.effect.into, side: side, tones: tones)
+    func play(_ r: Rule, side: Float, tones: [Tone]? = nil, out: Bool = false) -> Bool {
+        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, out ? .glow(warm: true) : r.effect.into, out: out, side: side, tones: tones)
     }
 
     /// Where the USB-C charger is.
@@ -1085,7 +1087,7 @@ final class LivingLight: NSObject {
         guard may == .play, !Screens.hidden, coveredAt == nil, isIdle else { return false }
         guard n == .full, let port = ChargePort.current() else { return show(n.key, .battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
-        return show(n.key, .charged(magSafe: port == .magSafe))
+        return show(n.key + (port == .magSafe ? "#magsafe" : "#usb"), .charged(magSafe: port == .magSafe))       // each charger has a lap of its own
     }
 
     /// Puts the veil up while nobody can see the desktop.
@@ -1139,9 +1141,8 @@ final class LivingLight: NSObject {
 
     /// The chosen wake animation, or the next one round when they take turns.
     private func nextWake() -> String {
-        let all = WakeStyle.allCases.map(\.rawValue) + Plugins.shared.wakes.map(\.key)
-        if all.contains(P.wakeStyle) { return P.wakeStyle }
-        if P.wakeStyle != "rotate" { return WakeStyle.silk.rawValue }      // a plugin that is gone
+        let all = Wakes.chosen.map(\.id)
+        if all.count == 1 { return all[0] }
         let turn = P.defaults.integer(forKey: "wakeTurn")
         P.defaults.set((turn + 1) % all.count, forKey: "wakeTurn")
         return all[abs(turn) % all.count]

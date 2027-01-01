@@ -28,6 +28,10 @@ struct Effect: Identifiable {
     ]
 
     static let cards = connections + battery
+    /// What the effects themselves are called, wherever they play.
+    static let names = ["pairLight": t("Δύο ρυάκια", "Two streams"), key(.audio): t("Χορδή", "String"), key(.device): t("Κύκλωμα", "Circuit"), key(.storage): t("Κύβοι", "Blocks"), key(.network): t("Πακέτα", "Packets"),
+        Displays.key: t("Πέρασμα", "Crossing"), "livingLightPower": t("Ρεύμα", "Current"), BatteryNews.low.key: t("Γραμμή που μικραίνει", "Shrinking line"), BatteryNews.critical.key: t("Τελευταία γραμμή", "Last line"), BatteryNews.full.key: t("Γύρος", "Lap")]
+    @MainActor static func name(_ pick: String) -> String? { names[pick] ?? Plugins.shared.plugin(pick)?.manifest.name }
     static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {
@@ -39,7 +43,7 @@ struct Effect: Identifiable {
     @MainActor static var wakes: [Effect] { WakeStyle.allCases.map(wake) + Plugins.shared.wakes.map(plugin) }
 
     /// Any card there is, by its id.
-    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? Rules.shared.all.first { $0.key == id }?.effect }
+    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? Rules.shared.all.first { $0.key == id }?.effect ?? card(Looks.base(id)) }
 
     /// The same card with what it has been set to play.
     @MainActor var shown: Effect {

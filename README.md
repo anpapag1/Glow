@@ -89,7 +89,8 @@ every one. [How that works](docs/displays.md).
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
 
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
-preview follows as you go.
+preview follows as you go. A cable on the left can look different from one on the right, and going in different from coming out.
+[Tabs and states](docs/tabs.md).
 
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
@@ -147,7 +148,7 @@ it can't read files, use the network or see your screen.
 
 ### Ask an AI
 
-Don't want to write code? In **Settings › More effects**, write what you'd like under **Make it with AI**, click **Copy prompt** and paste
+Don't want to write code? In **Settings › AI**, write what you'd like under **What should it make?**, click **Copy prompt** and paste
 it to an AI that can run commands on your Mac, such as Claude Code. This is the kind of thing you can ask for:
 
 > When Claude Code finishes, throw a cable out of each side of the screen with current running through it. Let it fall with gravity,
@@ -202,7 +203,8 @@ You need Xcode or its command line tools. There's no project file.
 | `src/LivingLight.swift` | The shader, the timing of each effect (`LightScore`) and the windows they're drawn in |
 | `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift` | Noticing that something happened |
 | `src/Effect.swift` | The list of effects, and what each card plays |
-| `src/Settings.swift`, `Customizer.swift`, `Parts.swift` | The settings window and what its pages are made of |
+| `src/Settings.swift`, `TabPages.swift`, `Customizer.swift`, `Parts.swift` | The settings window and what its pages are made of |
+| `src/Triggers.swift`, `Board.swift` | What sets a light off and the states it has, and the tabs they're shown in |
 | `src/Preview.swift` | The live previews in the settings |
 | `src/Pause.swift` | Switching the effects off for a while |
 | `src/Look.swift` | How someone has changed an effect |

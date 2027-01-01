@@ -144,12 +144,15 @@ import AppKit
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
     To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
+    Cards live in tabs: set_tab and place_card. Many have states, such as left, right and both (when the side is not known), or magsafe and usb for a full battery, each with a way in (left) and a way out (left-out); customise with a state gives one of them a light of its own. \
     Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
 
     /// The cards, by names that are easy to say.
     static let cards: [(name: String, id: String)] = [("bluetooth", "pairLight"), ("headphones", Effect.key(.audio)), ("usb-device", Effect.key(.device)), ("usb-stick", Effect.key(.storage)), ("ethernet", Effect.key(.network)),
         ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key)]
+    /// What can be put in a tab. Battery has the two low levels.
+    static let triggers: [(name: String, id: String)] = [("wake", Trigger.wake)] + cards.prefix(7) + [("battery-full", Trigger.full), ("battery", Trigger.level)]
 
     private static func object(_ p: [String: Any], _ needed: [String] = []) -> [String: Any] { ["type": "object", "properties": p, "required": needed, "additionalProperties": false] }
     private static func string(_ d: String, _ only: [String]? = nil) -> [String: Any] { ["type": "string", "description": d].merging(only.map { ["enum": $0] } ?? [:]) { a, _ in a } }
@@ -187,8 +190,10 @@ import AppKit
             return Answer(text: "Added “\(p.manifest.name)” (\(p.id)) in \(home.path). " + (p.manifest.kind == .wake ? "To use it: change_settings with wake_effect \"\(p.id)\"." : "To use it: customise with a card and effect \"\(p.id)\"."), picture: picture(p, out: false, Look()))
         },
         Tool(name: "customise", title: "Change an effect", about: "Changes what a card plays or how: another effect, its colours, strength, speed, or an added effect's own controls. Only what you give is changed. reset: true puts the card back first.",
-             input: object(["card": string("A card (\(cards.map(\.name).joined(separator: ", "))), or a wake effect: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")) or the id of an added one, or a rule as rule:<id>"),
-                            "effect": string("Cards only: the id of an added effect, the name of another card to play its effect, or “own”"),
+             input: object(["card": string("A card (\(cards.map(\.name).joined(separator: ", "))), or a wake effect: \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")) or the id of an added one, or a rule as rule:<id>, or battery for both low levels at once"),
+                            "state": string("One state of the card only, by its id, as get_settings lists them under Tabs. Each state has a way in, such as left, and most have a way out, such as left-out; a number means the way in. Left out: the look for all of them. A state follows that until it is given something of its own; reset: true with a state makes it follow again"),
+                            "effect": string("Cards only: the id of an added effect, the name of another card to play its effect, “own”, or with a state “none” for no light"),
+                            "form": string("Which state of the effect plays, for a card that has no left and right of its own, such as a rule for a signal: left, right or both, or with -out its way out; for the effect of battery-full: magsafe, usb-left, usb-right or usb-both"),
                             "colours": ["type": "array", "items": ["type": "string"], "maxItems": 2, "description": "One or two colours like #FF8800: by the cable, and at the far end. An empty list for its own."] as [String: Any],
                             "strength": number("1 is normal", Look.strengths), "speed": number("1 is normal", Look.speeds),
                             "controls": ["type": "object", "description": "For an added effect: values by control id, a number or a colour like #FF8800"] as [String: Any],
@@ -200,14 +205,18 @@ import AppKit
                             "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"),
                             "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
                             "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
-                            "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
+                            "wake_effect": string("rotate for all in turn, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect; or several with commas between them, to take turns"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
              input: object(["id": string("Of the rule to change, without “rule:”"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
-                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off"),
+                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "both": flag("When it starts and when it ends, as a way in and a way out that can have different lights"), "tab": string("The tab to show it in, by id or title; a new rule goes to custom otherwise"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off"),
                             "until_answered": flag("Signals only: play again every \(Int(Waits.gap)) seconds, for up to \(Int(Waits.most / 60)) minutes, until the signal is cleared"),
                             "by_project": flag("Signals only: when the signal says which project it is from, use that project's colour and not the rule's")]), reads: false, run: setRule),
+        Tool(name: "set_tab", title: "Add or change a tab", about: "Tabs are the pages of Glow's settings that show what is in use. Without an id it adds one. With remove: true its cards go to the tab custom, which can't be removed.",
+             input: object(["id": string("Of the tab to change; see get_settings"), "name": string("Up to 30 characters"), "symbol": string("What is drawn beside it", Tab.symbols), "remove": flag("Remove the tab, not its cards")]), reads: false, run: setTab),
+        Tool(name: "place_card", title: "Put a card in a tab", about: "Puts a trigger and its light in a tab, and turns it on if it was in none. Each is in one tab at most, so it leaves the one it was in. With tab “none” it is taken out and turned off.",
+             input: object(["card": string("\(triggers.map(\.name).joined(separator: ", ")), or rule:<id>"), "tab": string("The tab's id or title, or none")], ["card", "tab"]), reads: false, run: placeCard),
         Tool(name: "remove_rule", title: "Remove a rule", about: "Removes a rule for good. Only when the person asked for it.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: false) { a in
             Rules.shared.reload(); Looks.shared.reload()
             let id = try a.need("id")
@@ -310,13 +319,67 @@ import AppKit
             guard !v || r.when.kind == .signal else { throw wrong("“\(k)” goes with signals only.") }
             r[keyPath: path] = v
         }
+        if let both = try a.flag("both") {
+            guard !both || r.when.hasEnd else { throw wrong("“both” doesn't go with \(r.when.kind.rawValue).") }
+            r.both = both
+        }
+        let home = try a.text("tab").map(tab)
         try Rules.shared.set(r)
+        if let home { Board.shared.place(r.key, in: home.id) }
         tell()
         return Answer(text: "Done. " + line(r) + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) + (r.untilAnswered ? "\nTo clear it: " + clearCommand(r.when.value) : "") + "\nWith --project <folder> it says which project it is about." + (r.when.value.hasPrefix("claude-") ? "\nThe hook for ~/.claude/settings.json, to add only if the person wants it:\n" + hook(r.when.value, waits: r.untilAnswered) : "") : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
     }
 
+    // MARK: tabs
+
+    private static func tab(_ s: String) throws -> Tab {
+        guard let t = Board.shared.tabs.first(where: { $0.id == s }) ?? Board.shared.tabs.first(where: { $0.title.caseInsensitiveCompare(s) == .orderedSame }) else { throw wrong("There is no tab “\(s)”. There are: \(Board.shared.tabs.map { $0.id }.joined(separator: ", ")).") }
+        return t
+    }
+
+    private static func setTab(_ a: Arguments) throws -> Answer {
+        Rules.shared.reload(); Board.shared.reload()
+        let symbol = try a.text("symbol"), name = try a.text("name")
+        if let symbol, !Tab.symbols.contains(symbol) { throw wrong("“symbol” is one of \(Tab.symbols.joined(separator: ", ")).") }
+        guard let id = try a.text("id") else {
+            guard let name, !name.allSatisfy(\.isWhitespace) else { throw wrong("A new tab needs a name.") }
+            guard let new = Board.shared.add(name, symbol: symbol ?? "star.fill") else { throw wrong("No more than \(Board.most) tabs.") }
+            tell()
+            return Answer(text: "Added the tab “\(new.title)” (\(new.id)).\n\n" + tabs())
+        }
+        let old = try tab(id)
+        if try a.flag("remove") == true {
+            guard old.id != Tab.custom else { throw wrong("The tab custom always stays.") }
+            Board.shared.remove(old.id)
+        } else { Board.shared.edit(old.id, name: name, symbol: symbol) }
+        tell()
+        return Answer(text: "Done.\n\n" + tabs())
+    }
+
+    private static func placeCard(_ a: Arguments) throws -> Answer {
+        Rules.shared.reload(); Board.shared.reload()
+        let name = try a.need("card"), to = try a.need("tab")
+        guard let id = triggers.first(where: { $0.name == name })?.id ?? (name.hasPrefix("rule:") ? name : nil), Trigger.find(id) != nil else { throw wrong("There is no card “\(name)”. The cards: \(triggers.map(\.name).joined(separator: ", ")), and rules as rule:<id>.") }
+        if to == "none" { Board.shared.takeOut(id) } else { Board.shared.place(id, in: try tab(to).id) }
+        tell()
+        return Answer(text: "Done.\n\n" + tabs())
+    }
+
+    private static func tabs() -> String {
+        Board.shared.tabs.map { tab in
+            "- \(tab.id) “\(tab.title)”" + (tab.cards.isEmpty ? ": empty" : "") + tab.cards.compactMap(Trigger.find).map { tr in
+                let name = triggers.first { $0.id == tr.id }?.name ?? tr.id
+                let states = tr.id == Trigger.wake ? [] : tr.halves.enumerated().map { i, s -> String in
+                    let l = Looks.shared[s.key]
+                    return "\(tr.number(i) + 1) \(s.id)" + (tr.isSilent(s) ? " (no light)" : tr.hasOwn(s) ? " (plays \(l.effect.map(self.name) ?? "own"))" : "")
+                }
+                return "\n    - \(tr.isOn ? "on " : "off") \(name)" + (states.count > 1 ? ", states: " + states.joined(separator: ", ") : "")
+            }.joined()
+        }.joined(separator: "\n")
+    }
+
     private static func line(_ r: Rule) -> String {
-        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : "")\(r.untilAnswered ? ", until answered" : "")\(r.byProject ? ", by project" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.both ? ", when it starts and when it ends" : r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : "")\(r.untilAnswered ? ", until answered" : "")\(r.byProject ? ", by project" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
     }
 
     // MARK: what they do
@@ -348,6 +411,7 @@ import AppKit
     /// The id the app knows a card by.
     private static func card(_ name: String) throws -> String {
         if let c = cards.first(where: { $0.name == name }) { return c.id }
+        if name == "battery" { return Trigger.level }
         if WakeStyle(rawValue: name) != nil { return name }
         if name.hasPrefix("rule:") {
             Rules.shared.reload()
@@ -371,15 +435,45 @@ import AppKit
         return c
     }
 
+    /// The states of an effect by their ids. An added one is asked for its files, as nothing is compiled here.
+    private static func forms(_ effect: String?) throws -> [String] {
+        guard let effect, effect.hasPrefix("plugin:") else { return Form.choices(effect).map(\.id) }
+        let out = try added(String(effect.dropFirst(7)), .edge).leaving != nil
+        return ["left", "right", "both"].flatMap { out ? [$0, $0 + "-out"] : [$0] }
+    }
+
     private static func customise(_ a: Arguments) throws -> Answer {
-        let id = try card(a.need("card")), wake = !cards.contains { $0.id == id } && !id.hasPrefix("rule:")
+        var id = try card(a.need("card"))
+        let wake = !cards.contains { $0.id == id } && !id.hasPrefix("rule:") && id != Trigger.level
         Looks.shared.reload()
+        var state: Trigger.State?
+        if a.has("state") {
+            let said = (a.all["state"] as? String) ?? (a.all["state"] as? NSNumber)?.stringValue ?? ""
+            guard !wake, let tr = Trigger.find(id) else { throw wrong("This card has no states.") }
+            guard let s = tr.halves.first(where: { $0.id == said }) ?? Int(said).flatMap({ tr.states.indices.contains($0 - 1) ? tr.states[$0 - 1] : nil }) else { throw wrong("“state” is one of \(tr.halves.enumerated().map { "\(tr.number($0.offset) + 1) \($0.element.id)" }.joined(separator: ", ")).") }
+            if try a.flag("reset") == true { Looks.shared[s.key] = Look() }
+            else if !tr.hasOwn(s) { tr.setOwn(s, true) }                       // begins as the one it followed
+            id = s.key; state = s
+        }
         var look = try a.flag("reset") == true ? Look() : Looks.shared[id]
+        let before = look.effect
         if let e = try a.text("effect") {
             if wake { throw wrong("A wake effect always plays itself. To pick another one: change_settings with wake_effect.") }
-            if e == "own" { look.effect = nil }
+            if e == "own" { look.effect = state == nil ? nil : Look.own }
+            else if e == "none" {
+                guard state != nil else { throw wrong("“none” goes with a state. To turn the whole card off: change_settings with cards, or set_rule with on.") }
+                look = Look(); look.effect = Look.nothing
+            }
             else if let c = cards.first(where: { $0.name == e }) { look.effect = c.id == id ? nil : c.id }
             else { look.effect = "plugin:" + (try added(e, .edge)).id }
+        }
+        if look.effect != before { look.form = nil }
+        if let f = try a.text("form") {
+            guard !wake, let tr = Trigger.find(Trigger.owner(Looks.base(id.components(separatedBy: "#")[0]))), tr.takesForm else { throw wrong("This card has states of its own: use “state”.") }
+            let all = try forms(look.effect).filter { tr.halves.count == 1 || !$0.hasSuffix("-out") }
+            guard !all.isEmpty else { throw wrong("What this card plays has only one form. Give it an effect that has a left and a right first.") }
+            guard all.contains(f) else { throw wrong("“form” is one of \(all.joined(separator: ", ")).") }
+            look.form = f
         }
         if a.has("colours") {
             guard let c = a.all["colours"] as? [Any], c.count <= 2 else { throw wrong("“colours” is a list of up to two colours.") }
@@ -398,8 +492,9 @@ import AppKit
             }
         }
         Looks.shared[id] = look
+        if let state, look.effect != Look.nothing, P.defaults.object(forKey: state.event) != nil { P.defaults.set(true, forKey: state.event) }
         tell()
-        return Answer(text: "Done. " + line(id))
+        return Answer(text: "Done. " + line(id) + (state != nil && look == Look() ? ", like the other states" : ""))
     }
 
     private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true),
@@ -426,7 +521,7 @@ import AppKit
             hours[keyPath: part] = m; new[key] = time(m)
         }
         if hours.from == hours.to, new["quietFrom"] != nil || new["quietTo"] != nil { throw wrong("quiet_from and quiet_to can't be the same.") }
-        if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" || WakeStyle(rawValue: v) != nil ? v : "plugin:" + (try added(v, .wake)).id }
+        if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" ? v : try v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.map { WakeStyle(rawValue: $0) != nil ? $0 : "plugin:" + (try added($0, .wake)).id }.joined(separator: ",") }
         if a.has("cards") {
             guard let c = a.all["cards"] as? [String: Any] else { throw wrong("“cards” is an object, by card.") }
             for k in c.keys {
@@ -446,6 +541,7 @@ import AppKit
         let l = Looks.shared[id]
         var parts = [l.effect.map { "plays \(name($0))" } ?? "its own effect"]
         func hex(_ v: [Double]) -> String { "#" + v.map { String(format: "%02X", Int(($0.kept(in: 0...1) * 255).rounded())) }.joined() }
+        if let f = l.form { parts.append("form \(f)") }
         if !l.colours.isEmpty { parts.append("colours " + l.colours.map { hex([$0.r, $0.g, $0.b]) }.joined(separator: " ")) }
         if l.strength != 1 { parts.append("strength \(l.strength)") }
         if l.speed != 1 { parts.append("speed \(l.speed)") }
@@ -468,9 +564,10 @@ import AppKit
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
         s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("wake_effect: \(name(P.wakeStyle))")
         s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
-        Rules.shared.reload()
+        Rules.shared.reload(); Board.shared.reload()
+        s.append("\nTabs, with the cards in each:"); s.append(tabs())
         if !Rules.shared.all.isEmpty { s.append("\nRules:"); s += Rules.shared.all.map { "- " + line($0) } }
-        let wakes = Looks.shared.changedIDs.filter { id in !id.hasPrefix("rule:") && !cards.contains { $0.id == id } }.sorted()
+        let wakes = Looks.shared.changedIDs.filter { id in !id.hasPrefix("rule:") && !id.contains("#") && id != Trigger.level && !cards.contains { $0.id == id } }.sorted()
         if !wakes.isEmpty { s.append("\nChanged wake effects:"); s += wakes.map { "- " + line($0) } }
         return s.joined(separator: "\n")
     }

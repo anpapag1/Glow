@@ -75,6 +75,7 @@ struct When: Codable, Equatable {
 struct Rule: Codable, Equatable, Identifiable {
     var id: String, name: String, on = true, when: When
     var untilAnswered = false            // for signals: plays again until it is cleared; see Answers
+    var both = false                     // when it starts and when it ends, each a state of its own
     var byProject = false                // for signals: in the project's colour, if it came with one, and not the rule's own
 
     init(id: String, name: String, on: Bool = true, when: When) { self.id = id; self.name = name; self.on = on; self.when = when }
@@ -83,8 +84,11 @@ struct Rule: Codable, Equatable, Identifiable {
         self.init(id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name), on: try c.decode(Bool.self, forKey: .on), when: try c.decode(When.self, forKey: .when))
         untilAnswered = try c.decodeIfPresent(Bool.self, forKey: .untilAnswered) ?? false
         byProject = try c.decodeIfPresent(Bool.self, forKey: .byProject) ?? false
+        both = try c.decodeIfPresent(Bool.self, forKey: .both) ?? false
     }
     var key: String { "rule:" + id }
+    /// What it waits for, in words.
+    var says: String { both && when.hasEnd ? "\(when.label ?? RuleForm.title(when.kind)): \(RuleForm.starts(when.kind)) + \(RuleForm.ends(when.kind))" : when.text }
     var effect: Effect {
         Effect(id: key, title: name.isEmpty ? when.text : name, note: when.text, tint: Skin.accent, poster: 0.35, into: .glow(warm: false), out: nil)
     }
@@ -111,6 +115,7 @@ struct Rule: Codable, Equatable, Identifiable {
         all = now
         if let s = Newer.text(Newer.rules(Newer.read(P.defaults.string(forKey: "rules")), now)) { P.defaults.set(s, forKey: "rules") }
         if Senses.shared.listening { Senses.shared.listen() }
+        Board.shared.tidy()
     }
 
     func rule(_ id: String) -> Rule? { all.first { $0.id == id } }
@@ -120,6 +125,7 @@ struct Rule: Codable, Equatable, Identifiable {
         if let p = r.when.problem { throw p }
         var r = r
         if r.when.kind != .signal { r.untilAnswered = false; r.byProject = false }
+        if !r.when.hasEnd { r.both = false }
         reload()                         // an AI may have changed them a moment ago
         if let i = all.firstIndex(where: { $0.id == r.id }) { var n = all; n[i] = r; keep(n); return }
         guard all.count < Self.most else { throw Problem("Έως \(Self.most) κανόνες.", "No more than \(Self.most) rules.") }
@@ -129,7 +135,7 @@ struct Rule: Codable, Equatable, Identifiable {
     func remove(_ id: String) {
         reload()
         keep(all.filter { $0.id != id })
-        Looks.shared["rule:" + id] = Look()
+        Looks.shared.clear("rule:" + id)
     }
 
     func newID() -> String { "r" + UUID().uuidString.prefix(8).lowercased() }
@@ -139,13 +145,13 @@ struct Rule: Codable, Equatable, Identifiable {
     /// The rules this wakes.
     func matching(_ kind: When.Kind, _ value: String = "", ends: Bool = false) -> [Rule] {
         all.filter { r in
-            r.on && r.when.kind == kind && r.when.ends == ends && (r.when.value == value || !kind.takesValue || (kind == .sound && r.when.value.isEmpty))
+            r.on && r.when.kind == kind && (r.when.ends == ends || r.both) && (r.when.value == value || !kind.takesValue || (kind == .sound && r.when.value.isEmpty))
         }
     }
 
     /// Whether it played a moment ago. A device that goes in again is news every time.
-    func rests(_ r: Rule, at now: Date = Date()) -> Bool {
-        r.when.kind != .device && played[r.id].map { (0..<(r.when.isPrompt ? 1 : Self.pause)).contains(now.timeIntervalSince($0)) } == true
+    func rests(_ r: Rule, out: Bool = false, at now: Date = Date()) -> Bool {
+        r.when.kind != .device && played[out ? r.id + "#out" : r.id].map { (0..<(r.when.isPrompt ? 1 : Self.pause)).contains(now.timeIntervalSince($0)) } == true
     }
     func note(_ id: String, at now: Date = Date()) { played[id] = now }
 
@@ -158,22 +164,23 @@ struct Rule: Codable, Equatable, Identifiable {
         // A device with a rule of its own never gets the light for every device instead, even when the rule can't play now.
         guard LivingLight.shared.hears(kind.asker) else { return kind == .device }
         if kind == .device { deviceAt = Date() }
-        guard !waiting.contains(r.id), !rests(r) else { return true }
+        let out = r.both && ends
+        guard !waiting.contains(r.id), !rests(r, out: out) else { return true }
         waiting.insert(r.id)
-        let go: @MainActor () -> Void = { self.attempt(r, side: side, hue: hue, tries: r.when.isPrompt ? 1 : Self.tries) }
+        let go: @MainActor () -> Void = { self.attempt(r, side: side, hue: hue, out: out, tries: r.when.isPrompt ? 1 : Self.tries) }
         if let pick = Looks.shared[r.key].effect, pick.hasPrefix("plugin:"), Plugins.shared.plugin(pick) == nil { Plugins.shared.whenRead(go) } else { go() }
         return true
     }
 
     /// Waits for whatever is on screen to end: up to four and a half seconds, which the longest of Glow's own lights take at the slow speed.
     static let tries = 16
-    private func attempt(_ r: Rule, side: Float, hue: Int?, tries: Int) {
+    private func attempt(_ r: Rule, side: Float, hue: Int?, out: Bool = false, tries: Int) {
         if Busy.shared.keeps(r, hue: hue) { waiting.remove(r.id); return }          // a call began meanwhile
         // It may have been turned off, changed or deleted while it waited.
         guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hears(r.when.kind.asker) else { waiting.remove(r.id); return }
-        if LivingLight.shared.play(now, side: side, tones: now.byProject ? hue.map(Project.tones) : nil) { waiting.remove(r.id); note(r.id); Breaks.shared.played(now); return }
+        if LivingLight.shared.play(now, side: side, tones: now.byProject ? hue.map(Project.tones) : nil, out: out) { waiting.remove(r.id); note(out ? r.id + "#out" : r.id); Breaks.shared.played(now); return }
         guard tries > 1 else { waiting.remove(r.id); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, tries: tries - 1) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, out: out, tries: tries - 1) } }
     }
 
     /// One that waited for a call to end.

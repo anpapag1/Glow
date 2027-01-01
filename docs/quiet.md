@@ -1,7 +1,7 @@
 # When Glow stays quiet
 
 Glow plays nothing while the Mac is locked, except the charging light, or while it's paused from the menu bar. In full screen it's quiet
-too, unless you turn that off in **Settings › Quiet**. Two more switches are there, both off at first:
+too, unless you turn that off in **Settings › General**. Two more switches are there, both off at first:
 
 - **Quiet during calls:** while any app is using the camera or the microphone.
 - **Quiet hours:** every day between two times, past midnight too. They follow the clock on your Mac, so they move with you to
