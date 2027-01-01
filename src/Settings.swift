@@ -62,7 +62,7 @@ struct CustomizeButton: View {
             Image(systemName: "slider.horizontal.3").font(.system(size: 12)).foregroundStyle(looks.isChanged(id) ? Skin.accent : .secondary)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)"))
+        .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)") + (looks.isChanged(id) ? t(", αλλαγμένο", ", changed") : ""))
     }
 }
 
@@ -150,7 +150,7 @@ private struct LoginRow: View {
     @State private var problem: String?
 
     var body: some View {
-        SwitchRow(title: t("Άνοιγμα στην εκκίνηση", "Open at login"), note: problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), on: Binding(get: { on }, set: set), warn: problem != nil)
+        SwitchRow(title: t("Άνοιγμα κατά την είσοδο", "Open at login"), note: problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), on: Binding(get: { on }, set: set), warn: problem != nil)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in on = SMAppService.mainApp.status == .enabled }
     }
 
@@ -311,7 +311,7 @@ struct SettingsView: View {
     private var paused: some View {
         HStack(spacing: 10) {
             Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
-            Text(Pause.until.map { t("Σε παύση μέχρι τις \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση. Κανένα εφέ δεν παίζει μόνο του.", "Paused. No effect plays by itself.")).font(.system(size: 12))
+            Text(Pause.until.map { t("Σε παύση έως \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση. Κανένα εφέ δεν παίζει μόνο του.", "Paused. No effect plays by itself.")).font(.system(size: 12))
             Spacer()
             Button(t("Συνέχεια", "Resume")) { Pause.shared.end() }.controlSize(.small)
         }
