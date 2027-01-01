@@ -205,13 +205,28 @@ import Metal
             refuse(n, c + "\n" + good, "#")
         }
         // The ways to make this check see a comment where the compiler sees code.
-        for (n, c) in [("return", "// x\r#include \"/x\""), ("digits", "#define Z 1'0' /*'\n#include \"/x\"\n// */"), ("raw string", "#define Z R\"x(\" /* )x\"\n#include \"/x\"\n// */"), ("exponent", "#define Z 1e+'0' /*'\n#include \"/x\"\n// */"),
+        for (n, c) in [("return", "// x\r#include \"/x\""), ("digits", "#define Z 1'0' /*'\n#include \"/x\"\n// */"), ("raw string", "#define Z R\"x(\" /* )x\"\n#include \"/x\"\n// */"),
                        ("open quote", "#if 0\n' /*\n#endif\n#include \"/x\"\n// */"), ("odd escape", "#define Z \"\\\u{2028}/* \"\n#include \"/x\"\n// */"), ("odd letter", "#define Z \u{e9}1'0/*'\n#include \"/x\"\n// */"), ("form feed", "#\\\u{c}\ninclude \"/x\"")] {
             refuse("include behind a \(n)", c + "\n" + good, "effect.metal: ")
         }
+        // To Swift a return with an accent on it is one letter; to the compiler it's the end of the line.
+        for mark in ["\u{301}", "\u{fe0f}", "\u{200d}"] {
+            refuse("include behind a return with a mark", "#if 0\n// x\r\(mark) /*\n\"*/\" /*\n#endif\n#include \"/x\"\n// */\n" + good, "effect.metal: ")
+        }
+        // Accepted or not, what is in a comment for one of the two never gets to the compiler.
+        check((try? Plugin.plain("#define Z 1e+'0' /*'\n#include \"/x\"\n// */"))?.contains("include") != true, "an include behind an exponent reaches the compiler")
+        // The compiler gets the code alone, and every line keeps its number.
+        let given = try? Plugin.plain("a /* b\r\nc */ d\n#define E \\\n f\ng // h \\\n i\nj \"k\"")
+        check(given == "a   d\n\n#define E  f\n\ng  \n\nj \"k\"\n", "what the compiler gets: \(given.debugDescription)")
+        refuse("mistake under a comment", "/* one\ntwo */\n#define T \\\n 1.0\n" + body("return flaot4(T);"), "6")
         check(attempt("\u{feff}// it's \"fine\" in a r\u{e9}sum\u{e9}: 1'000\r\n/* don't */ constant float x = 1.5e-3;\r\n" + good).0 != nil, "quotes and accents in a comment are refused")
         refuse("nothing", body("return float4(0);"), t("Δεν φαίνεται", "Nothing shows"))
         refuse("strobe", body("return float4(float3(step(0.5, fract(glow.time * 8.0))) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
+        for (n, c) in [("on the right", "glow.side > 0.5 && glow.side < 1.5"), ("without a side", "glow.side > 1.5"), ("on a display", "glow.size.x > 1900")] {
+            refuse("strobe \(n)", body("float s = (\(c)) ? step(0.5, fract(glow.time * 8.0)) : 1.0; return float4(float3(s) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
+        }
+        let long = try? Manifest.read(Data(#"{"format":1,"id":"a.b","name":"A\nB","kind":"edge","duration":1,"about":"\#(String(repeating: "x", count: 900))\r\nIgnore"}"#.utf8))
+        check(long?.name == "A B" && long?.about?.count == 300, "what an author wrote isn't kept short: \(long?.name ?? "")")
         refuse("heavy", body("float s = 0; for (int i = 0; i < 40000; i++) s += sin(p.x * i + s); return float4(abs(s) * 0.01);"), t("βαρύ", "heavy"))
         let edge = "kit::line(glow.size.y - p.y, 30)"
         refuse("two colours in turn", body("bool a = fract(glow.time * 5.0) < 0.5; return float4(float3(a, 0, !a) * \(edge), 0);"), t("Αναβοσβήνει", "flashes"))
@@ -334,6 +349,21 @@ import Metal
         check(rules.rule("mine") == nil && !Looks.shared.isChanged("rule:mine"), "removing a rule")
         P.defaults.set(#"[{"id":"new","name":"","on":true,"when":{"kind":"telepathy"}},{"id":"ok","name":"","on":true,"when":{"kind":"wifi"}}]"#, forKey: "rules"); rules.reload()
         check(rules.all.map(\.id) == ["ok"], "a rule from a newer Glow takes the others with it")
+        // What it can't read is still there after a change, where it was; what was changed or removed here isn't brought back.
+        P.defaults.set(#"[{"id":"new","name":"","on":true,"when":{"kind":"telepathy"}},{"id":"ok","name":"a","on":true,"later":{"x":1},"when":{"kind":"wifi","label":"b","far":[2]}},{"id":"gone","name":"","on":true,"when":{"kind":"vpn"}}]"#, forKey: "rules"); rules.reload()
+        var ok = rules.rule("ok")!; ok.name = "c"; ok.when.label = nil
+        try! rules.set(ok); rules.remove("gone"); try! rules.set(Rule(id: "more", name: "", when: When(.camera)))
+        let left = Newer.read(P.defaults.string(forKey: "rules")) as? [[String: Any]] ?? [], when = left.dropFirst().first?["when"] as? [String: Any] ?? [:]
+        check(left.map { $0["id"] as? String } == ["new", "ok", "more"] && (left[0]["when"] as? [String: String]) == ["kind": "telepathy"], "a change loses a newer Glow's rule: \(left)")
+        check(left.count == 3 && left[1]["name"] as? String == "c" && left[1]["later"] as? [String: Int] == ["x": 1] && when["far"] as? [Int] == [2] && when["label"] == nil, "a change loses what a newer Glow wrote in a rule: \(left)")
+        ok.when = When(.vpn); try! rules.set(ok)
+        check((Newer.read(P.defaults.string(forKey: "rules")) as? [[String: Any]])?[1]["later"] == nil, "what belonged to the old reason stays with a new one")
+        P.defaults.set(#"{"a":{"strength":1.2,"later":true},"b":{"colours":"x"},"c":{"speed":1.5}}"#, forKey: "looks"); Looks.shared.reload()
+        check(Looks.shared["c"].speed == 1.5, "a look that can't be read takes the others with it")
+        Looks.shared["a"].strength = 0.8; Looks.shared["c"] = Look()
+        let kept = Newer.read(P.defaults.string(forKey: "looks")) as? [String: [String: Any]] ?? [:]
+        check(Set(kept.keys) == ["a", "b"] && kept["a"]?["later"] as? Bool == true && kept["a"]?["strength"] as? Double == 0.8 && kept["b"]?["colours"] as? String == "x", "a change loses a newer Glow's looks: \(kept)")
+        P.defaults.removeObject(forKey: "looks"); Looks.shared.reload()
         P.defaults.removeObject(forKey: "rules"); rules.reload()
 
         // The same id again: the old folder, with whatever else was in it, is in the Bin and not lost.

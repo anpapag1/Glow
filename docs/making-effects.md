@@ -108,6 +108,9 @@ Before accepting an effect Glow draws it where nobody sees it. It says no when:
 - it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine;
 - outside comments it has anything but plain ASCII, a raw string (`R"…"`) or a `'` inside a number, which could hide an `#include`.
 
+The flashing is looked for on a MacBook's screen with the cable on either side, and on a display. This finds mistakes; someone who sets
+out to hide flashing from it could, so add effects from people you trust.
+
 If one still holds up the graphics card while it plays, Glow stops it. After the third time it stays off, until its files change or you
 choose Try again.
 

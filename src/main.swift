@@ -20,6 +20,8 @@ enum LockCards {
     static var isLocked: Bool {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
+    /// Someone else is using the Mac, and this account waits behind theirs.
+    static var isAway: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?[kCGSessionOnConsoleKey] as? Bool == false }
 }
 
 @MainActor final class IslandModel {
@@ -51,7 +53,7 @@ enum LockCards {
         return CGRect(x: mid - w / 2, y: s.frame.maxY - height, width: w, height: height)
     }
     /// Nobody would see it, or something fills the screen.
-    var hiddenForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    var hiddenForLight: Bool { LockCards.isLocked || LockCards.isAway || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
     /// For whatever plays by itself and means nothing later; see Busy for the rest.
     var quietForLight: Bool { hiddenForLight || Busy.shared.answer(.passing) != .play }
     var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
@@ -74,6 +76,7 @@ func onACPower() -> Bool? {
     var item: NSStatusItem!
     var observers: [NSObjectProtocol] = []
     var alert: NSObjectProtocol?
+    private var told = false
     private var ready = false, waiting: [URL] = [], asked = Date.distantPast
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -133,7 +136,17 @@ func onACPower() -> Bool? {
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
         })
         // An AI changed something, or was asked to show it.
-        add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+        // Any program can say so as often as it likes, so several in a row count as one.
+        add(dnc, MCP.changed) {
+            guard !self.told else { return }
+            self.told = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                MainActor.assumeIsolated {
+                    self.told = false
+                    Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                }
+            }
+        }
         observers.append(dnc.addObserver(forName: MCP.play, object: nil, queue: .main) { n in
             let id = n.object as? String ?? ""
             MainActor.assumeIsolated {
