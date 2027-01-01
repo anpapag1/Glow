@@ -86,6 +86,7 @@ func onACPower() -> Bool? {
             if !Rules.shared.happened(.device, model, ends: out, side: side) { LivingLight.shared.cable(kind, out: out, side: side) }
         }
         Senses.shared.listen()
+        Timekeeper.shared.resume()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
         Battery.shared.changed { _ in false }                  // notes where the battery stands
@@ -125,6 +126,10 @@ func onACPower() -> Bool? {
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
             let name = n.object as? String ?? ""
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
+        })
+        observers.append(dnc.addObserver(forName: MCP.timer, object: nil, queue: .main) { n in
+            let order = try? Countdown.Order(n.object as? String ?? "")
+            MainActor.assumeIsolated { order.map(Timekeeper.shared.obey) }
         })
         // An AI changed something, or was asked to show it.
         add(dnc, MCP.changed) { Looks.shared.reload(); Rules.shared.reload(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
@@ -169,6 +174,7 @@ func onACPower() -> Bool? {
             add(t("Τελευταίο: \(e.title), \(clock(last.at))", "Last: \(e.title), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
             menu.addItem(.separator())
         }
+        timerMenu(in: menu)
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             let waits = NSMenu()
@@ -218,6 +224,7 @@ func onACPower() -> Bool? {
 // Started by an AI's app rather than by the person: talk, and never show anything.
 if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
 if let i = CommandLine.arguments.firstIndex(of: "--signal") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
+if let i = CommandLine.arguments.firstIndex(of: "--timer") { MainActor.assumeIsolated { MCP.time(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS

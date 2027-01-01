@@ -229,13 +229,14 @@ private struct Welcome: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, rules, effects, general
+    case wake, connections, battery, timer, rules, effects, general
 
     var title: String {
         switch self {
         case .wake: t("Ξύπνημα", "Waking up")
         case .connections: t("Συνδέσεις", "Connections")
         case .battery: t("Μπαταρία", "Battery")
+        case .timer: Effect.timer.title
         case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
         case .general: t("Γενικά", "General")
@@ -246,6 +247,7 @@ private enum Page: String, CaseIterable {
         case .wake: "sunrise.fill"
         case .connections: "cable.connector"
         case .battery: "battery.75percent"
+        case .timer: "timer"
         case .rules: "bolt.fill"
         case .effects: "sparkles"
         case .general: "gearshape"
@@ -293,6 +295,7 @@ struct SettingsView: View {
                         case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
                         case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
+                        case .timer: grid { Card(.timer) { route.go(Effect.timer.id) } }; TimerPanel()
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .general: GeneralPage()
@@ -349,6 +352,7 @@ struct SettingsView: View {
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
+        case .timer: t("Ξεκινά από το εικονίδιο του Glow στη γραμμή μενού.", "Start it from Glow's icon in the menu bar.")
         case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
@@ -437,7 +441,7 @@ struct SettingsView: View {
     }
 
     func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
-        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
+        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : id == Effect.timer.id ? .timer : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
         if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
         Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()

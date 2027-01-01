@@ -2,12 +2,13 @@
 //   Glow --mcp            a server, for an app that knows MCP
 //   Glow --tool <name>    one tool from the command line, with its arguments as JSON on standard input
 //   Glow --signal <name>  sets off the rules that wait for that signal
+//   Glow --timer <25m>    starts a timer, adds to it with +5m, or ends it with stop
 // It opens no port and needs no network: the AI's app starts it, talks to it and closes it.
 // What it writes goes through the same checks as an effect somebody drops on the settings.
 import AppKit
 
 @MainActor enum MCP {
-    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal")
+    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal"), timer = Notification.Name("local.glow.timer")
     private static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     struct Answer { var text: String, picture: Data? = nil }
@@ -147,7 +148,7 @@ import AppKit
 
     /// The cards, by names that are easy to say.
     static let cards: [(name: String, id: String)] = [("bluetooth", "pairLight"), ("headphones", Effect.key(.audio)), ("usb-device", Effect.key(.device)), ("usb-stick", Effect.key(.storage)), ("ethernet", Effect.key(.network)),
-        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key)]
+        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key), ("timer", Effect.timer.id)]
 
     private static func object(_ p: [String: Any], _ needed: [String] = []) -> [String: Any] { ["type": "object", "properties": p, "required": needed, "additionalProperties": false] }
     private static func string(_ d: String, _ only: [String]? = nil) -> [String: Any] { ["type": "string", "description": d].merging(only.map { ["enum": $0] } ?? [:]) { a, _ in a } }
@@ -192,7 +193,7 @@ import AppKit
         Tool(name: "get_settings", title: "Read the settings", about: "Every setting of Glow, and what each card plays.", input: object([:]), reads: true) { _ in Answer(text: settings()) },
         Tool(name: "change_settings", title: "Change the settings", about: "Changes Glow's settings. Only what you give is changed.",
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
-                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"),
+                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"), "timer_line": flag("Show the line that gets shorter while a timer runs"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
@@ -207,6 +208,12 @@ import AppKit
             return Answer(text: "Removed: \(r.effect.title)")
         },
         Tool(name: "send_signal", title: "Send a signal", about: "Sets off the rules that wait for a signal, on the person's screen. Glow has to be running.", input: object(["name": string("The signal's name")], ["name"]), reads: false) { a in try post(a.need("name")) },
+        Tool(name: "timer", title: "The timer", about: "Starts a timer on the person's Mac, or ends it: a faint line of light round the edge of the screen gets shorter, and an effect plays at the end. There is only one, so a new one takes the place of the old. Without “set” it only says how much is left. Glow has to be running.",
+             input: object(["set": string("A length like 25m, 1h30m or 90s, +5m for more time, or stop")]), reads: false) { a in
+            if let s = try a.text("set") { return try order(s) }
+            let left = timeLeft
+            return Answer(text: left.map { "Left: \(Countdown.words($0)), until \(clock(Date() + $0))." } ?? "No timer is running.")
+        },
         Tool(name: "play", title: "Play on the screen", about: "Plays a card or a wake effect once on the person's real screen, as it is set. Glow has to be running. Only when they ask to see it.",
              input: object(["card": string("As in customise")], ["card"]), reads: false) { a in
             let id = try card(a.need("card"))
@@ -236,6 +243,22 @@ import AppKit
     /// From the command line. Says nothing when it's fine, so that it can sit at the end of any script.
     static func send(_ name: String) -> Never {
         do { try post(name); exit(0) } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
+    }
+
+    private static var timeLeft: Double? { P.defaults.synchronize(); return (P.timer?.left(at: Date())).flatMap { $0 > 0 ? $0 : nil } }
+
+    private static func order(_ text: String) throws -> Answer {
+        let o = try Countdown.Order(text)
+        guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
+        if case .add = o, timeLeft == nil { throw Problem("Δεν τρέχει χρονοδιακόπτης.", "No timer is running.") }
+        let new = Countdown.obey(o, left: timeLeft, length: P.timer?.length ?? 0)
+        DistributedNotificationCenter.default().postNotificationName(timer, object: text, userInfo: nil, deliverImmediately: true)
+        return Answer(text: (new.map { "It ends in \(Countdown.words($0.left)), at \(clock(Date() + $0.left))." } ?? "Stopped.") + (P.livingLight ? "" : " All effects are off, so it won't be seen until they're on."))
+    }
+
+    /// From the command line, like a signal.
+    static func time(_ text: String) -> Never {
+        do { _ = try order(text); exit(0) } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
     }
 
     private static func options(_ a: Arguments) throws -> Answer {
@@ -360,7 +383,7 @@ import AppKit
         return Answer(text: "Done. " + line(id))
     }
 
-    private static let switches = [("effects", "livingLight"), ("when_disconnecting", "outLight"), ("quiet_in_full_screen", "quietFullScreen"), ("wake", "livingLightWake")]
+    private static let switches = [("effects", "livingLight"), ("when_disconnecting", "outLight"), ("quiet_in_full_screen", "quietFullScreen"), ("wake", "livingLightWake"), ("timer_line", "timerLine")]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 
     private static func change(_ a: Arguments) throws -> Answer {

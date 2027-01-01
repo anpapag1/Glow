@@ -11,6 +11,8 @@
 //   --weight           the memory Glow holds before, during and after its settings are open
 //   --idle             how often the settings draw in two seconds, in and out of sight
 //   --cost             what playing an effect takes, too faint to be seen
+//   --line <folder>    the timer's line at a few moments, over light and dark
+//   --linecost <s>     what the timer's line takes in that many seconds, too faint to be seen; -length 5m for another timer than 50 minutes
 //   --list             what is plugged in now, as Glow sees it
 import AppKit
 import Metal
@@ -37,6 +39,8 @@ import Metal
         if arguments.contains("--weight") { weight() }
         if arguments.contains("--cost") { cost() }
         if arguments.contains("--idle") { idle() }
+        if let dir = value("--line") { lines(to: dir); exit(0) }
+        if let s = value("--linecost").flatMap(Double.init) { lineCost(s, value("-length") ?? "50m") }
         if arguments.contains("--list") { list(); exit(0) }
     }
 
@@ -73,7 +77,7 @@ import Metal
         exit(0)
     }
 
-    private static func usage() -> (cpu: Double, memory: Double) {
+    static func usage() -> (cpu: Double, memory: Double) {
         var r = rusage(), v = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         getrusage(RUSAGE_SELF, &r)
         _ = withUnsafeMutablePointer(to: &v) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }

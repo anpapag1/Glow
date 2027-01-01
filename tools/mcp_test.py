@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 13, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 14, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -97,6 +97,16 @@ check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")
 check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
 r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
 check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")
+check("No timer" in call("timer")[1] and "timer_line: true" in call("get_settings")[1], "a timer that isn't there")
+hidden, back = [call("change_settings", timer_line=on)[1] for on in (False, True)]
+check("timer_line: false" in hidden and "timer_line: true" in back, "hiding the timer's line")
+check("colours #FF8800" in call("customise", card="timer", colours=["#FF8800"])[1] and call("customise", card="timer", reset=True)[0], "the timer's card")
+refused("a length that means nothing", "25m", "timer", set="soon")
+refused("a timer of two days", "24 hours", "timer", set="48h")
+refused("a timer with Glow closed", "running", "timer", set="25m")
+for asked, why in (("25m", "running"), ("5 apples", "25m"), (None, "25m")):
+    r = subprocess.run([glow, "-AppleLanguages", "(en)", "--timer"] + ([asked] if asked else []), capture_output=True, text=True)
+    check(r.returncode == 1 and not r.stdout and why in r.stderr, f"--timer {asked}: {r.stderr}")
 server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")
 
 # The same from the command line.

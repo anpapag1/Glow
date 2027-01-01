@@ -92,6 +92,9 @@ preview follows as you go.
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
 
+**A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
+[How the timer works](docs/timer.md).
+
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
