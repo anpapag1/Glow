@@ -1,7 +1,7 @@
 # When Glow stays quiet
 
 Glow plays nothing while the Mac is locked, except the charging light, or while it's paused from the menu bar. In full screen it's quiet
-too, unless you turn that off. Two more switches, both off at first, are in **Settings › General**:
+too, unless you turn that off in **Settings › Quiet**. Two more switches are there, both off at first:
 
 - **Quiet during calls:** while any app is using the camera or the microphone.
 - **Quiet hours:** every day between two times, past midnight too. They follow the clock on your Mac, so they move with you to
@@ -26,7 +26,7 @@ minutes after it was sent.
 
 ## What Glow can and can't tell
 
-Glow asks for no permission. macOS tells it that some app is using a camera or a microphone, and that is what it takes for a call. So:
+Glow asks for no permission for this. macOS tells it that some app is using a camera or a microphone, and that is what it takes for a call. So:
 
 - **Some apps keep the microphone open all the time**: some tools for dictation, voice control, recording or removing noise. With one of those
   running, Quiet during calls keeps Glow quiet all day. If the menu says *Quiet during a call* and you aren't in one, Control Center shows

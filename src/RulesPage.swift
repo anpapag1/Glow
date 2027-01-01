@@ -108,10 +108,10 @@ struct RuleForm: View {
 
     /// In groups, each with a line after it.
     private static let names: [[(When.Kind, String)]] = [
-        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.shortcut, t("Συντόμευση", "Keyboard shortcut")), (.capslock, "Caps Lock")],
+        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock")],
         [(.device, t("Συγκεκριμένη συσκευή", "One device")), (.sound, t("Έξοδος ήχου", "Sound output")), (.camera, t("Κάμερα", "Camera")), (.microphone, t("Μικρόφωνο", "Microphone"))],
-        [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Χαμηλή κατανάλωση", "Low Power Mode")), (.heat, t("Ζέστη", "Heat"))],
-        [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Shortcuts", "Signal or Shortcuts"))],
+        [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Λειτουργία χαμηλής ενέργειας", "Low Power Mode")), (.heat, t("Ζέστη", "Heat"))],
+        [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Συντομεύσεις", "Signal or Shortcuts"))],
     ]
 
     var body: some View {
@@ -131,9 +131,9 @@ struct RuleForm: View {
             }
             if rule.when.kind == .signal {
                 PanelLine()
-                SwitchRow(title: t("Μέχρι να απαντήσω", "Until I answer"), note: t("Ξανά κάθε 30 δευτερόλεπτα, έως 10 λεπτά, μέχρι να έρθει το --clear", "Again every 30 seconds, for up to 10 minutes, until --clear comes"), on: $rule.untilAnswered)
+                SwitchRow(title: t("Μέχρι να απαντήσω", "Until I answer"), note: t("Ξανά κάθε 30 δευτερόλεπτα, έως 10 λεπτά, ή ώσπου να τρέξει η εντολή για το τέλος (μενού ⋯)", "Again every 30 seconds, for up to 10 minutes, or until the command that clears it runs (⋯ menu)"), on: $rule.untilAnswered)
                 PanelLine()
-                SwitchRow(title: t("Ένα χρώμα για κάθε project", "A colour for each project"), note: t("Στη θέση των χρωμάτων του κανόνα, όταν το σήμα έχει --project", "In place of the rule's colours, when the signal has --project"), on: $rule.byProject)
+                SwitchRow(title: t("Ένα χρώμα για κάθε project", "A colour for each project"), note: t("Αντί για τα χρώματα του κανόνα, όταν η εντολή λέει το project με --project", "Instead of the rule's colours, when the command names the project with --project"), on: $rule.byProject)
             }
             PanelLine()
             PanelRow(title: t("Όνομα", "Name")) { TextField(rule.when.text, text: $rule.name).textFieldStyle(.roundedBorder).frame(width: 280) }
@@ -178,7 +178,7 @@ struct RuleForm: View {
         switch rule.when.kind {
         case .window: t("Για εφαρμογές που τρέχουν συνέχεια και εμφανίζονται με μια συντόμευση, όπως ένας launcher.", "For apps that are always running and show up when you call them, such as a launcher.")
         case .shortcut: t("Αν τη χρησιμοποιεί και άλλη εφαρμογή, συνεχίζει να δουλεύει κι εκεί. Αλλιώς την κρατάει το Glow.", "If another app has the same global shortcut, it keeps working there. Otherwise Glow keeps the keys to itself.")
-        case .signal: t("Το στέλνει το Shortcuts της Apple, με το «Στείλε ένα σήμα» του Glow, και οτιδήποτε τρέχει μια εντολή. Θα την αντιγράψεις από τη λίστα.", "Apple's Shortcuts sends it, with Glow's Send a signal, and so does anything that can run a command. You can copy the command from the list.")
+        case .signal: t("Το στέλνει η εφαρμογή Συντομεύσεις, με την ενέργεια «Στείλε ένα σήμα», ή οποιαδήποτε εντολή. Την εντολή την αντιγράφεις από τη λίστα.", "Send it from Apple's Shortcuts, with the action “Send a signal”, or by running a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
         default: nil
@@ -258,7 +258,7 @@ struct RuleForm: View {
                 Calendar.current.date(bySettingHour: (rule.when.clock ?? 0) / 60, minute: (rule.when.clock ?? 0) % 60, second: 0, of: Date()) ?? Date()
             }, set: { d in let c = Calendar.current.dateComponents([.hour, .minute], from: d); rule.when.value = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) }), displayedComponents: .hourAndMinute).labelsHidden()
         default:
-            Stepper(value: Binding(get: { Int(rule.when.value) ?? 50 }, set: { rule.when.value = "\($0)" }), in: When.minutes, step: 5) { Text(rule.when.value).monospacedDigit() }
+            Stepper(value: Binding(get: { Int(rule.when.value) ?? 50 }, set: { rule.when.value = "\($0)" }), in: When.minutes, step: 5) { Text(rule.when.value).monospacedDigit().accessibilityLabel(t("Λεπτά: \(rule.when.value)", "Minutes: \(rule.when.value)")) }
         }
     }
 
