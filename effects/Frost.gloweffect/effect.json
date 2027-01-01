@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "glow.frost",
+  "name": "Frost",
+  "author": "Glow",
+  "about": "Snowflakes of light that grow on the edge and melt away",
+  "kind": "edge",
+  "edges": ["bottom"],
+  "depth": 190,
+  "duration": 2.6,
+  "leaving": 1.2,
+  "color": "#8FD0FF",
+  "poster": 1.35,
+  "controls": [
+    { "id": "ice", "name": "Ice", "color": "#2E86FF" },
+    { "id": "glint", "name": "Glint", "color": "#D2F0FF" },
+    { "id": "height", "name": "Height", "min": 40, "max": 130, "value": 92 },
+    { "id": "gap", "name": "Between the needles", "min": 5, "max": 16, "value": 8 }
+  ]
+}
