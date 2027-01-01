@@ -1,6 +1,7 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
 import base64, datetime, json, os, subprocess, sys, tempfile
 
+if not os.environ.get("GLOW_EFFECTS"): sys.exit("Set GLOW_EFFECTS to a throwaway folder, or this writes among your own effects.")
 glow = sys.argv[1]
 server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 count, bad = 0, 0
