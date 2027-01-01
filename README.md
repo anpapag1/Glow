@@ -98,6 +98,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 **Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
 answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
 
+**In Shortcuts:** play an effect, send a signal to a rule, or pause Glow, from Apple's Shortcuts, Siri or Spotlight.
+[The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
+
 **A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
 [How the timer works](docs/timer.md).
 

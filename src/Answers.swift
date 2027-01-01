@@ -67,11 +67,14 @@ struct Waits {
     var waiting: Bool { !waits.all.isEmpty }
 
     /// A signal came. A rule that doesn't wait for an answer plays once, as any other does.
-    func heard(_ signal: String, hue: Int?) {
-        guard let r = Rules.shared.matching(.signal, signal).first, r.untilAnswered else { Rules.shared.happened(.signal, signal, hue: hue); return }
-        guard P.livingLight, !LockCards.isLocked else { return }
+    /// True if a rule has it in hand, even if it has to wait.
+    @discardableResult
+    func heard(_ signal: String, hue: Int? = nil) -> Bool {
+        guard let r = Rules.shared.matching(.signal, signal).first, r.untilAnswered else { return Rules.shared.happened(.signal, signal, hue: hue) }
+        guard P.livingLight, !LockCards.isLocked else { return false }
         waits.came(r, hue, at: Date())
         play()
+        return true
     }
 
     func clear(_ signal: String, hue: Int?) { waits.clear(signal, hue); Busy.shared.clear(signal, hue: hue); plan() }

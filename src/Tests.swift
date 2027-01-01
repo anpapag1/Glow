@@ -20,7 +20,7 @@ import Metal
     static func run(_ part: String?) -> Never {
         if part == "adding" { adding(); lights(); quietly(); keeping(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); busy(); timer(); breaks(); emptyPreview(); agents() }
+        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); timer(); breaks(); emptyPreview(); agents() }
         if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }

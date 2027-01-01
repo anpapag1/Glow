@@ -161,8 +161,9 @@ func onACPower() -> Bool? {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
 
         // There is no Dock icon, so the first time show where everything is.
-        if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) }
-        ready = true
+        // If an action in Shortcuts started Glow, that waits for the next time.
+        if !P.bool("welcomed", false) { Actions.unlessCalled { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) } }
+        ready = true; Actions.launched = true
         if !waiting.isEmpty { let all = waiting; waiting = []; DispatchQueue.main.async { Importer.shared.open(all) } }
     }
 
