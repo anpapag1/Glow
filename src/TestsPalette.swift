@@ -13,9 +13,9 @@ extension Tests {
         for r in everything {
             check(Look().painted(card, r, over: nil) == Look() && mine.painted(card, r, over: nil) == mine, "\(r): something changes without a palette")
             check(mine.painted(card, r, over: ocean) == mine, "\(r): a palette covers colours picked by hand")
-            let says = switch r { case .battery, .gadget, .charged, .unplug, .glow(warm: true): true; default: false }
+            let says = switch r { case .battery, .gadget, .charged, .unplug, .rest, .work, .job(done: false), .glow(warm: true): true; default: false }
             check(tones(Look(), r) == (says ? [] : ocean.tones), "\(r): \(says ? "painted, though its colour says something" : "not painted")")
-            for k in BatteryNews.allCases.map(\.key) + [Gadgets.key] { check(tones(Look(), r, on: k).isEmpty, "\(r): painted on the card \(k)") }
+            for k in BatteryNews.allCases.map(\.key) + [Gadgets.key] + Effect.rounds.map(\.id) { check(tones(Look(), r, on: k).isEmpty, "\(r): painted on the card \(k)") }
         }
 
         // One card that keeps the effect's colours, and back.

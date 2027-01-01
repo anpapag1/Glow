@@ -30,13 +30,13 @@ struct Palette: Identifiable {
     static var now: Palette? { P.defaults.string(forKey: key).flatMap(named) }
     static func named(_ id: String) -> Palette? { id == "accent" ? accent : pairs.first { $0.id == id } }
 
-    /// Cards that are about the battery's news say it by their colour, whatever they have been set to play.
-    static func spares(_ card: String) -> Bool { card == Gadgets.key || BatteryNews.allCases.contains { $0.key == card } }
+    /// Cards that are about the battery's news say it by their colour, and so do a break and work, whatever they have been set to play.
+    static func spares(_ card: String) -> Bool { card == Gadgets.key || Effect.rounds.contains { $0.id == card } || BatteryNews.allCases.contains { $0.key == card } }
 
     /// So do the battery's own effects on any card, and the warm light of the charger coming out.
     static func mayPaint(_ card: String, _ r: LightScore.Reaction) -> Bool {
         switch r {
-        case .battery, .gadget, .charged, .unplug, .glow(warm: true): false
+        case .battery, .gadget, .charged, .unplug, .rest, .work, .job(done: false), .glow(warm: true): false
         default: !spares(card)
         }
     }
@@ -108,8 +108,8 @@ struct PalettePicker: View {
             }
             Text(still ? t("Η απαλή λάμψη της «Μείωσης κίνησης» κρατά τα δικά της: ψυχρή όταν κάτι μπαίνει, θερμή όταν βγαίνει.",
                            "The soft glow of Reduce Motion keeps its own colours: cool when something goes in, warm when it comes out.")
-                       : t("Ό,τι λέει κάτι με το χρώμα του το κρατά: τα νέα της μπαταρίας και ο φορτιστής που βγαίνει. Το ίδιο και όσα έβαψες εσύ.",
-                           "Light that says something by its colour keeps it: news of the battery, and the charger coming out. So does whatever you've coloured yourself."))
+                       : t("Ό,τι λέει κάτι με το χρώμα του το κρατά: τα νέα της μπαταρίας, οι γύροι συγκέντρωσης και ο φορτιστής που βγαίνει. Το ίδιο και όσα έβαψες εσύ.",
+                           "Light that says something by its colour keeps it: news of the battery, focus rounds, and the charger coming out. So does whatever you've coloured yourself."))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 12)

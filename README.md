@@ -110,10 +110,14 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 [The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
 
 **A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
+It can also run focus rounds, 25 minutes of work and 5 of break, with a light for each that you can't mistake for the other.
 [How the timer works](docs/timer.md).
 
 **The language you're typing in:** if you write in two alphabets, each gets a colour that shows at the notch as the keyboard changes to it.
 [How it works](docs/rules.md#keyboard-language).
+
+**How far it is:** a build, a render, a script or your AI fills a faint line along the bottom of the screen as it gets on, whatever app you're
+in. Light runs up from it when the job is done, and it turns red and breaks when it fails. [How to send it](docs/progress.md).
 
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).

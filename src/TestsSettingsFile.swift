@@ -15,7 +15,7 @@ extension Tests {
         var constants: [String: Set<String>] = [:]
         for (_, s) in text { for m in found(#"(?:let|var) (\w+)(?:: String)? = "([\w.]+)""#, s) { constants[m[1], default: []].insert(m[2]) } }
         /// A card's own switch, and the loops that set keys which are written out somewhere else.
-        let cards: Set = ["effect.id", "n.key", "Effect.key(kind)", "k", "key"]
+        let cards: Set = ["effect.id", "card.id", "n.key", "Effect.key(kind)", "k", "key"]
         var keys: Set<String> = []
         for (file, s) in text {
             for line in s.split(separator: "\n").map(String.init) where !line.contains("func bool(") {

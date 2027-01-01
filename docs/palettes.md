@@ -8,8 +8,8 @@ there were.
 
 ## What it leaves alone
 
-**A palette never changes light that says something by its colour: news of the battery, a mouse or keyboard running low, and the
-charger coming out.** A very low battery is red with every palette, a low one orange, a full one green. That holds for those cards
+**A palette never changes light that says something by its colour: news of the battery, a mouse or keyboard running low, a break
+and work in the [focus rounds](timer.md#focus-rounds), a job that failed, and the charger coming out.** A very low battery is red with every palette, a low one orange, a full one green. That holds for those cards
 whatever you have them play, and for the battery's effects on any other card.
 
 Everything else takes the palette, and that includes a device being unplugged, which says so by how it moves.

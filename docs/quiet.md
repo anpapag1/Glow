@@ -14,7 +14,9 @@ While one of them holds Glow back, the menu bar menu says so: *Quiet during a ca
 | Waking up | plays | plays |
 | A click on a picture in the settings, a rule with a keyboard shortcut | plays | plays |
 | A rule about the camera or the microphone | plays | plays |
-| [The timer](timer.md), its line and its effect at the end | plays | plays |
+| [The timer](timer.md), its line and its effects, also in focus rounds | plays | plays |
+| The line of [a job's progress](progress.md) | stays | stays |
+| The effect at a job's end | waits until after the call, for up to 10 minutes | doesn't |
 | Battery low and very low | plays | doesn't; macOS still warns you itself |
 | [A mouse or keyboard running low](battery.md#mouse-and-keyboard) | waits; Glow looks again every 15 minutes | waits until they're over |
 | Battery full | waits until the battery's next change after the call | doesn't |

@@ -18,7 +18,8 @@ import Foundation
     static let carried: [String: Kind] = [
         "intensity": .number(P.intensities), "speed": .number(0.5...2),
         "outLight": .flag, "quietFullScreen": .flag, "livingLightWake": .flag, "livingLightLocked": .flag, "livingLightDark": .flag,
-        P.screensKey: .text { Screens.Choice(rawValue: $0) != nil }, "timerLine": .flag,
+        P.screensKey: .text { Screens.Choice(rawValue: $0) != nil }, "timerLine": .flag, "progressLine": .flag,
+        "roundWork": .choice(Array(Rounds.Plan.works)), "roundBreak": .choice(Array(Rounds.Plan.rests)), "roundLong": .choice(Array(Rounds.Plan.longs)), "roundCount": .choice(Array(Rounds.Plan.counts)), "roundsGoOn": .flag,
         Palette.key: .text { $0 == Palette.original || Palette.ids.contains($0) },
         "quietCalls": .flag, "quietHours": .flag, "quietFrom": .text(isTime), "quietTo": .text(isTime),
         P.batteryLow: .choice(BatteryRules.Levels.lows), P.batteryCritical: .choice(BatteryRules.Levels.criticals), P.batteryFull: .choice(BatteryRules.Levels.fulls),

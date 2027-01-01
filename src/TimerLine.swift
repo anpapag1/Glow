@@ -19,7 +19,7 @@ import AppKit
     }
 
     func show(on screen: NSScreen, part: Double, tone: Tone, gain: Double) {
-        let p = panel ?? makePanel(screen)
+        let p = panel ?? Self.makePanel(screen)
         if p.frame != screen.frame { p.setFrame(screen.frame, display: false) }
         guard let root = p.contentView?.layer else { return }
         draw(in: root, Self.path(on: screen), part: part, tone: tone, gain: gain, scale: screen.backingScaleFactor)
@@ -28,7 +28,7 @@ import AppKit
 
     func hide() { panel?.orderOut(nil); panel = nil; strips = [] }
 
-    private func makePanel(_ screen: NSScreen) -> NSPanel {
+    static func makePanel(_ screen: NSScreen) -> NSPanel {
         let p = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar                            // where the effects are, which come to the front of it
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -69,7 +69,10 @@ import AppKit
             let wanted = Drawn(path: path, scale: scale, tone: tone, gain: gain, until: until), r = piece.rect
             guard strips[i].drawn != wanted else { continue }
             strips[i].drawn = wanted
-            let picture = until <= piece.along.lowerBound ? nil : Self.picture(r, path, part: until / path.travel, tone, gain, scale)
+            let picture = until <= piece.along.lowerBound ? nil : Self.picture(r, tone, gain, scale) { [part = until / path.travel] x, y in
+                let at = path.place(x, y)
+                return (at.off, path.lit(at.along, part: part))
+            }
             for (n, l) in strips[i].layers.enumerated() {
                 l.contents = picture; l.contentsScale = scale
                 l.bounds = CGRect(origin: .zero, size: r.size)
@@ -85,14 +88,15 @@ import AppKit
         return (0.60 * exp(-(d * d) / 3) + 0.18 * exp(-d / 4)) * (1 - ((d - 9) / (EdgePath.depth - 9)).kept(in: 0...1))
     }
 
-    nonisolated private static func picture(_ rect: CGRect, _ path: EdgePath, part: Double, _ tone: Tone, _ gain: Double, _ scale: Double) -> CGImage? {
+    /// `at` says how far a point is from the edge, and how lit the line is there. The progress line is drawn with this too.
+    nonisolated static func picture(_ rect: CGRect, _ tone: Tone, _ gain: Double, _ scale: Double, _ at: (Double, Double) -> (off: Double, lit: Double)) -> CGImage? {
         let w = Int((rect.width * scale).rounded()), h = Int((rect.height * scale).rounded()), fine = 16.0
         let by = (0...Int((EdgePath.depth + 1) * fine)).map { min(strength(Double($0) / fine) * gain, 0.9) * 255 }
         var px = [UInt8](repeating: 0, count: w * h * 4)
         for y in 0..<h {
             for x in 0..<w {
-                let at = path.place(rect.minX + (Double(x) + 0.5) / scale, rect.minY + (Double(y) + 0.5) / scale)
-                let a = by[min(max(Int(at.off * fine), 0), by.count - 1)] * path.lit(at.along, part: part)
+                let at = at(rect.minX + (Double(x) + 0.5) / scale, rect.minY + (Double(y) + 0.5) / scale)
+                let a = by[min(max(Int(at.off * fine), 0), by.count - 1)] * at.lit
                 guard a > 0.5 else { continue }
                 let i = (y * w + x) * 4
                 px[i] = UInt8(a * tone.r); px[i + 1] = UInt8(a * tone.g); px[i + 2] = UInt8(a * tone.b); px[i + 3] = UInt8(a)
