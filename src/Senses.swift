@@ -12,6 +12,7 @@ import SystemConfiguration
     private var apps: Apps?, windows: Windows?, front: Front?, shortcuts: Shortcuts?
     private var camera: Camera?, microphone: Microphone?, wifi: Reach?, internet: Reach?, vpn: VPN?
     private var sound: Sound?, lowPower: MacState?, heat: MacState?, capsLock: CapsLock?
+    private var language: KeyboardLanguage?, space: FreeSpace?
     private var timer: Timer?, since = Date()
     private(set) var forCalls = false
     /// Some app is using the camera or the microphone, as far as anyone here is listening.
@@ -42,6 +43,8 @@ import SystemConfiguration
         if kinds.contains(.lowpower) { lowPower = lowPower ?? .lowPower(hear(.lowpower)) } else { lowPower = nil }
         if kinds.contains(.heat) { heat = heat ?? .heat(hear(.heat)) } else { heat = nil }
         if kinds.contains(.capslock) { capsLock = capsLock ?? CapsLock(hear(.capslock)) } else { capsLock = nil }
+        if kinds.contains(.language) { language = language ?? KeyboardLanguage() } else { language = nil }
+        if kinds.contains(.diskspace) { space = space ?? FreeSpace() } else { space = nil; FreeSpace.forget() }
         if kinds.contains(.sound) {
             sound = sound ?? Sound { to in
                 guard !LivingLight.lock.justWoke(8) else { return }
@@ -64,7 +67,7 @@ import SystemConfiguration
     }
 
     /// The Mac woke up or was unlocked: "every 50 minutes" is about time spent in front of it.
-    func woke() { since = Date(); if listening { Breaks.shared.woke(); plan() } }
+    func woke() { since = Date(); language?.woke(); if listening { Breaks.shared.woke(); plan() } }
     func clockChanged() {
         NSTimeZone.resetSystemTimeZone()
         since = min(since, Date())
@@ -371,6 +374,8 @@ extension Senses {
             print("\(name):", on.map { $0 ? "on" : "off" } ?? "unknown")
         }
         print("sound goes to:", Headphones.output() ?? "unknown", "of", Headphones.outputs().map(\.name))
+        KeyboardLanguage.list()
+        print("free space:", FreeSpace.available().map { String(format: "%.1f GB", $0) } ?? "unknown")
     }
 }
 extension Reach { var on: Bool? { state.current } }

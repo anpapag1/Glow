@@ -29,6 +29,7 @@ import Foundation
     /// What stays behind, because it's about one Mac or one moment.
     static let left: Set = [
         "livingLight", "pausedUntil", "timer",               // paused or not, and a timer that runs
+        FreeSpace.key,                                       // which rules have said that this Mac's disk is filling up
         "welcomed", "page", "wakeTurn",                      // where someone is
         "effectsChecked",                                    // how this Mac's graphics card did; a file must never have a say in it
         "customize", "welcome", "draft", "seen", "opening", "notch",  // for pictures and checks by hand

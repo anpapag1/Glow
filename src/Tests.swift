@@ -22,7 +22,7 @@ import Metal
         if part == "file" { settingsFile(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
         if rules { settingsKeys() }
-        if rules { battery(); batteryLevels(); gadgets(); seams(); screens(); settings(); looks(); palettes(); manifests(); rules_(); actions(); busy(); timer(); breaks(); emptyPreview(); notchless(); agents() }
+        if rules { battery(); batteryLevels(); gadgets(); seams(); screens(); settings(); looks(); palettes(); manifests(); rules_(); actions(); busy(); timer(); breaks(); languages(); freeSpace(); emptyPreview(); notchless(); agents() }
         if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
@@ -341,6 +341,7 @@ import Metal
         check(rules.matching(.sound, "AirPods").map(\.id) == ["pods", "any"] && rules.matching(.sound, "Speakers").map(\.id) == ["any"], "rules for where sound goes")
         check(rules.matching(.internet, ends: true).map(\.id) == ["net"] && rules.matching(.internet).isEmpty, "rules for the internet")
         for id in ["pods", "any", "net"] { rules.remove(id) }
+        languageRules()
         check(rules.matching(.app, "us.zoom.xos").isEmpty && rules.matching(.app, "us.zoom.xos", ends: true).map(\.id) == ["zoom"], "rules for an app")
         let drive = rules.rule("mine")!, zoom = rules.rule("zoom")!, now = Date()
         rules.remove("zoom"); try! rules.set(zoom, at: 1)

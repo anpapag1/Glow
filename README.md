@@ -61,9 +61,9 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. There are exceptions: a timer that runs, rules about Caps Lock and breaks if you make them, and a look every 15 minutes at the
-battery of an Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the processor
-and 16 MB of memory.
+happened. There are exceptions: a timer that runs, rules about Caps Lock, breaks and free space if you make them, and a look every 15
+minutes at the battery of an Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the
+processor and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
 same code that draws on your screen.
@@ -111,6 +111,9 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 
 **A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
 [How the timer works](docs/timer.md).
+
+**The language you're typing in:** if you write in two alphabets, each gets a colour that shows at the notch as the keyboard changes to it.
+[How it works](docs/rules.md#keyboard-language).
 
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).

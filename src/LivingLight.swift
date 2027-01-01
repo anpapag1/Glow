@@ -863,6 +863,7 @@ final class LivingLight: NSObject {
     private var pace = 1.0, noHalo = false
     private var values: [Float] = [0], slowFrames = 0          // a plugin's controls, and how often it held things up
     private var cableShown: (kind: CableKind, out: Bool)?
+    private var languageShown = false                          // the next language takes its place
     private var onArrival: (@MainActor () -> Void)?
     private var awake: NSObjectProtocol?
 
@@ -1090,8 +1091,13 @@ final class LivingLight: NSObject {
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
     func play(_ r: Rule, side: Float, tones: [Tone]? = nil) -> Bool {
-        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, r.effect.into, side: side, tones: tones)
+        let language = r.when.kind == .language
+        guard isIdle || (r.when.kind == .device && cableShown != nil) || (language && languageShown), show(r.key, r.effect.into, side: side, tones: tones) else { return false }
+        languageShown = language
+        return true
     }
+    /// The keyboard has gone on to a language without a light.
+    func endLanguage() { if languageShown { finish() } }
 
     /// Where the USB-C charger is.
     private var chargeSide: Float = 0
@@ -1367,7 +1373,7 @@ final class LivingLight: NSObject {
         // Cut short before the light arrived: still say what happened.
         if let arrived = onArrival { onArrival = nil; arrived() }
         strips.forEach { $0.removeFromSuperlayer() }; strips = []
-        reaction = nil; cableShown = nil
+        reaction = nil; cableShown = nil; languageShown = false
     }
 
     /// Takes everything down, on every screen. Nothing of this is left running.

@@ -3,13 +3,13 @@
 import AppKit
 
 struct When: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
+    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, language, diskspace, time, every
         /// The rest only happen or don't; there is nothing to pick.
-        var takesValue: Bool { [.signal, .device, .app, .window, .front, .shortcut, .sound, .time, .every].contains(self) }
+        var takesValue: Bool { [.signal, .device, .app, .window, .front, .shortcut, .sound, .language, .diskspace, .time, .every].contains(self) }
     }
     var kind: Kind
-    var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
-    var label: String?                   // what people call that device or app
+    var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, an input source, GB, "option+space", "18:00", or minutes
+    var label: String?                   // what people call that device, app or language
     var ends = false                     // when it stops, closes or is unplugged, not when it starts
     var afterAway = false                // every so often: starts again once you've been away; see Breaks
 
@@ -20,8 +20,8 @@ struct When: Codable, Equatable {
         afterAway = try c.decodeIfPresent(Bool.self, forKey: .afterAway) ?? false      // rules from 0.1.0 stay as they were
     }
 
-    static let minutes = 5...480
-    var hasEnd: Bool { ![.signal, .shortcut, .sound, .time, .every].contains(kind) }
+    static let minutes = 5...480, gigabytes = 5...1000
+    var hasEnd: Bool { ![.signal, .shortcut, .sound, .language, .diskspace, .time, .every].contains(kind) }
     /// Minutes after midnight.
     var clock: Int? {
         let p = value.split(separator: ":", omittingEmptySubsequences: false)
@@ -41,6 +41,8 @@ struct When: Codable, Equatable {
         case .time: clock == nil ? Problem("Η ώρα γράφεται σαν 18:00.", "A time is written like 18:00.") : nil
         case .every: Int(value).map(Self.minutes.contains) == true ? nil : Problem("Από \(Self.minutes.lowerBound) έως \(Self.minutes.upperBound) λεπτά.", "From \(Self.minutes.lowerBound) to \(Self.minutes.upperBound) minutes.")
         case .sound: value.count > 200 ? Problem("Διάλεξε έξοδο ήχου.", "Pick a sound output.") : nil
+        case .language: value.count > 200 ? Problem("Διάλεξε γλώσσα.", "Pick a language.") : nil
+        case .diskspace: Int(value).map { Self.gigabytes.contains($0) && "\($0)" == value } == true ? nil : Problem("Από \(Self.gigabytes.lowerBound) έως \(Self.gigabytes.upperBound) GB.", "From \(Self.gigabytes.lowerBound) to \(Self.gigabytes.upperBound) GB.")
         case .camera, .microphone, .internet, .wifi, .vpn, .lowpower, .heat, .capslock: nil
         }
     }
@@ -64,6 +66,8 @@ struct When: Codable, Equatable {
         case .lowpower: ends ? t("Όταν κλείσει η λειτουργία χαμηλής ενέργειας", "When Low Power Mode goes off") : t("Όταν ανοίξει η λειτουργία χαμηλής ενέργειας", "When Low Power Mode comes on")
         case .heat: ends ? t("Όταν κρυώσει το Mac", "When the Mac has cooled down") : t("Όταν ζεσταθεί πολύ το Mac", "When the Mac gets very warm")
         case .capslock: ends ? t("Όταν σβήσει το Caps Lock", "When Caps Lock goes off") : t("Όταν ανάψει το Caps Lock", "When Caps Lock comes on")
+        case .language: value.isEmpty ? t("Όταν αλλάζει η γλώσσα του πληκτρολογίου", "When the keyboard changes language") : t("Όταν η γλώσσα γίνει: \(what)", "When the keyboard changes to \(what)")
+        case .diskspace: t("Όταν μείνουν λιγότερα από \(value) GB", "When free space falls under \(value) GB")
         case .wifi: ends ? t("Όταν πέσει το Wi‑Fi", "When Wi‑Fi drops") : t("Όταν συνδεθεί το Wi‑Fi", "When Wi‑Fi connects")
         case .vpn: ends ? t("Όταν πέσει το VPN", "When the VPN drops") : t("Όταν συνδεθεί το VPN", "When the VPN connects")
         case .time: t("Κάθε μέρα, ώρα \(value)", "Every day at \(value)")
@@ -138,14 +142,16 @@ struct Rule: Codable, Equatable, Identifiable {
 
     /// The rules this wakes.
     func matching(_ kind: When.Kind, _ value: String = "", ends: Bool = false) -> [Rule] {
-        all.filter { r in
-            r.on && r.when.kind == kind && r.when.ends == ends && (r.when.value == value || !kind.takesValue || (kind == .sound && r.when.value.isEmpty))
+        let all = all.filter { r in
+            r.on && r.when.kind == kind && r.when.ends == ends && (r.when.value == value || !kind.takesValue || ([.sound, .language].contains(kind) && r.when.value.isEmpty))
         }
+        // The one for this very language first, wherever it is in the list, or its colour would say nothing.
+        return kind == .language ? all.filter { !$0.when.value.isEmpty } + all.filter(\.when.value.isEmpty) : all
     }
 
-    /// Whether it played a moment ago. A device that goes in again is news every time.
+    /// Whether it played a moment ago. A device that goes in again is news every time, and so is a language.
     func rests(_ r: Rule, at now: Date = Date()) -> Bool {
-        r.when.kind != .device && played[r.id].map { (0..<(r.when.isPrompt ? 1 : Self.pause)).contains(now.timeIntervalSince($0)) } == true
+        ![.device, .language].contains(r.when.kind) && played[r.id].map { (0..<(r.when.isPrompt ? 1 : Self.pause)).contains(now.timeIntervalSince($0)) } == true
     }
     func note(_ id: String, at now: Date = Date()) { played[id] = now }
 
@@ -169,7 +175,7 @@ struct Rule: Codable, Equatable, Identifiable {
     private func attempt(_ r: Rule, side: Float, hue: Int?, tries: Int) {
         if Busy.shared.keeps(r, hue: hue) { waiting.remove(r.id); return }          // a call began meanwhile
         // It may have been turned off, changed or deleted while it waited.
-        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hears(r.when.kind.asker) else { waiting.remove(r.id); return }
+        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, KeyboardLanguage.isStill(now), LivingLight.shared.hears(r.when.kind.asker) else { waiting.remove(r.id); return }
         if LivingLight.shared.play(now, side: side, tones: now.byProject ? hue.map(Project.tones) : nil) { waiting.remove(r.id); note(r.id); Breaks.shared.played(now); return }
         guard tries > 1 else { waiting.remove(r.id); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, tries: tries - 1) } }

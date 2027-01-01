@@ -222,6 +222,9 @@ extension Tests {
         let asked = read { $0["rules"] = [rule("a", ["kind": "signal", "value": "done", "afterAway": true]).merging(told) { a, _ in a }, rule("b", ["kind": "every", "value": "50", "afterAway": true]).merging(told) { a, _ in a }] }?.rules
         check(asked?.map(\.untilAnswered) == [true, false] && asked?.map(\.byProject) == [true, false] && asked?.map(\.when.afterAway) == [false, true], "what only signals or breaks have: \(asked ?? [])")
 
+        let newer = read { $0["rules"] = [rule("a", ["kind": "language", "value": "com.apple.keylayout.Greek", "label": "Greek", "ends": true]), rule("b", ["kind": "language"]), rule("c", ["kind": "diskspace", "value": "20"]), rule("d", ["kind": "diskspace", "value": "2"])]; $0["settings"] = [FreeSpace.key: ["c": 20]] }
+        check(newer?.rules.map(\.when) == [When(.language, "com.apple.keylayout.Greek", label: "Greek"), When(.language), When(.diskspace, "20")] && newer?.skippedRules == 1 && newer?.settings.isEmpty == true, "languages and free space: \(newer?.rules ?? [])")
+
         refuse("too many rules") { $0["rules"] = (0...Rules.most).map { rule("r\($0)", when) } }
         check(read { $0["rules"] = (0..<Rules.most).map { rule("r\($0)", when) } }?.rules.count == Rules.most, "as many rules as can be are refused")
         refuse("two rules with one id") { $0["rules"] = [rule("a", when), rule("a", when)] }
