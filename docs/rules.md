@@ -57,8 +57,6 @@ At the end of something slow:
 make; /Applications/Glow.app/Contents/MacOS/Glow --signal build-done
 ```
 
-For something slow there is also [a line that fills as it gets on](progress.md), which needs no rule.
-
 Glow has no timer of its own. If yours can run a command or a shortcut when the time is up, have it send a signal, and the light is Glow's.
 
 ### Until you answer

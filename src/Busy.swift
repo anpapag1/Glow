@@ -98,7 +98,7 @@ extension P {
     func callChanged() {
         ending?.cancel(); ending = nil
         guard !Senses.shared.inUse else { return }
-        let work = DispatchWorkItem { MainActor.assumeIsolated { if let (r, hue) = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r, hue: hue) }; Jobkeeper.shared.callEnded() } }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { if let (r, hue) = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r, hue: hue) } } }
         ending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }

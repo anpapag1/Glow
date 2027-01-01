@@ -27,9 +27,7 @@ struct Effect: Identifiable {
         Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
     ]
 
-    static let progress = Effect(id: "light.progress", title: t("Πρόοδος", "Progress"), note: t("Μόλις τελειώσει ή αποτύχει", "When a job ends or fails"), tint: Color(red: 0.36, green: 0.90, blue: 0.70), poster: 0.52, into: .job(done: true), out: .job(done: false), either: true)
-
-    static let cards = connections + battery + [progress]
+    static let cards = connections + battery
     static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {

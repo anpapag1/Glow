@@ -53,7 +53,6 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] One light when Claude Code is done and [another until you answer it](docs/rules.md#claude-code), with a colour for each project.
       Codex and Gemini CLI can send the same
 - [x] Actions for Apple's Shortcuts: play an effect, send a signal, pause and resume
-- [x] [A line for a job that runs](docs/progress.md): a build, a render, a script or an AI
 - [x] Breaks that start again after you've been away, and that you can put off for five minutes
 
 ## What we want

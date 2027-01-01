@@ -4,13 +4,12 @@
 //   Glow --signal <name>  sets off the rules that wait for that signal
 //   Glow --clear <name>   ends the ones that play until they are answered
 //                         Both take --project <folder>, which picks a colour, and can go together.
-//   Glow --progress <40>  says how far a job is, or busy, done, fail or stop; --name <name> tells one job from another
 // It opens no port and needs no network: the AI's app starts it, talks to it and closes it.
 // What it writes goes through the same checks as an effect somebody drops on the settings.
 import AppKit
 
 @MainActor enum MCP {
-    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal"), clear = Notification.Name("local.glow.clear"), progress = Notification.Name("local.glow.progress")
+    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal"), clear = Notification.Name("local.glow.clear")
     private static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     struct Answer { var text: String, picture: Data? = nil }
@@ -145,13 +144,12 @@ import AppKit
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
     To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
-    While you work on something that takes minutes, progress can show how far you are, if the person would like that. \
     Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
 
     /// The cards, by names that are easy to say.
     static let cards: [(name: String, id: String)] = [("bluetooth", "pairLight"), ("headphones", Effect.key(.audio)), ("usb-device", Effect.key(.device)), ("usb-stick", Effect.key(.storage)), ("ethernet", Effect.key(.network)),
-        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key), ("progress", Effect.progress.id)]
+        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key)]
 
     private static func object(_ p: [String: Any], _ needed: [String] = []) -> [String: Any] { ["type": "object", "properties": p, "required": needed, "additionalProperties": false] }
     private static func string(_ d: String, _ only: [String]? = nil) -> [String: Any] { ["type": "string", "description": d].merging(only.map { ["enum": $0] } ?? [:]) { a, _ in a } }
@@ -199,7 +197,7 @@ import AppKit
         Tool(name: "change_settings", title: "Change the settings", about: "Changes Glow's settings. Only what you give is changed.",
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
                             "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"),
-                            "show_on": string("Which screen shows connections, battery, rules and the effect at the end of a job: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"), "progress_line": flag("Show the line that fills as a job gets on"),
+                            "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"),
                             "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
                             "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
@@ -221,13 +219,6 @@ import AppKit
         Tool(name: "clear_signal", title: "Clear a signal", about: "Ends the rules that play until they are answered, when what the signal was about has been dealt with. With a project, only that project's.", input: object(["name": string("The signal's name"), "project": string(project)], ["name"]), reads: false) { a in
             try answered(a.need("name"), a.text("project"))
             return Answer(text: "Cleared.")
-        },
-        Tool(name: "progress", title: "Show progress", about: "Shows how far a long task is, as a faint line of light that fills the bottom edge of the person's screen. Give percent as you get on, or state “busy” when you can't tell; a few times a minute is plenty. Always end it: “done” completes the line and plays an effect, “fail” turns it red, “stop” takes it away. After \(Int(Jobs.silence / 60)) minutes without news it goes by itself. For tasks of minutes, not seconds. Glow has to be running.",
-             input: object(["percent": number("How much is done", 0...100), "state": string("Instead of a percentage", ["busy", "done", "fail", "stop"]),
-                            "name": string("Tells this task from others that run at the same time, and is shown in Glow's menu: up to 40 letters, digits, spaces, dots and dashes. Use the same one each time")]), reads: false) { a in
-            let n = try a.number("percent", 0...100), s = try a.text("state")
-            guard (n == nil) != (s == nil) else { throw wrong("Give either “percent” or “state”.") }
-            return try report(n.map { String(format: "%.1f", $0) } ?? s!, a.text("name"))
         },
         Tool(name: "play", title: "Play on the screen", about: "Plays a card or a wake effect once on the person's real screen, as it is set. Glow has to be running. Only when they ask to see it.",
              input: object(["card": string("As in customise")], ["card"]), reads: false) { a in
@@ -278,20 +269,6 @@ import AppKit
             if let name = value("--signal") { try post(name, project) }
             exit(0)
         } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
-    }
-
-    private static func report(_ word: String, _ name: String?) throws -> Answer {
-        let news = try Jobs.News(word), name = try name.map(Jobs.name)
-        guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
-        DistributedNotificationCenter.default().postNotificationName(progress, object: word, userInfo: name.map { ["name": $0] }, deliverImmediately: true)
-        let ends = news == .done || news == .fail
-        return Answer(text: "Sent." + (!P.livingLight ? " All effects are off, so nothing shows." : !P.progressLine && !ends ? " progress_line is off, so only the end shows." : ends && P.quietHours?.end(at: Date()) != nil ? " No effect plays: quiet_hours is on." : ""))
-    }
-
-    /// From the command line, like a signal.
-    static func report(_ arguments: [String]) -> Never {
-        func value(_ flag: String) -> String? { arguments.firstIndex(of: flag).map { arguments.dropFirst($0 + 1).first ?? "" } }
-        do { _ = try report(value("--progress") ?? "", value("--name")); exit(0) } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
     }
 
     private static func options(_ a: Arguments) throws -> Answer {
@@ -425,7 +402,7 @@ import AppKit
         return Answer(text: "Done. " + line(id))
     }
 
-    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true), ("progress_line", "progressLine", true),
+    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true),
         ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false)]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 

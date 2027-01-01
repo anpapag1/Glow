@@ -134,10 +134,6 @@ func onACPower() -> Bool? {
             let name = n.object as? String ?? "", hue = Project.received(n.userInfo)
             MainActor.assumeIsolated { Answers.shared.clear(name, hue: hue) }
         })
-        observers.append(dnc.addObserver(forName: MCP.progress, object: nil, queue: .main) { n in
-            let job = Jobs.received(n.object, n.userInfo)
-            MainActor.assumeIsolated { if let job { Jobkeeper.shared.heard(job.news, job.name) } }
-        })
         // An AI changed something, or was asked to show it.
         // Any program can say so as often as it likes, so several in a row count as one.
         add(dnc, MCP.changed) {
@@ -194,7 +190,6 @@ func onACPower() -> Bool? {
         }
         if Answers.shared.waiting { add(t("Σταμάτα τις υπενθυμίσεις", "Stop reminding me"), #selector(answered)) }
         if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
-        progressMenu(in: menu)
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
@@ -247,7 +242,6 @@ func onACPower() -> Bool? {
 // Started by an AI's app rather than by the person: talk, and never show anything.
 if CommandLine.arguments.contains("--mcp") { MainActor.assumeIsolated { MCP.serve() } }
 if CommandLine.arguments.contains("--signal") || CommandLine.arguments.contains("--clear") { MainActor.assumeIsolated { MCP.send(CommandLine.arguments) } }
-if CommandLine.arguments.contains("--progress") { MainActor.assumeIsolated { MCP.report(CommandLine.arguments) } }
 if let i = CommandLine.arguments.firstIndex(of: "--tool") { MainActor.assumeIsolated { MCP.once(CommandLine.arguments.dropFirst(i + 1).first ?? "") } }
 
 #if TOOLS

@@ -18,7 +18,7 @@ extension Tests {
 
         let all = Actions.effects().flatMap(\.choices)
         check(Set(all.map(\.id)).count == all.count && all.allSatisfy { !$0.name.isEmpty && Effect.any($0.id) != nil }, "an effect is offered that can't be played")
-        check(all.count == Effect.connections.count + Effect.battery.count + 1 + Effect.wakes.count + Rules.shared.all.count, "effects that aren't offered")
+        check(all.count == Effect.connections.count + Effect.battery.count + Effect.wakes.count + Rules.shared.all.count, "effects that aren't offered")
         check(Actions.effects(matching: "ETHER").flatMap(\.choices).map(\.id) == [Effect.key(.network)] && Actions.effects(matching: "no such thing").isEmpty, "looking for an effect")
 
         let now = Date(timeIntervalSince1970: 1_000_000)

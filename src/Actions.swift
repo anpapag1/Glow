@@ -191,7 +191,7 @@ extension Problem: CustomLocalizedStringResourceConvertible {
     /// As in the settings. The rules go first: they are the person's own.
     static func effects(matching text: String = "") -> [(title: String, choices: [EffectChoice])] {
         [(t("Κανόνες", "Rules"), Rules.shared.all.map(\.effect)), (t("Συνδέσεις", "Connections"), Effect.connections),
-         (t("Μπαταρία", "Battery"), Effect.battery), (Effect.progress.title, [Effect.progress]), (t("Ξύπνημα", "Waking up"), Effect.wakes)]
+         (t("Μπαταρία", "Battery"), Effect.battery), (t("Ξύπνημα", "Waking up"), Effect.wakes)]
             .map { ($0.0, $0.1.filter { text.isEmpty || $0.title.localizedStandardContains(text) }.map(choice)) }
             .filter { !$0.1.isEmpty }
     }
