@@ -143,7 +143,8 @@ struct Rule: Codable, Equatable, Identifiable {
     func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2) -> Bool {
         guard let r = matching(kind, value, ends: ends).first else { return false }
         if Busy.shared.keeps(r) { return true }
-        guard LivingLight.shared.hears(kind.asker) else { return false }
+        // A device with a rule of its own never gets the light for every device instead, even when the rule can't play now.
+        guard LivingLight.shared.hears(kind.asker) else { return kind == .device }
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)

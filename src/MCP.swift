@@ -224,7 +224,10 @@ import AppKit
 
     static func signalCommand(_ name: String) -> String { "'\(program)' --signal \(name)" }
 
-    private static var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty }
+    private static var running: Bool {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))      // the list of apps only follows what happens while this runs
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty
+    }
 
     @discardableResult private static func post(_ name: String) throws -> Answer {
         Rules.shared.reload()
