@@ -31,7 +31,7 @@ import Foundation
         "livingLight", "pausedUntil", "timer",               // paused or not, and a timer that runs
         "welcomed", "page", "wakeTurn",                      // where someone is
         "effectsChecked",                                    // how this Mac's graphics card did; a file must never have a say in it
-        "customize", "welcome", "draft", "seen", "opening",  // for pictures and checks by hand
+        "customize", "welcome", "draft", "seen", "opening", "notch",  // for pictures and checks by hand
     ]
     /// A card's switch is kept under the card's own id.
     static func kind(_ key: String) -> Kind? { carried[key] ?? (Effect.card(key) == nil ? nil : .flag) }
