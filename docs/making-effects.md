@@ -36,11 +36,12 @@ It's the [Metal Shading Language](https://developer.apple.com/metal/Metal-Shadin
 | | |
 |---|---|
 | `size` | the screen, in points |
-| `notch`, `notchSize` | the middle of the notch and its size (without a notch, the top middle) |
+| `notch`, `notchSize` | the middle of the notch and its size (without a notch, a place of 185 by 24 at the top middle) |
 | `time`, `duration` | seconds since it began, and how long it lasts |
 | `progress` | the same, from 0 to 1 |
 | `side` | where the cable is: 0 left, 1 right, 2 when Glow can't tell |
 | `leaving` | true when something was pulled out |
+| `hasNotch` | false on a screen without a notch. Nothing hides what you draw there then, so leave the shape out and start from the edge |
 
 **`kit`, a few helpers**
 

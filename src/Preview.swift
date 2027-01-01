@@ -11,6 +11,8 @@ import SwiftUI
     @Published private var renderer: LightRenderer?
     private var texture: MTLTexture?
     private var loading = false
+    /// Whether the made-up screen has a notch: as this Mac does while the settings are open, and always in pictures for others.
+    @Published var notched = true
     #if TOOLS
     private(set) var drawn = 0
     var posing = false                   // for a picture of the window, which has no eye for what Metal draws
@@ -23,10 +25,22 @@ import SwiftUI
     func load() {
         guard renderer == nil, !loading else { return }
         loading = true
+        look()
         DispatchQueue.global(qos: .userInitiated).async {
             let r = LightRenderer(format: .bgra8Unorm)
             DispatchQueue.main.async { MainActor.assumeIsolated { if SettingsWindow.shared.window != nil { self.adopt(r) } else { self.loading = false } } }
         }
+    }
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { if PreviewStage.shared.ready { PreviewStage.shared.look() } }
+        }
+    }
+
+    private func look() {
+        let now = IslandController.shared?.lightScreen.map(IslandController.hasNotch) ?? true
+        if now != notched { notched = now }
     }
 
     func adopt(_ r: LightRenderer?) {
@@ -61,6 +75,7 @@ import SwiftUI
         var u = LightUniforms()
         u.W = Float(Self.size.width); u.H = Float(Self.size.height)
         u.pillX = u.W / 2; u.pillW = Float(Self.pill.width); u.pillH = Float(Self.pill.height); u.pillR = 7
+        u.notch = notched ? 1 : 0
         u.scale = Float(Self.pixels.w) / u.W
         let touch = Seam.right(of: Self.size)
         u.seamX = Float(touch.x); u.seamY = Float(touch.y); u.seamL = Float(touch.half)
@@ -194,13 +209,13 @@ struct EffectPreview: View {
             } else if let image = stage.image(e.into, at: e.poster, look: look, from: from) {
                 Image(decorative: image, scale: 1).resizable().id(intensity)
             }
-            GeometryReader { g in
+            if stage.notched { GeometryReader { g in
                 let k = g.size.width / PreviewStage.size.width
                 UnevenRoundedRectangle(bottomLeadingRadius: 7 * k, bottomTrailingRadius: 7 * k)
                     .fill(.black)
                     .frame(width: PreviewStage.pill.width * k, height: PreviewStage.pill.height * k)
                     .frame(maxWidth: .infinity)
-            }
+            } }
         }
         .aspectRatio(PreviewStage.size.width / PreviewStage.size.height, contentMode: .fit)
         .accessibilityHidden(true)

@@ -191,7 +191,7 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
         fragment float4 pluginFragment(V in [[stage_in]], constant U& u [[buffer(0)]], constant float* v [[buffer(1)]]) {
           float2 p=in.p.xy/u.scale+float2(u.ox,u.oy);
           Glow g; g.size=float2(u.W,u.H); g.notch=float2(u.pillX,u.pillY+u.pillH*0.5); g.notchSize=float2(u.pillW,u.pillH);
-          g.time=u.t; g.duration=u.length; g.progress=saturate(u.t/u.length); g.side=u.from; g.leaving=u.leaving>0.5;
+          g.time=u.t; g.duration=u.length; g.progress=saturate(u.t/u.length); g.side=u.from; g.leaving=u.leaving>0.5; g.hasNotch=u.notch>0.5;
           Controls my; \(fill)
           float4 c=effect(p,g,my);
           if(!all(isfinite(c))) c=float4(0.0);
@@ -218,6 +218,7 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
       float progress;     // the same, from 0 to 1
       float side;         // where the cable is: 0 left, 1 right, 2 not known
       bool leaving;       // something was pulled out, not plugged in
+      bool hasNotch;      // whether the screen really has one
     };
     namespace kit {
       static float random(float n){ return fract(sin(n)*43758.5453); }

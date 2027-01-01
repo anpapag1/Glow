@@ -448,7 +448,7 @@ struct SettingsView: View {
     #if TOOLS
     /// Saves a picture of the window without putting it on screen. `-page general` picks the page.
     func snapshot(to path: String) {
-        PreviewStage.shared.posing = true
+        PreviewStage.shared.posing = true; PreviewStage.shared.notched = P.bool("notch", true)
         PreviewStage.shared.adopt(LightRenderer(format: .bgra8Unorm))
         Plugins.shared.loadNow()
         let w = make(), view = w.contentView!
