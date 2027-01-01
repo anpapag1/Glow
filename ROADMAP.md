@@ -78,5 +78,6 @@ These work with made-up readings and still need the real thing.
 - **A timer.** There are good apps for that. One that can run a command or a shortcut can [set off a light](docs/rules.md#signals) when the
   time is up.
 - **More things in the notch.** Other apps do that well. Glow is only the light.
-- **Accounts, analytics or anything online.**
+- **Accounts, analytics or anything online.** The one exception is off until you turn it on: [asking GitHub](README.md#new-versions) if
+  there is a new version.
 - **The Mac App Store.** Drawing over the lock screen needs parts of macOS that aren't allowed there.

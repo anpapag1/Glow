@@ -205,6 +205,7 @@ import AppKit
                             "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"),
                             "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
                             "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
+                            "check_for_updates": flag("Ask GitHub at most once a day whether there is a newer Glow, and say so in the menu. This is the only thing that takes Glow online, so turn it on only when the person asked for it"),
                             "wake_effect": string("rotate for all in turn, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect; or several with commas between them, to take turns"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
@@ -531,7 +532,7 @@ import AppKit
     }
 
     private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true),
-        ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false)]
+        ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false), ("check_for_updates", Updates.key, false)]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 
     private static func change(_ a: Arguments) throws -> Answer {

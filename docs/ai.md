@@ -32,8 +32,9 @@ For other apps that take JSON, such as Claude Desktop or Cursor:
 }
 ```
 
-It runs only on your Mac. The AI's app starts it and talks to it directly; Glow opens no port and never goes online. What the AI's own
-app sends to its maker is up to that app.
+It runs only on your Mac. The AI's app starts it and talks to it directly; Glow opens no port and sends none of it online. The only
+thing Glow ever asks the internet is [whether there is a new version](../README.md#new-versions), and that is off until you turn it on;
+a connected AI can turn it on too. What the AI's own app sends to its maker is up to that app.
 
 ## What it can do
 

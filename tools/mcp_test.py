@@ -80,6 +80,8 @@ refused("an edge effect for waking", "waking", "change_settings", wake_effect="t
 call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
 text = call("get_settings")[1]
 check("quiet_during_calls: false" in text and "quiet_hours: false" in text, f"quiet before anyone asked for it: {text}")
+check("check_for_updates: false" in text, f"goes online before anyone asked for it: {text}")
+check("check_for_updates: true" in call("change_settings", check_for_updates=True)[1] and "check_for_updates: false" in call("change_settings", check_for_updates=False)[1], "the switch for new versions")
 ok, text, _ = call("change_settings", quiet_during_calls=True, quiet_hours=True, quiet_from="9:05", quiet_to="17:30")
 check(ok and all(s in text for s in ["quiet_during_calls: true", "quiet_hours: true", "quiet_from: 09:05", "quiet_to: 17:30"]), f"quiet hours: {text}")
 refused("an hour that doesn't exist", "22:00", "change_settings", quiet_from="25:00")

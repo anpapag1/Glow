@@ -49,6 +49,8 @@ private struct GeneralPage: View {
             }
             Text(t("Ησυχία", "Quiet")).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
             QuietPage()
+            Text(t("Νέες εκδόσεις", "New versions")).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            UpdatesPanel()
             HStack {
                 Spacer()
                 Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
@@ -151,6 +153,8 @@ private struct Welcome: View {
                 .frame(minHeight: 54)
                 PanelLine()
                 LoginRow()
+                PanelLine()
+                UpdatesSwitch()
             }
             .frame(width: 420)
             HStack(spacing: 12) {
@@ -498,7 +502,7 @@ private struct SidebarButton: View {
         Plugins.shared.loadNow()
         if let c = P.defaults.string(forKey: "charger") { Charger.shared.set(.init(full: c.hasPrefix("full"), port: c == "full" ? .magSafe : .usbC(side: c.hasSuffix("right") ? 1 : c.hasSuffix("both") ? 2 : 0))) }
         let w = make(), view = w.contentView!
-        w.setContentSize(CGSize(width: P.defaults.object(forKey: "wide") == nil ? SettingsView.size.width : P.defaults.double(forKey: "wide"), height: SettingsView.size.height))
+        w.setContentSize(CGSize(width: P.defaults.object(forKey: "wide") == nil ? SettingsView.size.width : P.defaults.double(forKey: "wide"), height: P.defaults.object(forKey: "tall") == nil ? SettingsView.size.height : P.defaults.double(forKey: "tall")))
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         // Presses first, if any: places from the top left, with spaces between them, or “side” for the sidebar's button.

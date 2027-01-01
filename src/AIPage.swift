@@ -41,8 +41,8 @@ struct AIPage: View {
                     }
                 }
             }
-            Text(t("Ένα συνδεδεμένο AI βλέπει και αλλάζει μόνο το Glow: εφέ, rules, tabs, καταστάσεις και ρυθμίσεις. Το Glow δεν στέλνει τίποτα στο ίντερνετ.",
-                   "A connected AI sees and changes only Glow: effects, rules, tabs, states and settings. Glow itself sends nothing online."))
+            Text(t("Ένα συνδεδεμένο AI βλέπει και αλλάζει μόνο το Glow: εφέ, rules, tabs, καταστάσεις και ρυθμίσεις. Το Glow δεν στέλνει τίποτα από αυτά στο ίντερνετ.",
+                   "A connected AI sees and changes only Glow: effects, rules, tabs, states and settings. Glow sends none of it online."))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

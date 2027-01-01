@@ -51,6 +51,19 @@ A short welcome opens the first time, with a switch for opening Glow at login. A
 says what the last light was. To remove Glow, quit it and drag it to the Bin, or run `brew uninstall --cask glow`. Add `--zap` and your
 settings and added effects go too.
 
+### New versions
+
+Glow can tell you when there is one. It's off until you turn on **Tell me about new versions**, in the welcome or in **Settings ›
+General**. Then, when Glow opens or the Mac wakes up, and at most once a day, it sends one request to
+`https://api.github.com/repos/anpapag1/Glow/releases/latest`. **Check now** sends the same one when you press it, also with the switch
+off.
+
+The request says that it comes from "Glow", and nothing about you, your Mac or your version. GitHub sees your IP address, as any site
+does. Of the answer Glow keeps only the version's number.
+
+If it's newer than yours, the menu gets one more line, which copies the Homebrew command or opens the release's page. Glow downloads and
+installs nothing by itself.
+
 ---
 
 ## Overview
@@ -117,7 +130,8 @@ from the menu bar for an hour or until morning, and it comes back by itself.
 **Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
 A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
-**Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
+**Private:** it asks for no permissions, and all it saves is your settings, your rules and the effects you add. It doesn't go online unless
+you turn on **Tell me about new versions** or press **Check now**. [What that sends](#new-versions).
 
 ---
 
@@ -208,6 +222,7 @@ You need Xcode or its command line tools. There's no project file.
 | `src/Triggers.swift`, `Board.swift` | What sets a light off and the states it has, and the tabs they're shown in |
 | `src/Preview.swift` | The live previews in the settings |
 | `src/Pause.swift` | Switching the effects off for a while |
+| `src/Updates.swift` | Asking GitHub if there is a new version |
 | `src/Look.swift` | How someone has changed an effect |
 | `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
 | `src/Rules.swift`, `Senses.swift`, `Watchers.swift`, `RulesPage.swift` | Playing an effect when something else happens |
