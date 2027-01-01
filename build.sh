@@ -24,6 +24,8 @@ cp LICENSE docs/making-effects.md assets/Glow.icns $app/Contents/Resources/
 cp -R effects $app/Contents/Resources/Effects
 mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
 tools/actions.sh $app $archs
+# A copy for checking has them out of macOS's sight, or its actions would turn up in Shortcuts next to the real ones.
+if [[ $1 == tools && -d $app/Contents/Resources/Metadata.appintents ]]; then mkdir $app/Contents/Resources/Checked; mv $app/Contents/Resources/Metadata.appintents $app/Contents/Resources/Checked/; fi
 version=$(<VERSION)
 cat > $app/Contents/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
