@@ -146,6 +146,8 @@ extension Tests {
         wait(4) { light.isIdle }
         check(light.isIdle && on.isEmpty, "it doesn't end by itself")
 
+        set(.all, [own, left]); languageLights()
+
         // A film on one screen keeps that one quiet and no other.
         set(.all, [own, left, up], full: [1])
         check(!Screens.quiet() && usb() && on == [left.frame, up.frame] && light.drawing?.told.from == 1, "a film on the Mac: it plays on \(on)")

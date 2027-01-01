@@ -49,11 +49,18 @@ struct RulesPage: View {
         Idea(name: t("Ώρα για διάλειμμα", "Take a break"), note: t("Κάθε 50 λεπτά μπροστά στην οθόνη", "Every 50 minutes at the screen"), symbol: "cup.and.saucer", when: When(.every, "50"), effect: Effect.key(.audio), tones: [Tone(0.10, 0.80, 0.85), Tone(0.15, 0.35, 1.0)]),
         Idea(name: t("Η κάμερα είναι ανοιχτή", "The camera is on"), note: t("Μια πράσινη λάμψη στην εγκοπή", "A green glow at the notch"), symbol: "video", when: When(.camera), effect: nil, tones: [Tone(0.25, 0.95, 0.45)]),
         Idea(name: t("Χάθηκε το ίντερνετ", "The internet is down"), note: t("Κόκκινο φως μόλις πέσει η σύνδεση", "A red light as soon as the connection drops"), symbol: "wifi.slash", when: When(.internet, ends: true), effect: Effect.key(.network), tones: [Tone(1.0, 0.25, 0.25), Tone(1.0, 0.45, 0.15)]),
+        Idea(name: t("Ένα χρώμα για κάθε γλώσσα", "A colour for each language"), note: t("Για να ξέρεις σε ποια γράφεις, μόλις αλλάξει", "So you know which one you're typing in"), symbol: "keyboard", when: When(.language), effect: nil, tones: []),
+        Idea(name: t("Ο δίσκος γεμίζει", "The disk is filling up"), note: t("Μόλις μείνουν λιγότερα από 20 GB", "When less than 20 GB is left"), symbol: "internaldrive", when: When(.diskspace, "20"), effect: Effect.key(.storage), tones: [Tone(1.0, 0.45, 0.15), Tone(1.0, 0.25, 0.25)]),
         Idea(name: t("Τέλος της ημέρας", "End of the day"), note: t("Κάθε μέρα στις 18:00", "Every day at 18:00"), symbol: "sunset", when: When(.time, "18:00"), effect: Effect.key(.audio), tones: [Tone(1.0, 0.45, 0.15), Tone(0.95, 0.20, 0.55)]),
     ]
-    private var ideas: [Idea] { Self.all.filter { i in !rules.all.contains { $0.when.kind == i.when.kind && (i.when.kind != .signal || $0.when.value == i.when.value) } } }
+    private var ideas: [Idea] { Self.all.filter { i in (i.when.kind != .language || KeyboardLanguage.all().count > 1) && !rules.all.contains { $0.when.kind == i.when.kind && (i.when.kind != .signal || $0.when.value == i.when.value) } } }
 
     private func add(_ i: Idea) {
+        if i.when.kind == .language, i.when.value.isEmpty {                  // a rule for each, in colours as far apart as can be
+            let all = KeyboardLanguage.all()
+            for (n, l) in all.enumerated() { add(Idea(name: l.name, note: "", symbol: "", when: When(.language, l.id, label: l.name), effect: nil, tones: Project.tones(30 + 360 * n / all.count))) }
+            return
+        }
         var r = Rule(id: rules.newID(), name: i.name, when: i.when); r.untilAnswered = i.untilAnswered
         guard (try? rules.set(r)) != nil else { return }
         var look = Look(); look.effect = i.effect; look.colours = i.tones
@@ -105,12 +112,14 @@ struct RuleForm: View {
     let new: Bool, done: (Rule?) -> Void         // with the rule if it was just made
     @State private var problem: String?
     @State private var devices: [(id: String, name: String)] = []
+    @State private var languages: [(id: String, name: String)] = []
+    @State private var free: Int?                // GB
 
     /// In groups, each with a line after it.
     private static let names: [[(When.Kind, String)]] = [
-        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock")],
+        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock"), (.language, t("Γλώσσα πληκτρολογίου", "Keyboard language"))],
         [(.device, t("Συγκεκριμένη συσκευή", "One device")), (.sound, t("Έξοδος ήχου", "Sound output")), (.camera, t("Κάμερα", "Camera")), (.microphone, t("Μικρόφωνο", "Microphone"))],
-        [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Λειτουργία χαμηλής ενέργειας", "Low Power Mode")), (.heat, t("Ζέστη", "Heat"))],
+        [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Λειτουργία χαμηλής ενέργειας", "Low Power Mode")), (.heat, t("Ζέστη", "Heat")), (.diskspace, t("Ελεύθερος χώρος", "Free space"))],
         [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Συντομεύσεις", "Signal or Shortcuts"))],
     ]
 
@@ -154,12 +163,17 @@ struct RuleForm: View {
         .onAppear(perform: look)
     }
 
-    private func look() { devices = USB.devices() + Headphones.current().sorted().map { ("bt:" + $0, $0) } }
+    private func look() {
+        devices = USB.devices() + Headphones.current().sorted().map { ("bt:" + $0, $0) }
+        languages = KeyboardLanguage.all()
+        DispatchQueue.global(qos: .userInitiated).async { let now = FreeSpace.available().map { Int($0) }; DispatchQueue.main.async { free = now } }
+    }
 
     private static func fresh(_ k: When.Kind) -> When {
         switch k {
         case .time: When(k, "18:00")
         case .every: When(k, "50")
+        case .diskspace: When(k, "20")
         case .shortcut: When(k, "option+space")
         default: When(k)
         }
@@ -186,6 +200,8 @@ struct RuleForm: View {
         case .signal: t("Το στέλνει η εφαρμογή Συντομεύσεις, με την ενέργεια «Στείλε ένα σήμα», ή οποιαδήποτε εντολή. Την εντολή την αντιγράφεις από τη λίστα.", "Send it from Apple's Shortcuts, with the action “Send a signal”, or by running a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
+        case .language: t("Παίζει κι όταν την αλλάζει το macOS, καθώς πας από εφαρμογή σε εφαρμογή. Στα πεδία κωδικών, που γυρίζουν μόνα τους στα λατινικά, όχι.", "It also plays when macOS changes it, as you go from app to app. Password fields, which turn to Latin letters by themselves, don't count.")
+        case .diskspace: free.map { t("Τώρα έχεις \($0) GB διαθέσιμα. Παίζει μία φορά, και ξανά μόνο αν ελευθερώσεις χώρο και ξαναπέσει.", "You have \($0) GB available now. It plays once, and again only if you free some space and it falls again.") }
         default: nil
         }
     }
@@ -221,6 +237,8 @@ struct RuleForm: View {
         case .app, .window, .front: t("Εφαρμογή", "App")
         case .shortcut: t("Πλήκτρα", "Keys")
         case .time: t("Ώρα", "Time")
+        case .language: t("Γλώσσα", "Language")
+        case .diskspace: t("Λιγότερα από", "Less than")
         default: t("Λεπτά", "Minutes")
         }
     }
@@ -244,6 +262,17 @@ struct RuleForm: View {
             Picker(t("Προς", "To"), selection: $rule.when.value) {
                 Text(t("Οποιαδήποτε συσκευή", "Any device")).tag("")
                 ForEach(outputs, id: \.self) { Text($0).tag($0) }
+            }.labelsHidden().fixedSize()
+        case .language:
+            Picker(t("Γλώσσα", "Language"), selection: Binding(get: { rule.when.value }, set: { v in rule.when.label = languages.first { $0.id == v }?.name ?? (v == rule.when.value ? rule.when.label : nil); rule.when.value = v })) {
+                Text(t("Οποιαδήποτε", "Any")).tag("")
+                // Turned off in System Settings since; the rule waits for it to come back.
+                if !rule.when.value.isEmpty, !languages.contains(where: { $0.id == rule.when.value }) { let name = rule.when.label ?? rule.when.value; Text(t("\(name) (κλειστή στο macOS)", "\(name) (turned off in macOS)")).tag(rule.when.value) }
+                ForEach(languages, id: \.id) { Text($0.name).tag($0.id) }
+            }.labelsHidden().fixedSize()
+        case .diskspace:
+            Picker(t("Λιγότερα από", "Less than"), selection: $rule.when.value) {
+                ForEach(Set([5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500] + [Int(rule.when.value)].compactMap { $0 }).sorted(), id: \.self) { Text("\($0) GB").tag("\($0)") }
             }.labelsHidden().fixedSize()
         case .shortcut:
             let now = Shortcut(rule.when.value) ?? Shortcut(["option"], "space")

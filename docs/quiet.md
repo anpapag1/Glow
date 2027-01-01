@@ -19,6 +19,7 @@ While one of them holds Glow back, the menu bar menu says so: *Quiet during a ca
 | [A mouse or keyboard running low](battery.md#mouse-and-keyboard) | waits; Glow looks again every 15 minutes | waits until they're over |
 | Battery full | waits until the battery's next change after the call | doesn't |
 | A rule with a time, every so often, or a signal | the latest one plays after the call | doesn't |
+| [A rule about free space](rules.md#free-space) | waits; Glow looks again every five minutes | waits until they're over |
 | Cables, the charger, headphones, displays and every other rule | doesn't | doesn't |
 
 Of the rules that waited for a call to end, only the latest plays, about five seconds after it, and only if it came in the last 15

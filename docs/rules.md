@@ -17,6 +17,8 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Low Power Mode | It comes on or goes off |
 | Heat | macOS starts to slow the Mac down to cool it, or stops |
 | Caps Lock | It comes on or goes off. Glow has to keep checking this one, which takes about 0.1% of a processor core while you have such a rule |
+| Keyboard language | The keyboard changes to another language: any, or the one you choose. [More](#keyboard-language) |
+| Free space | The startup disk has less than 5 to 1000 GB available. [More](#free-space) |
 | Time of day | Every day at that time |
 | Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, came back to it, or ended a pause. Good for [breaks](#breaks) |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
@@ -24,6 +26,39 @@ effect and colours, and the sliders button brings you back to them later. Under 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
 what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused. In a call or in the
 quiet hours, if you turned those on, [some still play and some wait](quiet.md).
+
+## Keyboard language
+
+If you write in two alphabets, you know the half sentence in the wrong one. Under **Ideas**, **A colour for each language** makes a rule
+for every language you have turned on, each in a colour of its own, with a soft glow at the notch that is over in a second. Or make one
+rule for any language, if it's enough to know that it changed. A language with a rule of its own never gets the light for any.
+
+- **It doesn't matter who changed it.** With *Automatically switch to a document's input source* on, macOS changes the language as you go
+  from one app to another. That plays too, because it's when people are caught out.
+- **Password fields don't count.** macOS turns them to Latin letters by itself and gives you your language back afterwards, and neither
+  plays. If you switch with the keyboard while a password is being asked for, as with `sudo` in the Terminal, it does. Choosing from the
+  menu bar there doesn't, because Glow can't tell that from a click in the field.
+- **The last one wins.** Switch back and forth quickly and the new light takes the place of the old one. If something else is on screen,
+  it waits up to three seconds, and plays only if that language is still in use.
+- What is on when Glow opens isn't a change, and neither is what the lock screen does to the keyboard.
+- A language you turn off in System Settings keeps its rule, which plays again if you turn it back on.
+- With Reduce Motion on, every language gets the same soft glow, so the colours can't tell them apart.
+
+"Language" here is what macOS calls an input source, so two layouts of English count as two. macOS sends news of each change; Glow
+learns which one is on, never what you type.
+
+## Free space
+
+macOS has a warning for a full disk, at a limit of its own. Here you choose the limit, and the form shows how much you have now.
+
+- It counts as the Finder does: what macOS would clear by itself when you need the room is available too.
+- It plays once. For another light, the space has to rise a tenth above your limit, and at least 2 GB, and then fall again.
+- If it can't be seen, because of full screen, a call, the quiet hours or a locked Mac, it comes later, as long as the disk is still that
+  full. If the disk is already under the limit when you make the rule, it plays within a few minutes.
+- With several limits passed at once, only the lowest plays.
+
+macOS sends no news when free space changes, so while such a rule is on, Glow asks every five or six minutes. Each time takes a few
+thousandths of a second.
 
 ## Breaks
 
@@ -194,7 +229,8 @@ waits for it.
 
 
 
-If something else is on screen, a rule waits up to three seconds for its turn, and the same rule rests for five seconds after it plays. The
+If something else is on screen, a rule waits up to three seconds for its turn, and the same rule rests for five seconds after it plays; one
+for a device or a language doesn't rest. The
 ones that answer you at once, shortcuts, an app's window and the app in front, don't wait, and rest for one second.
 
 A shortcut that another app also has registered with macOS, such as a launcher's ⌥Space, keeps working there. One that nobody else has is
