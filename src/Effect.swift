@@ -59,6 +59,9 @@ struct Effect: Identifiable {
         LivingLight.shared.show(id, either && second ? out ?? into : into)
     }
 
+    /// Whether `play` leaves the other displays out of it, whichever ones are chosen.
+    var onOwnScreen: Bool { if case .screen = into { true } else { into.isWake } }
+
     static func wake(_ s: WakeStyle) -> Effect {
         Effect(id: s.rawValue, title: s.name, note: "", tint: Color(red: 0.62, green: 0.66, blue: 1.0), poster: [.ripple: 0.55, .neon: 0.75, .pixel: 0.70, .aurora: 0.72][s] ?? 0.42, into: .wake(s), out: nil)
     }
