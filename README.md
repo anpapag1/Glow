@@ -2,6 +2,16 @@
   <img src="docs/images/banner.png" alt="Glow" width="100%">
 </p>
 
+I recently bought a new MacBook and went looking for things to put on it. That's how I stumbled upon
+[Veylit](https://github.com/code-savan/veylit). It looked very nice, and I loved the animations and all the effects.
+
+The problem was the notch. [Vorssaint](https://github.com/vorssaint/vorssaint-utils) already takes care of mine, and that made
+Veylit hard to use next to it. But Veylit is open source under the MIT license, so I could take the light engine I loved so much and
+give it a project of its own.
+
+Glow is that project. It has some of the animations from Veylit and adds some of its own. The light knows which side the cable went
+in, every kind of device gets its own effect, and the battery has a few too. It makes connecting something to your Mac fun.
+
 # Glow — Light at the edge of your Mac
 
 ![Swift](https://img.shields.io/badge/Swift-AppKit_+_SwiftUI-F05138?style=flat&logo=swift&logoColor=white)
@@ -40,18 +50,6 @@ it first; the source is all here if you'd rather look or build it yourself. Upda
 A short welcome opens the first time, with a switch for opening Glow at login. After that everything is in the menu bar, which also
 says what the last light was. To remove Glow, quit it and drag it to the Bin, or run `brew uninstall --cask glow`. Add `--zap` and your
 settings and added effects go too.
-
----
-
-I recently bought a new MacBook and went looking for things to put on it. That's how I stumbled upon
-[Veylit](https://github.com/code-savan/veylit). It looked very nice, and I loved the animations and all the effects.
-
-The problem was the notch. [Vorssaint](https://github.com/vorssaint/vorssaint-utils) already takes care of mine, and that made
-Veylit hard to use next to it. But Veylit is open source under the MIT license, so I could take the light engine I loved so much and
-give it a project of its own.
-
-Glow is that project. It has some of the animations from Veylit and adds some of its own. The light knows which side the cable went
-in, every kind of device gets its own effect, and the battery has a few too. It makes connecting something to your Mac fun.
 
 ---
 
