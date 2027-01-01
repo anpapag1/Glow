@@ -202,6 +202,12 @@ import Metal
                        ("trigraph", "??=include \"x\""), ("pragma", "#pragma once"), ("line", "#line 1 \"x\""), ("attribute", "constant int q [[function_constant(0)]];"), ("odd attribute", "constant int q <:<:function_constant(0):>:>;"), ("hidden attribute", "constant int q [/**/[function_constant(0)]];"), ("pasted", "#define J(a,b) a##b"), ("device", "float f(device float* q) { return *q; }"), ("has include", "#if __has_include(\"x\")\n#endif")] {
             refuse(n, c + "\n" + good, "#")
         }
+        // The ways to make this check see a comment where the compiler sees code.
+        for (n, c) in [("return", "// x\r#include \"/x\""), ("digits", "#define Z 1'0' /*'\n#include \"/x\"\n// */"), ("raw string", "#define Z R\"x(\" /* )x\"\n#include \"/x\"\n// */"), ("exponent", "#define Z 1e+'0' /*'\n#include \"/x\"\n// */"),
+                       ("open quote", "#if 0\n' /*\n#endif\n#include \"/x\"\n// */"), ("odd escape", "#define Z \"\\\u{2028}/* \"\n#include \"/x\"\n// */"), ("odd letter", "#define Z \u{e9}1'0/*'\n#include \"/x\"\n// */"), ("form feed", "#\\\u{c}\ninclude \"/x\"")] {
+            refuse("include behind a \(n)", c + "\n" + good, "effect.metal: ")
+        }
+        check(attempt("\u{feff}// it's \"fine\" in a r\u{e9}sum\u{e9}: 1'000\r\n/* don't */ constant float x = 1.5e-3;\r\n" + good).0 != nil, "quotes and accents in a comment are refused")
         refuse("nothing", body("return float4(0);"), t("Δεν φαίνεται", "Nothing shows"))
         refuse("strobe", body("return float4(float3(step(0.5, fract(glow.time * 8.0))) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
         refuse("heavy", body("float s = 0; for (int i = 0; i < 40000; i++) s += sin(p.x * i + s); return float4(abs(s) * 0.01);"), t("βαρύ", "heavy"))
