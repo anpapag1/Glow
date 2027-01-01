@@ -39,7 +39,7 @@ rule for any language, if it's enough to know that it changed. A language with a
   plays. If you switch with the keyboard while a password is being asked for, as with `sudo` in the Terminal, it does. Choosing from the
   menu bar there doesn't, because Glow can't tell that from a click in the field.
 - **The last one wins.** Switch back and forth quickly and the new light takes the place of the old one. If something else is on screen,
-  it waits up to three seconds, and plays only if that language is still in use.
+  it waits up to four seconds, and plays only if that language is still in use.
 - What is on when Glow opens isn't a change, and neither is what the lock screen does to the keyboard.
 - A language you turn off in System Settings keeps its rule, which plays again if you turn it back on.
 - With Reduce Motion on, every language gets the same soft glow, so the colours can't tell them apart.
