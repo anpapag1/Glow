@@ -20,14 +20,21 @@ struct Effect: Identifiable {
         Effect(id: Displays.key, title: t("Εξωτερική οθόνη", "External display"), note: t("HDMI ή USB-C", "HDMI or USB-C"), tint: Color(red: 0.55, green: 0.42, blue: 1.0), poster: 0.80, into: .screen(.leave), out: .screen(.back)),
     ]
 
-    static let battery: [Effect] = [
+    /// The notes follow the levels someone has chosen.
+    static var battery: [Effect] { let l = P.levels; return [
         Effect(id: "livingLightPower", title: t("Φόρτιση", "Charging"), note: t("Μόλις μπει στο ρεύμα", "When power goes in"), tint: Color(red: 0.30, green: 0.85, blue: 0.58), poster: 0.40, into: .plugIn, out: .unplug),
-        Effect(id: BatteryNews.low.key, title: t("Χαμηλή", "Low"), note: t("Μόλις πέσει στο 20%", "When it falls to 20%"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
-        Effect(id: BatteryNews.critical.key, title: t("Πολύ χαμηλή", "Very low"), note: t("Μόλις πέσει στο 10%", "When it falls to 10%"), tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
-        Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
-    ]
+        Effect(id: BatteryNews.low.key, title: t("Χαμηλή", "Low"), note: t("Μόλις πέσει στο \(l.low)%", "When it falls to \(l.low)%"), tint: Color(red: 1.0, green: 0.55, blue: 0.16), poster: 1.2, into: .battery(.low), out: nil),
+        Effect(id: BatteryNews.critical.key, title: t("Πολύ χαμηλή", "Very low"), note: t("Μόλις πέσει στο \(l.critical)%", "When it falls to \(l.critical)%"), tint: Color(red: 1.0, green: 0.27, blue: 0.24), poster: 1.2, into: .battery(.critical), out: nil),
+        Effect(id: BatteryNews.full.key, title: t("Γεμάτη", "Full"), note: l.full < 100 ? t("Μόλις φτάσει στο \(l.full)%", "When it reaches \(l.full)%") : t("Με MagSafe ή USB-C", "By MagSafe or USB-C"), tint: Color(red: 0.20, green: 0.88, blue: 0.42), poster: 1.25, into: .charged(magSafe: true), out: .charged(magSafe: false), either: true),
+        Effect(id: Gadgets.key, title: t("Ποντίκι και πληκτρολόγιο", "Mouse and keyboard"), note: t("Μόλις πέσουν στο \(GadgetRules.low)%", "When one falls to \(GadgetRules.low)%"), tint: Color(red: 1.0, green: 0.74, blue: 0.20), poster: 1.2, into: .gadget, out: nil),
+    ] }
+    /// A Mac without a battery can still have a mouse with one.
+    static func battery(here: Bool) -> [Effect] { battery.filter { here || $0.id == Gadgets.key } }
 
-    static func card(_ id: String) -> Effect? { (connections + battery).first { $0.id == id } }
+    static let timer = Effect(id: "light.timer", title: t("Χρονοδιακόπτης", "Timer"), note: t("Μόλις τελειώσει ο χρόνος", "When the time is up"), tint: Color(red: 0.50, green: 0.66, blue: 1.0), poster: 0.95, into: .timeUp, out: nil)
+
+    static let cards = connections + battery + [timer]
+    static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {
         Effect(id: p.key, title: p.manifest.name, note: p.manifest.author ?? "", tint: p.manifest.tone.color, poster: p.poster,

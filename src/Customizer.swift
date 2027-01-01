@@ -78,7 +78,7 @@ struct CustomizerPage: View {
                 HStack(spacing: 10) {
                     thumb(nil, card.title, card)
                     ForEach(plugins.edges) { thumb($0.key, $0.manifest.name, .plugin($0)) }
-                    ForEach((Effect.connections + Effect.battery).filter { $0.id != card.id }) { thumb($0.id, $0.title, $0) }
+                    ForEach(Effect.cards.filter { $0.id != card.id }) { thumb($0.id, $0.title, $0) }
                 }
                 .padding(2)
             }
@@ -223,8 +223,8 @@ struct EffectsPage: View {
             drop
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let u = urls.first else { return false }
-            DispatchQueue.main.async { Importer.shared.add(u) }; return true
+            guard !urls.isEmpty else { return false }
+            DispatchQueue.main.async { Importer.shared.add(urls) }; return true
         } isTargeted: { aimed = $0 }
     }
 
@@ -317,6 +317,24 @@ private struct AskAI: View {
     struct Message { let text: String, bad: Bool }
     @Published var message: Message?
     @Published private(set) var busy = false
+    private var rest: [() -> Void] = []
+
+    /// Several at once come in one after the other, and then it says how all of them went.
+    func add(_ urls: [URL]) { queue(urls) { u in { self.add(u) } } }
+    func open(_ urls: [URL]) { queue(urls) { u in { self.open(u) } } }
+    private var said: [Message] = []
+    private func queue(_ urls: [URL], _ work: (URL) -> () -> Void) {
+        rest += urls.map(work)
+        if !busy { next() }
+    }
+    private func next() {
+        guard !rest.isEmpty else {
+            if said.count > 1 { message = Message(text: said.map(\.text).joined(separator: "\n"), bad: said.contains(where: \.bad)) }
+            said = []; return
+        }
+        rest.removeFirst()()
+        if !busy { next() }                                  // that one was turned down
+    }
 
     /// `asked` when the person has already said yes to this very one.
     func add(_ url: URL, asked: Bool = false) {
@@ -332,6 +350,8 @@ private struct AskAI: View {
                 self.message = Message(text: t("Προστέθηκε το «\(p.manifest.name)». ", "Added “\(p.manifest.name)”. ") + how, bad: false)
             case .failure(let e): self.message = Message(text: e.text, bad: true)
             }
+            if let m = self.message { self.said.append(m) }
+            self.next()
         }
     }
 

@@ -68,7 +68,7 @@ extension Tests {
         let looks = #"{"pairLight":{"effect":"plugin:glow.tide","colours":[{"r":1,"g":0.5,"b":0}],"strength":1.2,"speed":1,"controls":{"glow.tide":{"hue":[1,0,0]}}},"rule:r1a2b3c4d":{"colours":[],"strength":0.8,"speed":1.5,"controls":{}},"aurora":{"colours":[{"r":0.1,"g":0.2,"b":0.3},{"r":1,"g":1,"b":1}],"strength":1,"speed":1,"controls":{}},"rule:gone":{"colours":[],"strength":0.5,"speed":1,"controls":{}}}"#
         let rules = #"[{"id":"r1a2b3c4d","name":"My drive","on":true,"when":{"kind":"device","value":"05ac:12a8","label":"Κόκκινος δίσκος / 2","ends":false}},{"id":"r5","name":"","on":false,"when":{"kind":"internet","value":"","ends":true}}]"#
         let old: [String: Any] = ["intensity": 1.3, "speed": 1.4, "outLight": false, "pairLight": false, "light.battery.low": false, "wakeStyle": "plugin:glow.curtain", "looks": looks, "rules": rules]
-        let here: [String: Any] = ["livingLight": false, "pausedUntil": 99.0, "welcomed": true, "wakeTurn": 4, "page": "general", "effectsChecked": ["abc": "slow"]]
+        let here: [String: Any] = ["livingLight": false, "pausedUntil": 99.0, "welcomed": true, "wakeTurn": 4, "page": "general", "timer": "{}", "effectsChecked": ["abc": "slow"]]
         for (k, v) in old.merging(here, uniquingKeysWith: { a, _ in a }) { P.defaults.set(v, forKey: k) }
         func others() -> [String: Any] { (P.defaults.persistentDomain(forName: domain) ?? [:]).filter { here[$0.key] != nil && $0.key != "effectsChecked" } }
         let bundled = { (n: String) in Bundle.main.url(forResource: n, withExtension: Plugins.ending, subdirectory: "Effects")! }
@@ -203,6 +203,16 @@ extension Tests {
         check(far?.settings == ["intensity": .number(P.intensities.upperBound), "speed": .number(0.5)], "numbers out of range")
         let odd = read { $0["settings"] = ["welcomed": true, "effectsChecked": ["x": "1"], "livingLight": false, "pausedUntil": 9e9, "AppleLanguages": ["el"], "wakeStyle": "plugin:../../x"] }
         check(odd?.settings.isEmpty == true && odd?.skippedOther == 6, "a file sets what isn't its business: \(odd?.settings ?? [:])")
+
+        let whole: [String: Any] = ["showOn": "all", "timerLine": false, "quietCalls": true, "quietHours": true, "quietFrom": "21:30", "quietTo": "06:00", "batteryLow": 30, "batteryCritical": 15, "batteryFull": 80]
+        let kept = read { $0["settings"] = whole }
+        check(kept?.skippedOther == 0 && kept?.settings.count == whole.count && kept.map { NSDictionary(dictionary: $0.settings.mapValues(\.raw)).isEqual(to: whole) } == true, "where, when and how low: \(kept?.settings ?? [:])")
+        let off = read { $0["settings"] = ["showOn": "moon", "quietFrom": "25:00", "quietTo": "", "batteryLow": 17, "batteryCritical": 5.5, "batteryFull": 1e300, "timer": "{}"] }
+        check(off?.settings.isEmpty == true && off?.skippedOther == 7, "a screen, an hour or a level that doesn't exist: \(off?.settings ?? [:])")
+        refuse("a level that is text") { $0["settings"] = ["batteryLow": "20"] }
+        let told = ["untilAnswered": true, "byProject": true]
+        let asked = read { $0["rules"] = [rule("a", ["kind": "signal", "value": "done", "afterAway": true]).merging(told) { a, _ in a }, rule("b", ["kind": "every", "value": "50", "afterAway": true]).merging(told) { a, _ in a }] }?.rules
+        check(asked?.map(\.untilAnswered) == [true, false] && asked?.map(\.byProject) == [true, false] && asked?.map(\.when.afterAway) == [false, true], "what only signals or breaks have: \(asked ?? [])")
 
         refuse("too many rules") { $0["rules"] = (0...Rules.most).map { rule("r\($0)", when) } }
         check(read { $0["rules"] = (0..<Rules.most).map { rule("r\($0)", when) } }?.rules.count == Rules.most, "as many rules as can be are refused")

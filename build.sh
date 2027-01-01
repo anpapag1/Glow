@@ -23,6 +23,7 @@ lipo -create -output $app/Contents/MacOS/Glow $parts
 cp LICENSE docs/making-effects.md assets/Glow.icns $app/Contents/Resources/
 cp -R effects $app/Contents/Resources/Effects
 mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
+tools/actions.sh $app $archs
 version=$(<VERSION)
 cat > $app/Contents/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

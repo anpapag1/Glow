@@ -61,7 +61,8 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. The one exception is a rule about Caps Lock, if you make one. At rest on my MacBook it uses about 0.02% of the processor
+happened. There are exceptions: rules about Caps Lock and breaks, if you make them, and a look every 15 minutes at the battery of an
+Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the processor
 and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
@@ -81,7 +82,12 @@ for headphones.
 
 **A second display:** the light travels round your screen, crosses over where the two meet, and carries on across the new one.
 
-**The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones.
+**On the screen you want:** with a second display connected, the light can play on the Mac's own screen, on the one you're using, or on
+every one. [How that works](docs/displays.md).
+
+**The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones. You
+can choose other levels, and Full can be the limit you charge to. An Apple mouse, keyboard or trackpad gets a light of its own at 15%.
+[More about the battery](docs/battery.md).
 
 **Your pace:** set how strong and how fast everything is, switch off any single effect, and click a picture to try it on your screen.
 
@@ -92,6 +98,18 @@ preview follows as you go.
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
 
+**Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
+answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
+
+**In Shortcuts:** play an effect, send a signal to a rule, or pause Glow, from Apple's Shortcuts, Siri or Spotlight.
+[The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
+
+**A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
+[How the timer works](docs/timer.md).
+
+**Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
+put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
+
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
@@ -99,6 +117,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
+
+**Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
+A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
 **Take it with you:** save your settings, rules and added effects to one file and open it on another Mac.
 [What's in the file](docs/settings-file.md).
@@ -168,8 +189,8 @@ colours and sliders yourself, or ask for something else. Glow has an MCP server 
 - For a few seconds after waking, Glow ignores USB and Ethernet, because docks drop out in sleep and come back by themselves.
 - Drawing over the lock screen and spotting full-screen apps rely on parts of macOS that Apple doesn't document. A future version
   could break those two. Rules about an app's window use something similar, but fall back to looking for themselves if it stops working.
-- This is an early version. The battery warnings, the full battery and the second display have been tested with made-up readings, not
-  yet with the real thing. Rules for Low Power Mode and heat, and Glow on an Intel Mac, still need someone to try them. If something
+- This is an early version. The battery warnings, the full battery, the mouse and keyboard and the second display have been tested with
+  made-up readings, not yet with the real thing. Rules for Low Power Mode and heat, and Glow on an Intel Mac, still need someone to try them. If something
   looks wrong, please [open an issue](https://github.com/anpapag1/Glow/issues).
 
 ---
@@ -188,9 +209,9 @@ You need Xcode or its command line tools. There's no project file.
 | Where | What |
 |---|---|
 | `src/LivingLight.swift` | The shader, the timing of each effect (`LightScore`) and the windows they're drawn in |
-| `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift` | Noticing that something happened |
+| `src/USB.swift`, `Wired.swift`, `Headphones.swift`, `Displays.swift`, `Battery.swift`, `Gadgets.swift` | Noticing that something happened |
 | `src/Effect.swift` | The list of effects, and what each card plays |
-| `src/Settings.swift`, `Customizer.swift`, `Parts.swift` | The settings window and what its pages are made of |
+| `src/Settings.swift`, `Customizer.swift`, `BatteryPage.swift`, `Parts.swift` | The settings window and what its pages are made of |
 | `src/Preview.swift` | The live previews in the settings |
 | `src/Pause.swift` | Switching the effects off for a while |
 | `src/Look.swift` | How someone has changed an effect |

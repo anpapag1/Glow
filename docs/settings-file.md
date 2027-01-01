@@ -6,12 +6,13 @@ a USB stick, or whatever you use already.
 
 ## What's in it
 
-- The settings: strength, speed, which effects are on, how the Mac wakes up.
+- The settings: strength, speed, which effects are on, how the Mac wakes up, which screen plays, when Glow stays quiet, and the battery's
+  levels.
 - How you've customised each effect: its colours, strength, speed, sliders, and which effect plays.
 - Your rules.
 - The effects you've added, both files of each, so that nothing you chose is missing on the other Mac.
 
-What is about one Mac stays there: whether Glow is paused, opening at login, and how well its graphics card did with each effect.
+What is about one Mac stays there: whether Glow is paused, a timer that runs, opening at login, and how well its graphics card did with each effect.
 
 **If you share it:** rules carry the names and ids of your devices and apps, and the names you gave them. The file is plain JSON, so
 you can read it in any text editor first, and take out what you'd rather keep.

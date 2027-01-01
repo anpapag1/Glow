@@ -12,19 +12,22 @@ import Foundation
 
     // MARK: what goes in
 
-    enum Kind { case flag, number(ClosedRange<Double>), text((String) -> Bool) }
+    enum Kind { case flag, number(ClosedRange<Double>), choice([Int]), text((String) -> Bool) }
 
     /// Every setting that comes along, besides the looks and the rules. A new one goes here or in `left`; a test sees to it.
     static let carried: [String: Kind] = [
         "intensity": .number(P.intensities), "speed": .number(0.5...2),
         "outLight": .flag, "quietFullScreen": .flag, "livingLightWake": .flag, "livingLightLocked": .flag, "livingLightDark": .flag,
+        P.screensKey: .text { Screens.Choice(rawValue: $0) != nil }, "timerLine": .flag,
+        "quietCalls": .flag, "quietHours": .flag, "quietFrom": .text(isTime), "quietTo": .text(isTime),
+        P.batteryLow: .choice(BatteryRules.Levels.lows), P.batteryCritical: .choice(BatteryRules.Levels.criticals), P.batteryFull: .choice(BatteryRules.Levels.fulls),
         "wakeStyle": .text { $0 == "rotate" || WakeStyle(rawValue: $0) != nil || isPlugin($0) },
     ]
     /// Kept as text of their own, and written in the file as what they are.
     static let parts: Set = ["looks", "rules"]
     /// What stays behind, because it's about one Mac or one moment.
     static let left: Set = [
-        "livingLight", "pausedUntil",                        // paused or not
+        "livingLight", "pausedUntil", "timer",               // paused or not, and a timer that runs
         "welcomed", "page", "wakeTurn",                      // where someone is
         "effectsChecked",                                    // how this Mac's graphics card did; a file must never have a say in it
         "customize", "welcome", "draft", "seen", "opening",  // for pictures and checks by hand
@@ -57,6 +60,7 @@ import Foundation
 
     nonisolated static func isID(_ s: String) -> Bool { s.count <= 60 && fits(s, "[a-z0-9][a-z0-9-]*(\\.[a-z0-9-]+)*") }
     nonisolated private static func isPlugin(_ s: String) -> Bool { s.hasPrefix("plugin:") && isID(String(s.dropFirst(7))) }
+    nonisolated private static func isTime(_ s: String) -> Bool { When(.time, s).clock != nil }
     nonisolated private static func fits(_ s: String, _ pattern: String) -> Bool { s.range(of: "\\A(?:\(pattern))\\z", options: .regularExpression) != nil }
 
     // MARK: saving
@@ -69,6 +73,7 @@ import Foundation
             switch kind(key) {
             case .flag: c.settings[key] = .flag(P.defaults.bool(forKey: key))
             case .number(let range): let v = P.defaults.double(forKey: key); if v != 0 { c.settings[key] = .number(v.kept(in: range)) }      // 0 counts as not set
+            case .choice(let all): if let v = P.defaults.object(forKey: key) as? Int, all.contains(v) { c.settings[key] = .number(Double(v)) }
             case .text(let fits): if let v = P.defaults.string(forKey: key), fits(v) { c.settings[key] = .text(v) }
             case nil: break
             }
@@ -146,6 +151,7 @@ import Foundation
             switch kind(key) {
             case .flag: guard let n = v as? NSNumber, isFlag(n) else { throw damaged(key) }; c.settings[key] = .flag(n.boolValue)
             case .number(let range): guard let n = number(v) else { throw damaged(key) }; c.settings[key] = .number(n.kept(in: range))
+            case .choice(let all): guard let n = number(v) else { throw damaged(key) }; if all.contains(where: { Double($0) == n }) { c.settings[key] = .number(n) } else { c.skippedOther += 1 }
             case .text(let fits): guard let s = v as? String else { throw damaged(key) }; if fits(s) { c.settings[key] = .text(s) } else { c.skippedOther += 1 }
             case nil: c.skippedOther += 1
             }
@@ -161,6 +167,8 @@ import Foundation
             r.name = line(r.name, 60); r.when.label = r.when.label.map { line($0, 200) }
             if !r.when.kind.takesValue { r.when.value = "" }
             if !r.when.hasEnd { r.when.ends = false }
+            if r.when.kind != .every { r.when.afterAway = false }
+            if r.when.kind != .signal { r.untilAnswered = false; r.byProject = false }
             c.rules.append(r)
         }
 

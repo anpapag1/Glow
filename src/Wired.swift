@@ -29,7 +29,7 @@ import SystemConfiguration
         else if !known.subtracting(now).isEmpty { out = true }
         else { return }
         known = now
-        if let last, last.out == out, Date().timeIntervalSince(last.at) < 1 { return }
+        if let last, last.out == out, last.at.isWithin(1) { return }
         last = (out, Date())
         changed?(out)
     }
