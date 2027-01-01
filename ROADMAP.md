@@ -58,6 +58,14 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] [A line for a job that runs](docs/progress.md): a build, a render, a script or an AI
 - [x] Breaks that start again after you've been away, and that you can put off for five minutes
 
+**0.1.4**
+
+- [x] [Battery](docs/battery.md) warnings at the levels you choose, and a light when an Apple mouse, keyboard or trackpad is running out
+- [x] [Palettes](docs/palettes.md): all of Glow in your colours with one click, or in the accent colour of your Mac
+- [x] [Everything you've set up in one file](docs/settings-file.md), to keep or to open on another Mac
+- [x] Rules for the language you're typing in, and for a disk that's filling up
+- [x] Three more effects: Frost, Meadow and Blinds
+
 ## What we want
 
 ### Next: tried on real hardware
