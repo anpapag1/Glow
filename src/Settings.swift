@@ -108,6 +108,10 @@ private struct GeneralPage: View {
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
     @AppStorage("quietFullScreen") private var quiet = true
+    @AppStorage("quietCalls") private var calls = false
+    @AppStorage("quietHours") private var hours = false
+    @AppStorage("quietFrom") private var from = "22:00"
+    @AppStorage("quietTo") private var to = "07:00"
 
     var body: some View {
         VStack(spacing: 14) {
@@ -133,6 +137,19 @@ private struct GeneralPage: View {
                 PanelLine()
                 SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
                 PanelLine()
+                SwitchRow(title: t("Ησυχία στις κλήσεις", "Quiet during calls"), note: t("Όσο μια εφαρμογή χρησιμοποιεί την κάμερα ή το μικρόφωνο", "While an app is using the camera or the microphone"), on: $calls)
+                PanelLine()
+                SwitchRow(title: t("Ώρες ησυχίας", "Quiet hours"), note: hours && from == to ? t("Βάλε δύο διαφορετικές ώρες", "Pick two different times") : t("Παίζουν μόνο το ξύπνημα και ό,τι ζητάς εσύ", "Only waking up and what you ask for still play"), on: $hours, warn: hours && from == to)
+                if hours {
+                    HStack(spacing: 10) {
+                        Text(t("Από", "From")); TimeOfDay(title: t("Από", "From"), value: $from)
+                        Text(t("έως", "to")); TimeOfDay(title: t("Έως", "To"), value: $to)
+                        Spacer()
+                    }
+                    .font(.system(size: 13)).padding(.bottom, 14)
+                }
+                PanelLine()
+                ScreensRow()
                 LoginRow()
             }
             HStack {
@@ -141,6 +158,53 @@ private struct GeneralPage: View {
                     .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
+    }
+}
+
+/// Only there when there is something to choose, or something that was chosen earlier.
+private struct ScreensRow: View {
+    @AppStorage(P.screensKey) private var choice = Screens.Choice.own
+    @State private var several = Screens.connected.count > 1
+    private let builtin = Screens.hasBuiltin
+
+    var body: some View {
+        Group {
+            if several || choice != .own {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Το φως εμφανίζεται", "Show the light on")).font(.system(size: 13))
+                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker(t("Το φως εμφανίζεται", "Show the light on"), selection: $choice) {
+                        Text(builtin ? t("Στην οθόνη του Mac", "The Mac's own screen") : t("Στην κύρια οθόνη", "The main screen")).tag(Screens.Choice.own)
+                        Text(t("Στην οθόνη σε χρήση", "The screen in use")).tag(Screens.Choice.pointer)
+                        Text(t("Σε όλες τις οθόνες", "Every screen")).tag(Screens.Choice.all)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .frame(minHeight: 54)
+                PanelLine()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in several = Screens.connected.count > 1 }
+    }
+
+    private var note: String {
+        choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
+            : t("Για συνδέσεις, μπαταρία και κανόνες", "For connections, battery and rules")
+    }
+}
+
+/// A time kept as "22:00".
+private struct TimeOfDay: View {
+    let title: String
+    @Binding var value: String
+    var body: some View {
+        DatePicker(title, selection: Binding(get: {
+            let m = When(.time, value).clock ?? 0
+            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+        }, set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); value = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) }), displayedComponents: .hourAndMinute).labelsHidden()
     }
 }
 
@@ -229,13 +293,14 @@ private struct Welcome: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, rules, effects, general
+    case wake, connections, battery, timer, rules, effects, general
 
     var title: String {
         switch self {
         case .wake: t("Ξύπνημα", "Waking up")
         case .connections: t("Συνδέσεις", "Connections")
         case .battery: t("Μπαταρία", "Battery")
+        case .timer: Effect.timer.title
         case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
         case .general: t("Γενικά", "General")
@@ -246,6 +311,7 @@ private enum Page: String, CaseIterable {
         case .wake: "sunrise.fill"
         case .connections: "cable.connector"
         case .battery: "battery.75percent"
+        case .timer: "timer"
         case .rules: "bolt.fill"
         case .effects: "sparkles"
         case .general: "gearshape"
@@ -293,6 +359,7 @@ struct SettingsView: View {
                         case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
                         case .battery: BatteryPage(battery: battery) { route.go($0) }
+                        case .timer: grid { Card(.timer) { route.go(Effect.timer.id) } }; TimerPanel()
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .general: GeneralPage()
@@ -349,6 +416,7 @@ struct SettingsView: View {
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
+        case .timer: t("Ξεκινά από το εικονίδιο του Glow στη γραμμή μενού.", "Start it from Glow's icon in the menu bar.")
         case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
@@ -437,7 +505,7 @@ struct SettingsView: View {
     }
 
     func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
-        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
+        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : id == Effect.timer.id ? .timer : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
         if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
         Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()

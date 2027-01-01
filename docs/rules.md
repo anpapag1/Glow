@@ -16,13 +16,32 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Wi‑Fi, VPN | It connects or drops |
 | Low Power Mode | It comes on or goes off |
 | Heat | macOS starts to slow the Mac down to cool it, or stops |
-| Caps Lock | It comes on or goes off. Of the things a rule can wait for, this is the only one Glow has to keep checking, which takes about 0.1% of a processor core while you have such a rule |
+| Caps Lock | It comes on or goes off. Glow has to keep checking this one, which takes about 0.1% of a processor core while you have such a rule |
 | Time of day | Every day at that time |
-| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac. Good for breaks |
+| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, or came back to it. Good for [breaks](#breaks) |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
-what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused.
+what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused. In a call or in the
+quiet hours, if you turned those on, [some still play and some wait](quiet.md).
+
+## Breaks
+
+**Every so often** has a switch, **Start again after I've been away**. With it on, five minutes without a key, a click or a movement count as
+a break, and the minutes start from zero when you come back. If you're away at the moment it's due, nothing plays. New rules have it on.
+Rules you made with Glow 0.1.0 count as they did until you switch it on: click **⋯ › Edit**.
+
+- **Watching isn't being away.** While an app keeps the display awake, as players, browsers and video calls do, you count as being there,
+  even if you don't touch anything. Tools that only keep a Mac awake don't count: `caffeinate`, and apps with no Dock icon. An app that has
+  a Dock icon and never lets the display sleep looks the same as a film to Glow, so with one of those open you're never away.
+- **Reading is.** Five minutes on one page without scrolling look the same as an empty chair.
+- **Put it off:** for five minutes after the effect has played, the menu bar menu offers to remind you again in five minutes. That works with
+  the switch off too. The next interval is counted from the second reminder, and only one reminder can be put off at a time.
+
+macOS doesn't say when someone leaves or comes back. So while such a rule is on, Glow asks how long ago the Mac was last touched: every five
+minutes while you work, every minute while you're away or watching something, and once an interval while the screen is locked or dark. One
+look takes less than a thousandth of a second of the processor. It learns how long ago, not which key or where, and needs no permission for
+it. Coming back is noticed to within about a minute.
 
 ## Signals
 
@@ -38,37 +57,142 @@ At the end of something slow:
 make; /Applications/Glow.app/Contents/MacOS/Glow --signal build-done
 ```
 
+### Until you answer
+
+A signal is over in two seconds, and something that waits for you may need longer than that. Turn on **Until I answer** in the rule, and
+its effect plays again every 30 seconds until the same name comes with `--clear`, or until ten minutes have passed:
+
+```sh
+/Applications/Glow.app/Contents/MacOS/Glow --clear build-done
+```
+
+Nothing is on the screen between two times. Locking the Mac, pausing Glow, or turning the rule off ends it too, and so does **Stop
+reminding me** in the menu bar. In full screen it stays quiet and goes on afterwards, if the ten minutes aren't over. A signal that comes
+while the Mac is locked or Glow is paused is lost, like any other.
+
+### A colour for each project
+
+`--project` says what a signal is about. Give it a folder or any other name:
+
+```sh
+/Applications/Glow.app/Contents/MacOS/Glow --signal build-done --project "$PWD"
+```
+
+With **A colour for each project** turned on in the rule, the light takes a colour worked out from that name, the same one every time.
+It's off at first, and then the rule's own colours are used. There are 360 hues, so now and then two projects look alike.
+
+Each project waits for its own answer: `--clear` with a `--project` ends that one only, and without it all of them. Two that wait together
+take turns, at least ten seconds apart.
+
+What a signal carries can be read by any program on your Mac. That is its name and the number of the hue; the folder itself is never sent.
+
 ## Triggers of your own, with Shortcuts
 
-Apple's Shortcuts app can send a signal too, so whatever can start a shortcut can start a light:
+Glow has four actions in Apple's Shortcuts app, so whatever can start a shortcut can start a light:
 
-1. In Glow, make a rule with **Signal or Shortcuts**, give it a name such as `my-light`, and click **Copy the command** under it.
-2. In Shortcuts, open **Settings › Advanced** and turn on **Allow Running Scripts**.
-3. Make a shortcut with the action **Run Shell Script** and paste the command.
-4. Run it from the menu bar, a keyboard shortcut or Siri. On macOS 26 and later the **Automation** tab can also run it by itself, for
-   example at a certain time or when something in a folder changes.
+| Action | |
+|---|---|
+| Play an effect | Any card, wake effect or rule, as you have set it |
+| Send a signal | Sets off the rule that waits for it. Pick one from the list, or search for a new name to type it |
+| Pause Glow | For an hour, until morning, or until you resume it |
+| Resume Glow | Switches the effects back on |
 
-Glow still gets no permission from this: Shortcuts does the watching, and Glow only hears the name of the signal.
+1. In Shortcuts, make a shortcut, search for **Glow** and add one of them.
+2. Run it from the menu bar, a keyboard shortcut, Spotlight or Siri. On macOS 26 and later the **Automation** tab can also run it by
+   itself, for example at a certain time or when something in a folder changes.
+
+To only play something, **Play an effect** is enough. With **Send a signal** the choice stays in Glow: make a rule with **Signal or
+Shortcuts**, and change its effect or switch it off there without touching the shortcut.
+
+If Glow isn't open, the action opens it in the menu bar. While Glow is paused, or when no rule waits for the signal, the shortcut stops and
+says so. While the Mac is locked, something is in full screen, or Glow is [quiet for a call or the night](quiet.md), nothing plays and the
+shortcut carries on; the action's result says that Glow stayed quiet.
+
+Glow still gets no permission from this: Shortcuts does the watching, and Glow only hears what to play. If you build Glow yourself, the
+actions need Xcode. The command line tools alone make the same app without them.
+
+### With a command instead
+
+For a script, or a Glow without the actions, the [command](#signals) does what **Send a signal** does. Glow has to be open. In Shortcuts
+it goes in **Run Shell Script**, after you turn on **Allow Running Scripts** in **Settings › Advanced**.
 
 ## Claude Code
 
-When **Claude Code** finishes or needs an answer: add *Claude Code is done* from the ideas, click **Hook for Claude Code** under it in the list,
-and paste that into `~/.claude/settings.json`. If you have hooks there already, add these next to them:
+There are two ideas for it, with a light each: **Claude Code is done**, and **Claude Code needs you**, which plays again until you
+answer. Add the ones you want, click **Hook for Claude Code** under either in the list, and paste that into
+`~/.claude/settings.json`. If you have hooks there already, add these next to them:
 
 ```json
 {
   "hooks": {
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-done || true" }] }
-    ],
-    "Notification": [
-      { "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-done || true" }] }
-    ]
+    "Stop": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-done --clear claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "timeout": 5 }] }],
+    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input", "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "async": true }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "async": true }] }],
+    "PostToolBatch": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "async": true }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "timeout": 5 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$CLAUDE_PROJECT_DIR\" || true", "timeout": 5 }] }]
   }
 }
 ```
 
-It prints nothing when it works. If no rule waits for the signal, or Glow isn't open, it says so and ends with 1.
+- It needs a Glow that has **Claude Code needs you** among its ideas. In older ones `--clear` doesn't exist.
+- A hook you copied before, which sends `claude-done` both times, goes on working as it did. To get the second light, replace it.
+- `Notification` comes once a question has waited for about six seconds and you haven't typed, so there is no light while you're
+  there to answer.
+- The light is cleared when the tools Claude asked for have run, or when you write something, press Esc or leave. Claude Code says
+  nothing at the moment you press Yes, so if you allow something that takes long, the light may come back until it ends. **Stop
+  reminding me** in the menu bar ends it sooner.
+- Two sessions in the same folder, or a subagent at work in the background, count as one project: what one does clears the light
+  of the other. Worktrees are folders of their own.
+- `Interrupt` needs Claude Code 2.1.335. An older one warns that it doesn't know it and skips it; leave that line out there.
+
+## Codex CLI
+
+Codex has [hooks](https://learn.chatgpt.com/docs/hooks) of the same kind. These go in `~/.codex/hooks.json`, and send the same two
+signals, so the same two rules play. Codex runs a new hook only after you have looked at it: open `/hooks` and trust them.
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-done --clear claude-waiting --project \"$PWD\" || true", "timeout": 5 }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-waiting --project \"$PWD\" || true", "async": true }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$PWD\" || true", "async": true }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$PWD\" || true", "async": true }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$PWD\" || true", "timeout": 3 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$PWD\" || true", "timeout": 3 }] }]
+  }
+}
+```
+
+Codex sends `PermissionRequest` as soon as it asks, so here the light comes at once, even while you're looking at the question.
+
+## Gemini CLI
+
+Since June 2026 [Gemini CLI](https://geminicli.com/docs/hooks/) is only for people with a paid API key or a company licence. Its
+hooks go in `~/.gemini/settings.json`. It waits for each hook and wants JSON back, which is why Glow runs in the background here
+and the hook answers `{}`.
+
+```json
+{
+  "hooks": {
+    "AfterAgent": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-done --clear claude-waiting --project \"$GEMINI_PROJECT_DIR\" >/dev/null 2>&1 & echo '{}'" }] }],
+    "Notification": [{ "matcher": "ToolPermission", "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --signal claude-waiting --project \"$GEMINI_PROJECT_DIR\" >/dev/null 2>&1 & echo '{}'" }] }],
+    "BeforeAgent": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$GEMINI_PROJECT_DIR\" >/dev/null 2>&1 & echo '{}'" }] }],
+    "AfterTool": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$GEMINI_PROJECT_DIR\" >/dev/null 2>&1 & echo '{}'" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "/Applications/Glow.app/Contents/MacOS/Glow --clear claude-waiting --project \"$GEMINI_PROJECT_DIR\" >/dev/null 2>&1 & echo '{}'" }] }]
+  }
+}
+```
+
+For any of these, a light of its own takes a rule of its own: change the name of the signal in the hook, and make a rule that
+waits for it.
+
+## When a signal doesn't play
+
+`--signal` prints nothing when it works. If no rule waits for the signal, or Glow isn't open, it says so and ends with 1.
+`--clear` is fine with there being nothing to clear. In the hooks, `|| true` keeps any of that from bothering the agent.
+
+
 
 If something else is on screen, a rule waits up to three seconds for its turn, and the same rule rests for five seconds after it plays. The
 ones that answer you at once, shortcuts, an app's window and the app in front, don't wait, and rest for one second.

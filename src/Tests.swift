@@ -14,13 +14,14 @@ import Metal
         + [.plugIn, .unplug, .pair, .glow(warm: false), .glow(warm: true)]
         + [CableKind.device, .storage, .network, .audio].flatMap { [.usb(kind: $0, out: false), .usb(kind: $0, out: true)] }
         + BatteryNews.allCases.map { .battery($0) } + [.charged(magSafe: true), .charged(magSafe: false)]
-        + [.screen(.leave), .screen(.arrive), .screen(.back), .gadget]
+        + [.screen(.leave), .screen(.arrive), .screen(.back), .timeUp, .gadget]
 
     /// All of it, or one part, so that test.sh can run the parts side by side.
     static func run(_ part: String?) -> Never {
-        if part == "adding" { adding(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
+        if part == "adding" { adding(); lights(); quietly(); keeping(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); batteryLevels(); gadgets(); seams(); settings(); looks(); manifests(); rules_(); emptyPreview() }
+        if rules { battery(); batteryLevels(); gadgets(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); timer(); breaks(); emptyPreview(); agents() }
+        if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }
         print("\(passed) passed, \(failed) failed")
@@ -70,7 +71,7 @@ import Metal
     // MARK: settings
 
     private static func settings() {
-        let cards = Effect.connections + Effect.battery
+        let cards = Effect.cards
         check(Set(cards.map(\.id)).count == cards.count, "two cards share a switch")
         for kind in [CableKind.device, .storage, .network, .audio] { check(cards.contains { $0.id == Effect.key(kind) }, "no card for \(kind)") }
         for n in BatteryNews.allCases { check(cards.contains { $0.id == n.key }, "no card for battery \(n)") }
@@ -138,6 +139,8 @@ import Metal
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Athens")!
         func at(_ d: Int, _ h: Int, _ m: Int, _ s: Int = 0, month: Int = 6) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d, hour: h, minute: m, second: s))! }
         let six = Rule(id: "six", name: "", when: When(.time, "18:00")), often = Rule(id: "often", name: "", when: When(.every, "50"))
+        let noon = at(1, 12, 0)
+        check((noon - 1).isWithin(2, of: noon) && !(noon - 3).isWithin(2, of: noon) && !(noon + 1).isWithin(2, of: noon), "a clock set back keeps something recent")
         check(Pause.morning(after: at(1, 23, 0), calendar: cal) == at(2, 7, 0) && Pause.morning(after: at(2, 3, 0), calendar: cal) == at(2, 7, 0), "until morning")
         check((try? JSONSerialization.jsonObject(with: Data(MCP.hook("a-b").utf8)) as? [String: Any])?["hooks"] is [String: Any], "the hook for Claude Code isn't JSON")
         func next(_ rules: [Rule], _ now: Date, since: Date) -> (Date, [String])? { Senses.next(rules, after: now, since: since, calendar: cal).map { ($0.at, $0.rules.map(\.id)) } }
@@ -202,6 +205,12 @@ import Metal
                        ("trigraph", "??=include \"x\""), ("pragma", "#pragma once"), ("line", "#line 1 \"x\""), ("attribute", "constant int q [[function_constant(0)]];"), ("odd attribute", "constant int q <:<:function_constant(0):>:>;"), ("hidden attribute", "constant int q [/**/[function_constant(0)]];"), ("pasted", "#define J(a,b) a##b"), ("device", "float f(device float* q) { return *q; }"), ("has include", "#if __has_include(\"x\")\n#endif")] {
             refuse(n, c + "\n" + good, "#")
         }
+        // The ways to make this check see a comment where the compiler sees code.
+        for (n, c) in [("return", "// x\r#include \"/x\""), ("digits", "#define Z 1'0' /*'\n#include \"/x\"\n// */"), ("raw string", "#define Z R\"x(\" /* )x\"\n#include \"/x\"\n// */"), ("exponent", "#define Z 1e+'0' /*'\n#include \"/x\"\n// */"),
+                       ("open quote", "#if 0\n' /*\n#endif\n#include \"/x\"\n// */"), ("odd escape", "#define Z \"\\\u{2028}/* \"\n#include \"/x\"\n// */"), ("odd letter", "#define Z \u{e9}1'0/*'\n#include \"/x\"\n// */"), ("form feed", "#\\\u{c}\ninclude \"/x\"")] {
+            refuse("include behind a \(n)", c + "\n" + good, "effect.metal: ")
+        }
+        check(attempt("\u{feff}// it's \"fine\" in a r\u{e9}sum\u{e9}: 1'000\r\n/* don't */ constant float x = 1.5e-3;\r\n" + good).0 != nil, "quotes and accents in a comment are refused")
         refuse("nothing", body("return float4(0);"), t("Δεν φαίνεται", "Nothing shows"))
         refuse("strobe", body("return float4(float3(step(0.5, fract(glow.time * 8.0))) * kit::line(glow.size.y - p.y, 30), 0);"), t("Αναβοσβήνει", "flashes"))
         refuse("heavy", body("float s = 0; for (int i = 0; i < 40000; i++) s += sin(p.x * i + s); return float4(abs(s) * 0.01);"), t("βαρύ", "heavy"))

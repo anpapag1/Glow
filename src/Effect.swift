@@ -31,7 +31,10 @@ struct Effect: Identifiable {
     /// A Mac without a battery can still have a mouse with one.
     static func battery(here: Bool) -> [Effect] { battery.filter { here || $0.id == Gadgets.key } }
 
-    static func card(_ id: String) -> Effect? { (connections + battery).first { $0.id == id } }
+    static let timer = Effect(id: "light.timer", title: t("Χρονοδιακόπτης", "Timer"), note: t("Μόλις τελειώσει ο χρόνος", "When the time is up"), tint: Color(red: 0.50, green: 0.66, blue: 1.0), poster: 0.95, into: .timeUp, out: nil)
+
+    static let cards = connections + battery + [timer]
+    static func card(_ id: String) -> Effect? { cards.first { $0.id == id } }
 
     static func plugin(_ p: Plugin) -> Effect {
         Effect(id: p.key, title: p.manifest.name, note: p.manifest.author ?? "", tint: p.manifest.tone.color, poster: p.poster,

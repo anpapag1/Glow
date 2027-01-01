@@ -61,8 +61,8 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. There are two exceptions: a rule about Caps Lock, if you make one, and a look every 15 minutes at the battery of an Apple mouse,
-keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the processor
+happened. There are exceptions: rules about Caps Lock and breaks, if you make them, and a look every 15 minutes at the battery of an
+Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the processor
 and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
@@ -82,6 +82,9 @@ for headphones.
 
 **A second display:** the light travels round your screen, crosses over where the two meet, and carries on across the new one.
 
+**On the screen you want:** with a second display connected, the light can play on the Mac's own screen, on the one you're using, or on
+every one. [How that works](docs/displays.md).
+
 **The battery:** a line that shrinks at 20% and again at 10%, and a lap of green when it's full. MagSafe and USB-C get different ones. You
 can choose other levels, and Full can be the limit you charge to. An Apple mouse, keyboard or trackpad gets a light of its own at 15%.
 [More about the battery](docs/battery.md).
@@ -95,6 +98,18 @@ preview follows as you go.
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
 
+**Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
+answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
+
+**In Shortcuts:** play an effect, send a signal to a rule, or pause Glow, from Apple's Shortcuts, Siri or Spotlight.
+[The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
+
+**A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
+[How the timer works](docs/timer.md).
+
+**Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
+put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
+
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.
@@ -102,6 +117,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
+
+**Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
+A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
 **Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
 

@@ -142,9 +142,11 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
     static func make(_ m: Manifest, _ metal: String, mark: String, folder: URL) throws -> Plugin {
         guard let device = LightRenderer.gpu else { throw Problem("Αυτό το Mac δεν έχει Metal.", "This Mac has no Metal.") }
         // Nothing but its own text: an include could pull in any file on the Mac.
-        // Seen as the compiler sees it: lines joined, then comments and strings out of the way.
-        let joined = metal.replacingOccurrences(of: #"\\[ \t]*\r?\n"#, with: "", options: .regularExpression)
-        let bare = joined.replacingOccurrences(of: #"//[^\n]*|/\*[\s\S]*?\*/|"(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*'"#, with: " ", options: .regularExpression)
+        let metal = Self.oneKindOfLine(metal), bare = Self.bare(metal)
+        // These could make the compiler and this check disagree about where a comment or a string starts.
+        guard bare.range(of: #"["'\\$]|[^\x00-\x7F]"#, options: .regularExpression) == nil else {
+            throw Problem("effect.metal: έξω από τα σχόλια επιτρέπονται μόνο απλοί λατινικοί χαρακτήρες, χωρίς raw strings και χωρίς ' μέσα σε αριθμούς.", "effect.metal: outside comments, only plain ASCII is allowed, with no raw strings and no ' inside numbers.")
+        }
         let barred = #"#(?!\s*(define|undef|if|ifdef|ifndef|else|elif|endif)\b)|##|%:|<:|\?\?[=(]|__has_|_Pragma|\[\s*\[|\b(__)?asm|__attribute|\b(device|threadgroup)\b"#
         guard bare.range(of: barred, options: .regularExpression) == nil else {
             throw Problem("effect.metal: από τις εντολές με # επιτρέπονται μόνο #define και #if, και όχι [[attributes]] ή device.", "effect.metal: of the lines with #, only #define and #if are allowed, and no [[attributes]] or device.")
@@ -159,6 +161,18 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
             do { made[format] = try LightRenderer.pipeline(device, library, "pluginFragment", format) } catch { throw complaint(error) }
         }
         return Plugin(manifest: m, folder: folder, mark: mark, pipelines: made)
+    }
+
+    /// The compiler ends a line, and a // comment with it, at a lone return too.
+    private static func oneKindOfLine(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\A\x{FEFF}|\r(?=\n)"#, with: "", options: .regularExpression).replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    /// The code as the compiler sees it: lines joined, then comments and strings out of the way, also those that are never closed.
+    /// Names and numbers are taken whole, and keep a ' or a raw string that touches them, so that it can be refused.
+    private static func bare(_ metal: String) -> String {
+        metal.replacingOccurrences(of: #"\\[ \t\f\x0B]*\n"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"((?:u8|[uUL])?R"|[A-Za-z0-9_.](?:[A-Za-z0-9_.]|(?<=[eEpP])[+-])*'?)|//[^\n]*|/\*[\s\S]*?(?:\*/|\z)|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?"#, with: "$1 ", options: .regularExpression)
     }
 
     private static func complaint(_ error: Error) -> Problem {
