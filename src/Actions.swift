@@ -157,11 +157,11 @@ extension Problem: CustomLocalizedStringResourceConvertible {
         guard on else { throw Problem("Το Glow είναι σε παύση.", "Glow is paused.") }
     }
 
-    /// False if it has to stay quiet just now. Like a rule, it waits up to three seconds for what is on screen to end.
+    /// False if it has to stay quiet just now. It waits for what is on screen to end, as long as a rule does.
     static func play(_ id: String) async throws -> Bool {
         try needsOn(P.livingLight)
         guard let e = Effect.any(id) else { throw Problem("Αυτό το εφέ δεν υπάρχει πια στο Glow.", "This effect is no longer in Glow.") }
-        for _ in 0..<10 {
+        for _ in 0..<Rules.tries {
             guard LivingLight.shared.hears(.passing, own: e.onOwnScreen) else { return false }
             if LivingLight.shared.isIdle {
                 e.play()

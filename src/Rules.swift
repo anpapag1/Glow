@@ -160,12 +160,13 @@ struct Rule: Codable, Equatable, Identifiable {
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
-        let go: @MainActor () -> Void = { self.attempt(r, side: side, hue: hue, tries: r.when.isPrompt ? 1 : 10) }
+        let go: @MainActor () -> Void = { self.attempt(r, side: side, hue: hue, tries: r.when.isPrompt ? 1 : Self.tries) }
         if let pick = Looks.shared[r.key].effect, pick.hasPrefix("plugin:"), Plugins.shared.plugin(pick) == nil { Plugins.shared.whenRead(go) } else { go() }
         return true
     }
 
-    /// Waits up to three seconds for whatever is on screen to end.
+    /// Waits for whatever is on screen to end: up to four and a half seconds, which the longest of Glow's own lights take at the slow speed.
+    static let tries = 16
     private func attempt(_ r: Rule, side: Float, hue: Int?, tries: Int) {
         if Busy.shared.keeps(r, hue: hue) { waiting.remove(r.id); return }          // a call began meanwhile
         // It may have been turned off, changed or deleted while it waited.
@@ -175,8 +176,11 @@ struct Rule: Codable, Equatable, Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, tries: tries - 1) } }
     }
 
-    /// One that waited for a call to end.
-    func playLate(_ r: Rule, hue: Int?) { if waiting.insert(r.id).inserted { attempt(r, side: 2, hue: hue, tries: 10) } }
+    /// One that waited for a call to end. A reminder to take a break has nothing to say in the middle of one.
+    func playLate(_ r: Rule, hue: Int?) {
+        if r.when.kind == .every, Breaks.shared.resting { return }
+        if waiting.insert(r.id).inserted { attempt(r, side: 2, hue: hue, tries: Self.tries) }
+    }
 
     /// A network adapter brings a network too, a little later. A rule for the adapter speaks for both.
     var deviceJustPlayed: Bool { (0..<6).contains(Date().timeIntervalSince(deviceAt)) }

@@ -104,6 +104,10 @@ extension Tests {
             var count = BreakCount(at: 0)
             count.follow([.init(id: "b", step: 1800, rests: rests)], at: 0)
             count.played("b", at: 1400)
+            var close = count                            // due at the same moment as the break, and a little before it
+            check(close.check(at: 1800, breakNear: true) { .init(idle: 0) } == [] && count.check(at: 1400) { .init(idle: 0) } == [], "rounds, a reminder together with the break")
+            close.resting(true, at: 1800.1); close.resting(false, at: 2100)
+            check(close.nextDue == 3900, "rounds, a reminder that gave way to the break comes too soon after it")
             count.resting(true, at: 1500)
             check(count.nextDue == nil && count.nextLook == nil && count.offered(at: 1501) == nil && count.check(at: 1801) { .init(idle: 0) } == [], "rounds, a reminder in the break")
             count.resting(false, at: 1900)
@@ -126,6 +130,7 @@ extension Tests {
         k.obey(.start(600)); k.obey(.rounds); check(at(.work, 1) && about(1500), "rounds, they don't take the place of a timer")
         check(menu().count == 5 && menu()[0].contains("1") && menu()[0].contains("4"), "rounds, the menu at work: \(menu())")
         k.obey(.add(300)); check(at(.work, 1) && about(1800), "rounds, five more minutes of work")
+        check(!k.breakIsNear && Jobkeeper.lift == ProgressLine.lift, "rounds, a break is near, or the progress line is under the timer's")
         k.obey(.skip); check(at(.rest, 1) && about(300) && k.rounds?.told == false, "rounds, skipping to the break")
         check(menu().count == 5 && menu()[1].contains("2"), "rounds, the menu in a break: \(menu())")
         k.obey(.skip); check(at(.work, 2) && about(1500), "rounds, skipping the break")

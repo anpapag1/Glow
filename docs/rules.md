@@ -197,7 +197,7 @@ waits for it.
 
 
 
-If something else is on screen, a rule waits up to three seconds for its turn, and the same rule rests for five seconds after it plays. The
+If something else is on screen, a rule waits up to four seconds for its turn, and the same rule rests for five seconds after it plays. The
 ones that answer you at once, shortcuts, an app's window and the app in front, don't wait, and rest for one second.
 
 A shortcut that another app also has registered with macOS, such as a launcher's ⌥Space, keeps working there. One that nobody else has is
