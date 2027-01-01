@@ -153,7 +153,14 @@ check("colours #FF8800" in call("customise", card="timer", colours=["#FF8800"])[
 refused("a length that means nothing", "25m", "timer", set="soon")
 refused("a timer of two days", "24 hours", "timer", set="48h")
 refused("a timer with Glow closed", "running", "timer", set="25m")
-for asked, why in (("25m", "running"), ("5 apples", "25m"), (None, "25m")):
+refused("rounds with Glow closed", "running", "timer", set="rounds")
+ok, text, _ = call("change_settings", round_work=50, round_break=10, round_long_break=30, round_count=2, rounds_go_on=True)
+check(ok and all(s in text for s in ("round_work: 50", "round_break: 10", "round_long_break: 30", "round_count: 2", "rounds_go_on: true")), f"the lengths of rounds: {text}")
+refused("a round of no minutes", "from 5", "change_settings", round_work=0)
+refused("half a round", "whole", "change_settings", round_count=2.5)
+check(call("change_settings", round_work=25, round_break=5, round_long_break=15, round_count=4, rounds_go_on=False)[0], "the lengths of rounds, as they were")
+check(call("customise", card="round-break", effect="timer")[0] and call("customise", card="round-break", reset=True)[0], "the card of a break")
+for asked, why in (("25m", "running"), ("rounds", "running"), ("skip", "running"), ("5 apples", "25m"), (None, "25m")):
     r = subprocess.run([glow, "-AppleLanguages", "(en)", "--timer"] + ([asked] if asked else []), capture_output=True, text=True)
     check(r.returncode == 1 and not r.stdout and why in r.stderr, f"--timer {asked}: {r.stderr}")
 server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")

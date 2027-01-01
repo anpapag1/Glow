@@ -331,6 +331,11 @@ struct SettingsView: View {
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
                         case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
                         case .timer: grid { Card(.timer) { route.go(Effect.timer.id) } }; TimerPanel()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t("Γύροι συγκέντρωσης", "Focus rounds")).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                                Text(t("Δουλειά και διαλείμματα με τη σειρά. Ό,τι αλλάζεις ισχύει από το επόμενο μέρος.", "Work and breaks in turn. Changes hold from the next part on.")).font(.system(size: 11)).foregroundStyle(.secondary)
+                            }.padding(.top, 6)
+                            RoundsPanel(); grid { ForEach(Effect.rounds) { e in Card(e) { route.go(e.id) } } }
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .quiet: QuietPage()
@@ -478,7 +483,7 @@ struct SettingsView: View {
     }
 
     func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
-        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : id == Effect.timer.id ? .timer : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
+        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : id == Effect.timer.id || Effect.rounds.contains { $0.id == id } ? .timer : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
         if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
         Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()

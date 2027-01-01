@@ -47,7 +47,7 @@ app sends to its maker is up to that app.
 | `get_settings`, `change_settings` | Everything on the settings pages except Open at login, and [which screen](displays.md) plays |
 | `rule_options`, `set_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens |
 | `send_signal`, `clear_signal` | Sets off the rules that wait for a signal, and ends the ones that play until they are answered |
-| `timer` | Starts, lengthens or stops [the timer](timer.md), or says how much is left |
+| `timer` | Starts, lengthens or stops [the timer](timer.md) or focus rounds, skips to their next part, or says how much is left |
 | `play` | Plays an effect once on your screen, unless Glow is [staying quiet](quiet.md) |
 
 What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects,
