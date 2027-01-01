@@ -32,6 +32,11 @@ import Metal
     // MARK: battery
 
     private static func battery() {
+        // Through a hub no port says that it takes power: the side is known when whatever is connected is all on one.
+        let l = ChargePort.usbC(side: 0), r = ChargePort.usbC(side: 1)
+        check(ChargePort.only([r]) == r && ChargePort.only([l, l]) == l, "a hub's side isn't found")
+        check(ChargePort.only([l, r]) == nil && ChargePort.only([]) == nil && ChargePort.only([.usbC(side: 2)]) == nil, "a side is guessed")
+        check(ChargePort.only([r, .magSafe]) == .magSafe, "MagSafe beside a disk")
         typealias R = BatteryRules.Reading
         func down(_ p: [Int]) -> [R] { p.map { R(percent: $0, plugged: false, charged: false) } }
         func up(_ p: [Int]) -> [R] { p.map { R(percent: $0, plugged: true, charged: $0 >= 100) } }
