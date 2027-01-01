@@ -238,7 +238,7 @@ light it gives, which is how they're kept even. To sign and notarize with your o
 
 ## What comes next
 
-Trying everything on more Macs, and a list of effects people have made. The [roadmap](ROADMAP.md) has the rest.
+A chat inside Glow that makes what you ask for, and trying everything on more Macs. The [roadmap](ROADMAP.md) has the rest.
 
 ---
 

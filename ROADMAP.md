@@ -68,19 +68,29 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 
 ## What we want
 
-### Next: tried on real hardware
+### Next, for 0.3.0: a chat inside Glow
+
+You write what you want in **Settings › AI**, and it gets made there and then: a new effect, other colours, a light of its own for one
+state, a tab, a rule. Today that takes [an AI of your own](docs/ai.md) in another app.
+
+- [ ] First, find out whether the terms of each AI allow it
+- [ ] It talks to the AI app that is already on your Mac: Claude Code, Codex or Gemini CLI. Glow has no account and asks for no key
+- [ ] Glow finds out which of them you have. Without any, the page stays as it is today, with the prompt to copy
+- [ ] The AI gets the same tools as [over MCP](docs/ai.md#what-it-can-do), and what it makes goes through the same checks
+- [ ] It can change Glow and nothing else: no files of yours, no commands
+- [ ] What it made shows in the chat as a moving picture, with a button to play it on the screen and one to undo it
+- [ ] It's off until you turn it on, and says which app you're talking to. What that app sends to its maker is up to that app
+
+### Also next: tried on real hardware
 
 These work with made-up readings and still need the real thing.
 
 - [ ] A second display, on each side and above
-- [ ] MagSafe and USB-C chargers, and a battery that really gets to 20%, 10% and full
 - [ ] A full-screen film, to see that Glow stays quiet
 - [ ] A Mac without a notch
 
 ### Later
 
-- [ ] An AI agent inside Glow. You say what you want in the settings, and it makes or changes the parts for you: effects, cards and their
-      states, tabs, rules. Today that takes [an AI of your own](docs/ai.md), in another app. It would be off until you turn it on
 - [ ] The right side on more MacBook Pros than the 2021 ones
 - [ ] A list of effects people have made
 - [ ] Notarization by Apple, so the DMG opens without a trip to System Settings. It costs $99 a year, so it waits until enough people
