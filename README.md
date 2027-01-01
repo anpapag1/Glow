@@ -88,6 +88,9 @@ for headphones.
 **Yours to change:** open any effect and give it other colours, its own strength and speed, or a different effect altogether. The
 preview follows as you go.
 
+**All of it in your colours:** pick a palette, or the accent colour of your Mac, and every effect takes it at once. Red for a very low
+battery stays red. [How palettes work](docs/palettes.md).
+
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).

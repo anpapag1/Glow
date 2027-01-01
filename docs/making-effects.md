@@ -96,7 +96,7 @@ The screen starts black. The fourth number you give back is how much of that bla
 - The light fades out over the last quarter of a second, and near the end of its strip, whatever the effect does.
 - An `edge` effect can't cover the desktop.
 - Strength is evened out, so that yours is about as bright as the others. People can still turn it up, slow it down or paint it in their
-  own colours.
+  own colours, or with a [palette](palettes.md): how bright each point is stays yours, and white stays white.
 - With Reduce Motion on, people get Glow's soft glow instead.
 
 Before accepting an effect Glow draws it where nobody sees it. It says no when:

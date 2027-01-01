@@ -1076,7 +1076,7 @@ final class LivingLight: NSObject {
 
     private func playWake(_ id: String) -> Bool {
         let r: LightScore.Reaction = Plugins.shared.plugin(id).map { .custom($0, out: false) } ?? .wake(WakeStyle(rawValue: id) ?? .silk)
-        return note(id, play(r, look: Looks.shared[id], from: 2))
+        return note(id, play(r, look: Looks.shared[id].painted(id, r), from: 2))
     }
 
     /// The card that played last, for anyone who wonders what that light was.
