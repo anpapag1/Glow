@@ -138,6 +138,8 @@ import Metal
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Athens")!
         func at(_ d: Int, _ h: Int, _ m: Int, _ s: Int = 0, month: Int = 6) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d, hour: h, minute: m, second: s))! }
         let six = Rule(id: "six", name: "", when: When(.time, "18:00")), often = Rule(id: "often", name: "", when: When(.every, "50"))
+        let noon = at(1, 12, 0)
+        check((noon - 1).isWithin(2, of: noon) && !(noon - 3).isWithin(2, of: noon) && !(noon + 1).isWithin(2, of: noon), "a clock set back keeps something recent")
         check(Pause.morning(after: at(1, 23, 0), calendar: cal) == at(2, 7, 0) && Pause.morning(after: at(2, 3, 0), calendar: cal) == at(2, 7, 0), "until morning")
         check((try? JSONSerialization.jsonObject(with: Data(MCP.hook("a-b").utf8)) as? [String: Any])?["hooks"] is [String: Any], "the hook for Claude Code isn't JSON")
         func next(_ rules: [Rule], _ now: Date, since: Date) -> (Date, [String])? { Senses.next(rules, after: now, since: since, calendar: cal).map { ($0.at, $0.rules.map(\.id)) } }

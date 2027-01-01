@@ -71,7 +71,7 @@ func onACPower() -> Bool? {
     var item: NSStatusItem!
     var observers: [NSObjectProtocol] = []
     var alert: NSObjectProtocol?
-    private var ready = false, waiting: URL?, asked = Date.distantPast
+    private var ready = false, waiting: [URL] = [], asked = Date.distantPast
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // Without this macOS naps an idle menu bar app, and it hears about a cable late.
@@ -121,7 +121,7 @@ func onACPower() -> Bool? {
         }
         add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
-        for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Senses.shared.clockChanged() } }
+        for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Pause.shared.check(); Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
             let name = n.object as? String ?? ""
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
@@ -155,7 +155,7 @@ func onACPower() -> Bool? {
         // There is no Dock icon, so the first time show where everything is.
         if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) }
         ready = true
-        if let u = waiting { waiting = nil; DispatchQueue.main.async { Importer.shared.open(u) } }
+        if !waiting.isEmpty { let all = waiting; waiting = []; DispatchQueue.main.async { Importer.shared.open(all) } }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -190,8 +190,8 @@ func onACPower() -> Bool? {
 
     /// Effects opened from the Finder.
     func application(_ app: NSApplication, open urls: [URL]) {
-        guard ready else { waiting = urls.first; return }     // they come before the rest has been set up
-        urls.first.map(Importer.shared.open)
+        guard ready else { waiting += urls; return }     // they come before the rest has been set up
+        Importer.shared.open(urls)
     }
 
     @objc func settings() { SettingsWindow.shared.show() }

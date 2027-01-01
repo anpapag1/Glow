@@ -141,7 +141,9 @@ struct Rule: Codable, Equatable, Identifiable {
     /// True if a rule has it in hand, even if it is waiting for its turn or has only just played.
     @discardableResult
     func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2) -> Bool {
-        guard let r = matching(kind, value, ends: ends).first, LivingLight.shared.hearsRules else { return false }
+        guard let r = matching(kind, value, ends: ends).first else { return false }
+        // A device with a rule of its own never gets the light for every device instead, even when the rule can't play now.
+        guard LivingLight.shared.hearsRules else { return kind == .device }
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
