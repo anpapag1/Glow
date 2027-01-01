@@ -14,13 +14,13 @@ import Metal
         + [.plugIn, .unplug, .pair, .glow(warm: false), .glow(warm: true)]
         + [CableKind.device, .storage, .network, .audio].flatMap { [.usb(kind: $0, out: false), .usb(kind: $0, out: true)] }
         + BatteryNews.allCases.map { .battery($0) } + [.charged(magSafe: true), .charged(magSafe: false)]
-        + [.screen(.leave), .screen(.arrive), .screen(.back), .timeUp, .rest, .work, .job(done: true), .job(done: false)]
+        + [.screen(.leave), .screen(.arrive), .screen(.back)]
 
     /// All of it, or one part, so that test.sh can run the parts side by side.
     static func run(_ part: String?) -> Never {
-        if part == "adding" { adding(); lights(); quietly(); keeping(); keepingRounds(); jobs(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
+        if part == "adding" { adding(); lights(); quietly(); print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1) }
         let rules = part == nil || part == "rules"
-        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); timer(); rounds(); progress(); breaks(); emptyPreview(); notchless(); agents() }
+        if rules { battery(); seams(); screens(); settings(); looks(); manifests(); rules_(); actions(); busy(); breaks(); emptyPreview(); notchless(); agents() }
         if part == nil { lights() }
         plugins(refusals: rules)                              // also brings in Glow's own plugins, for drawing
         if part != "rules" { drawing(notched: part != "plain", plain: part != "notch") }

@@ -59,8 +59,8 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. The exceptions are a timer that runs, a job that shows its progress, and rules about Caps Lock and breaks if you make them. At rest on my MacBook it uses
-about 0.02% of the processor and 16 MB of memory.
+happened. The exceptions are rules about Caps Lock and breaks, if you make them. At rest on my MacBook it uses about 0.02% of the
+processor and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
 same code that draws on your screen.
@@ -100,13 +100,6 @@ answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude
 
 **In Shortcuts:** play an effect, send a signal to a rule, or pause Glow, from Apple's Shortcuts, Siri or Spotlight.
 [The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
-
-**A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
-It can also run focus rounds, 25 minutes of work and 5 of break, with a light for each that you can't mistake for the other.
-[How the timer works](docs/timer.md).
-
-**How far it is:** a build, a render, a script or your AI fills a faint line along the bottom of the screen as it gets on, whatever app you're
-in. Light runs up from it when the job is done, and it turns red and breaks when it fails. [How to send it](docs/progress.md).
 
 **Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
 put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).

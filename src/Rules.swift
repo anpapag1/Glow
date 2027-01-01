@@ -176,9 +176,8 @@ struct Rule: Codable, Equatable, Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, tries: tries - 1) } }
     }
 
-    /// One that waited for a call to end. A reminder to take a break has nothing to say in the middle of one.
+    /// One that waited for a call to end.
     func playLate(_ r: Rule, hue: Int?) {
-        if r.when.kind == .every, Breaks.shared.resting { return }
         if waiting.insert(r.id).inserted { attempt(r, side: 2, hue: hue, tries: Self.tries) }
     }
 

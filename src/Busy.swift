@@ -6,7 +6,7 @@ import Foundation
 enum Quiet {
     /// What is asking. Waking up and a click in the settings never ask: they always play.
     enum Asker {
-        case wanted                      // a shortcut, and a rule about the camera or the microphone itself; the timer, too, never asks
+        case wanted                      // a shortcut, and a rule about the camera or the microphone itself
         case warning                     // the battery is running out, which matters in a call most of all
         case lasting                     // still worth seeing a little later: a time, a signal, a full battery
         case passing                     // means something only as it happens: a cable, an app, the sound
@@ -98,7 +98,7 @@ extension P {
     func callChanged() {
         ending?.cancel(); ending = nil
         guard !Senses.shared.inUse else { return }
-        let work = DispatchWorkItem { MainActor.assumeIsolated { if let (r, hue) = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r, hue: hue) }; Jobkeeper.shared.callEnded() } }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { if let (r, hue) = Busy.shared.held.take(at: Date()) { Rules.shared.playLate(r, hue: hue) } } }
         ending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }
