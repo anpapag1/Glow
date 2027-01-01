@@ -12,6 +12,7 @@ struct TimerPanel: View {
 extension App {
     /// Its part of the menu: lengths to start with, or what is left.
     func timerMenu(in menu: NSMenu) {
+        if let r = Timekeeper.shared.rounds { roundsMenu(r, in: menu); return }
         let inner = NSMenu(), left = Timekeeper.shared.left
         func add(_ title: String, _ action: Selector?, _ order: String? = nil) {
             let i = inner.addItem(withTitle: title, action: action, keyEquivalent: "")
@@ -25,6 +26,7 @@ extension App {
             for m in Countdown.usual { add(t("\(m) λεπτά", "\(m) minutes"), #selector(orderTimer), "\(m)m") }
             inner.addItem(.separator())
             add(t("Άλλη διάρκεια…", "Another length…"), #selector(askTimer))
+            add(t("Γύροι συγκέντρωσης (\(P.rounds.work)/\(P.rounds.rest))", "Focus rounds (\(P.rounds.work)/\(P.rounds.rest))"), #selector(orderTimer), "rounds")
         }
         let title = left.map { t("Χρονοδιακόπτης: \(Countdown.words($0))", "Timer: \(Countdown.words($0)) left") } ?? t("Χρονοδιακόπτης", "Timer")
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = inner

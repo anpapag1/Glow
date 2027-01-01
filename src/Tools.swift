@@ -42,7 +42,7 @@ import Metal
         if arguments.contains("--weight") { weight() }
         if arguments.contains("--cost") { cost() }
         if arguments.contains("--idle") { idle() }
-        if let dir = value("--line") { lines(to: dir); exit(0) }
+        if let dir = value("--line") { lines(to: dir); rounds(to: dir); exit(0) }
         if let s = value("--linecost").flatMap(Double.init) { lineCost(s, value("-length") ?? "50m") }
         if arguments.contains("--away") { Breaks.list(); exit(0) }
         if arguments.contains("--list") { list(); exit(0) }

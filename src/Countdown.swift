@@ -4,6 +4,7 @@ import Foundation
 
 struct Countdown: Codable, Equatable {
     var end: Date, length: Double                       // seconds; the line is whole at `length`
+    var rounds: Rounds?                                 // which part of the focus rounds this is, if it is one
 
     static let lengths = 10.0...86_400, usual = [5, 10, 25, 50]
     /// After this long the news is old, and nobody is told.
@@ -80,13 +81,13 @@ struct Countdown: Codable, Equatable {
         return m % 60 == 0 ? t("\(m / 60) ώρ.", "\(m / 60) h") : t("\(m / 60) ώρ. \(m % 60) \(m % 60 == 1 ? "λεπτό" : "λεπτά")", "\(m / 60) h \(m % 60) min")
     }
 
-    /// What can be asked of the timer: a length, "+5m", or "stop".
+    /// What can be asked of the timer: a length, "+5m", or "stop"; "rounds", or "skip" to the next part of them.
     enum Order: Equatable {
-        case start(Double), add(Double), stop
+        case start(Double), add(Double), stop, rounds, skip
 
         init(_ text: String) throws {
             let s = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), more = s.hasPrefix("+")
-            if s == "stop" { self = .stop; return }
+            if let plain = ["stop": Order.stop, "rounds": .rounds, "skip": .skip][s] { self = plain; return }
             guard let n = Countdown.seconds(more ? String(s.dropFirst()) : s) else {
                 throw Problem("Η διάρκεια γράφεται σαν 25m, 1h30m ή 90s.", "A length is written like 25m, 1h30m or 90s.")
             }
@@ -98,7 +99,7 @@ struct Countdown: Codable, Equatable {
     /// What is left after an order; nil when there is no timer any more. Adding to one that isn't running does nothing.
     static func obey(_ o: Order, left: Double?, length: Double) -> (left: Double, length: Double)? {
         switch o {
-        case .stop: return nil
+        case .stop, .rounds, .skip: return nil           // the last two are for Timekeeper
         case .start(let n): return (n, n)
         case .add(let n):
             guard let left else { return nil }

@@ -4,7 +4,7 @@
 //   Glow --signal <name>  sets off the rules that wait for that signal
 //   Glow --clear <name>   ends the ones that play until they are answered
 //                         Both take --project <folder>, which picks a colour, and can go together.
-//   Glow --timer <25m>    starts a timer, adds to it with +5m, or ends it with stop
+//   Glow --timer <25m>    starts a timer, adds to it with +5m, or ends it with stop; rounds starts focus rounds, skip goes to their next part
 // It opens no port and needs no network: the AI's app starts it, talks to it and closes it.
 // What it writes goes through the same checks as an effect somebody drops on the settings.
 import AppKit
@@ -150,7 +150,7 @@ import AppKit
 
     /// The cards, by names that are easy to say.
     static let cards: [(name: String, id: String)] = [("bluetooth", "pairLight"), ("headphones", Effect.key(.audio)), ("usb-device", Effect.key(.device)), ("usb-stick", Effect.key(.storage)), ("ethernet", Effect.key(.network)),
-        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key), ("timer", Effect.timer.id)]
+        ("display", Displays.key), ("charging", "livingLightPower"), ("battery-low", BatteryNews.low.key), ("battery-very-low", BatteryNews.critical.key), ("battery-full", BatteryNews.full.key), ("timer", Effect.timer.id), ("round-break", Effect.rest.id), ("round-work", Effect.work.id)]
 
     private static func object(_ p: [String: Any], _ needed: [String] = []) -> [String: Any] { ["type": "object", "properties": p, "required": needed, "additionalProperties": false] }
     private static func string(_ d: String, _ only: [String]? = nil) -> [String: Any] { ["type": "string", "description": d].merging(only.map { ["enum": $0] } ?? [:]) { a, _ in a } }
@@ -199,6 +199,8 @@ import AppKit
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
                             "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"),
                             "show_on": string("Which screen shows connections, battery, rules and the end of a timer: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"), "timer_line": flag("Show the line that gets shorter while a timer runs"),
+                            "round_work": number("Focus rounds: minutes of work in each", span(Rounds.Plan.works)), "round_break": number("Minutes of break between them", span(Rounds.Plan.rests)), "round_long_break": number("Minutes of the long break at the end", span(Rounds.Plan.longs)),
+                            "round_count": number("How many rounds before the long break", span(Rounds.Plan.counts)), "rounds_go_on": flag("Start again after the long break, not stop there"),
                             "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
                             "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
@@ -221,10 +223,11 @@ import AppKit
             try answered(a.need("name"), a.text("project"))
             return Answer(text: "Cleared.")
         },
-        Tool(name: "timer", title: "The timer", about: "Starts a timer on the person's Mac, or ends it: a faint line of light round the edge of the screen gets shorter, and an effect plays at the end. There is only one, so a new one takes the place of the old. Without “set” it only says how much is left. Glow has to be running.",
-             input: object(["set": string("A length like 25m, 1h30m or 90s, +5m for more time, or stop")]), reads: false) { a in
+        Tool(name: "timer", title: "The timer", about: "Starts a timer on the person's Mac, or ends it: a faint line of light round the edge of the screen gets shorter, and an effect plays at the end. There is only one, so a new one takes the place of the old. With “rounds” it runs focus rounds: work and breaks in turn, as long as change_settings has them, with an effect as each begins. Without “set” it only says how much is left. Glow has to be running.",
+             input: object(["set": string("A length like 25m, 1h30m or 90s, +5m for more time, or stop; rounds for focus rounds, and skip for the next part of them")]), reads: false) { a in
             if let s = try a.text("set") { return try order(s) }
             let left = timeLeft
+            if let r = roundsNow { return Answer(text: say(r, left)) }
             return Answer(text: left.map { "Left: \(Countdown.words($0)), until \(clock(Date() + $0))." } ?? "No timer is running.")
         },
         Tool(name: "play", title: "Play on the screen", about: "Plays a card or a wake effect once on the person's real screen, as it is set. Glow has to be running. Only when they ask to see it.",
@@ -280,14 +283,28 @@ import AppKit
 
     private static var timeLeft: Double? { P.defaults.synchronize(); return (P.timer?.left(at: Date())).flatMap { $0 > 0 ? $0 : nil } }
 
+    private static var roundsNow: Rounds? { P.defaults.synchronize(); return P.timer.flatMap { $0.left(at: Date()) > -Rounds.patience ? $0.rounds : nil } }
+
     private static func order(_ text: String) throws -> Answer {
         let o = try Countdown.Order(text)
         guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
+        let plan = P.rounds, r = roundsNow
+        if case .add = o, timeLeft == nil, r != nil { throw Problem("Αυτό το μέρος έχει τελειώσει.", "This part is over already.") }
+        if o == .skip, r == nil { throw Problem("Δεν τρέχουν γύροι.", "No focus rounds are running.") }
         if case .add = o, timeLeft == nil { throw Problem("Δεν τρέχει χρονοδιακόπτης.", "No timer is running.") }
         let new = Countdown.obey(o, left: timeLeft, length: P.timer?.length ?? 0)
         DistributedNotificationCenter.default().postNotificationName(timer, object: text, userInfo: nil, deliverImmediately: true)
-        return Answer(text: (new.map { "It ends in \(Countdown.words($0.left)), at \(clock(Date() + $0.left))." } ?? "Stopped.") + (P.livingLight ? "" : " All effects are off, so it won't be seen until they're on."))
+        let unseen = P.livingLight ? "" : " All effects are off, so it won't be seen until they're on."
+        if let next = o == .rounds ? Rounds() : o == .skip ? r?.next(plan) : nil { return Answer(text: say(next, plan.length(next.part)) + unseen) }
+        return Answer(text: (new.map { "It ends in \(Countdown.words($0.left)), at \(clock(Date() + $0.left))." } ?? "Stopped.") + unseen)
     }
+
+    private static func say(_ r: Rounds, _ left: Double?) -> String {
+        let plan = P.rounds, now = r.part == .work ? "work, round \(r.round) of \(max(plan.count, r.round))" : r.part == .rest ? "break after round \(r.round)" : "long break"
+        let next = r.next(plan).map { $0.part == .work ? "round \($0.round)" : "a break of \(plan.minutes($0.part)) min" } ?? "the end"
+        return "Focus rounds: \(now). " + (left.map { "Left: \(Countdown.words($0)), until \(clock(Date() + $0)). Then \(next)." } ?? "It's over; \(next) comes once the person is there to see it.")
+    }
+    private static func span(_ r: ClosedRange<Int>) -> ClosedRange<Double> { Double(r.lowerBound)...Double(r.upperBound) }
 
     /// From the command line, like a signal.
     static func time(_ text: String) -> Never {
@@ -425,8 +442,9 @@ import AppKit
         return Answer(text: "Done. " + line(id))
     }
 
-    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true), ("timer_line", "timerLine", true),
+    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true), ("timer_line", "timerLine", true), ("rounds_go_on", "roundsGoOn", false),
         ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false)]
+    private static let rounds = [("round_work", "roundWork", Rounds.Plan.works), ("round_break", "roundBreak", Rounds.Plan.rests), ("round_long_break", "roundLong", Rounds.Plan.longs), ("round_count", "roundCount", Rounds.Plan.counts)]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 
     private static func change(_ a: Arguments) throws -> Answer {
@@ -434,6 +452,11 @@ import AppKit
         var new: [String: Any] = [:]
         for (k, key, _) in switches { if let v = try a.flag(k) { new[key] = v } }
         if let v = try a.number("strength", P.intensities) { new["intensity"] = v }
+        for (k, key, r) in rounds {
+            guard let v = try a.number(k, span(r)) else { continue }
+            guard let n = Int(exactly: v) else { throw wrong("“\(k)” is a whole number.") }
+            new[key] = n
+        }
         if let v = try a.text("speed") {
             guard let p = paces.first(where: { $0.0 == v }) else { throw wrong("“speed” is slow, normal or fast.") }
             new["speed"] = p.1
@@ -457,7 +480,7 @@ import AppKit
                 new[id] = try Arguments(c).flag(k)
             }
         }
-        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "show_on", "wake_effect", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
+        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + rounds.map(\.0) + ["strength", "speed", "show_on", "wake_effect", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
         if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
@@ -487,6 +510,7 @@ import AppKit
         Looks.shared.reload()
         var s = switches.map { "\($0.0): \(P.bool($0.1, $0.2))" }
         s += ["quiet_from: \(time(P.quietSpan.from))", "quiet_to: \(time(P.quietSpan.to))"]
+        s += ["round_work: \(P.rounds.work)", "round_break: \(P.rounds.rest)", "round_long_break: \(P.rounds.long)", "round_count: \(P.rounds.count)"]
         if let end = P.quietHours?.end(at: Date()) { s.append("quiet now, until: \(clock(end))") }
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
         s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("wake_effect: \(name(P.wakeStyle))")

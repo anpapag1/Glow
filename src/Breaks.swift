@@ -18,6 +18,7 @@ struct BreakCount {
     private var seen: Double, looked: Double             // the last sign of them, and the last time Glow looked for one
     private var film = false, shut = false
     private(set) var isAway = false
+    private var resting = false                          // in a break of the focus rounds
     private var snoozed: (id: String, until: Double)?, offer: (id: String, until: Double)?
 
     init(at now: Double) { woke = now; rested = now; seen = now; looked = now }
@@ -50,6 +51,12 @@ struct BreakCount {
         rest(at: now)
     }
 
+    /// A break of the focus rounds began or ended. Nothing is due while it lasts, and every rule starts again after it.
+    mutating func resting(_ on: Bool, at now: Double) {
+        resting = on; offer = nil
+        wake(at: now)
+    }
+
     private mutating func rest(at now: Double) {
         rested = now
         for t in turns where t.rests {
@@ -72,6 +79,7 @@ struct BreakCount {
 
     /// Looks for the person if some rule cares, then says which rules are due: play the first that can.
     mutating func check(at now: Double, _ reading: () -> Reading) -> [String] {
+        if resting { return [] }
         if watches { look(reading(), at: now) }
         var all: [String] = []
         for t in turns {
@@ -86,10 +94,10 @@ struct BreakCount {
         return all
     }
 
-    var nextDue: Double? { turns.map(due).min() }
+    var nextDue: Double? { resting ? nil : turns.map(due).min() }
     /// Someone who last moved at `seen` can't have been away long enough before this, so there is no reason to look sooner.
     var nextLook: Double? {
-        guard watches, !(isAway && shut) else { return nil }
+        guard watches, !resting, !(isAway && shut) else { return nil }
         return isAway || film ? looked + Self.glance : seen + Self.away
     }
 
@@ -134,6 +142,9 @@ struct BreakCount {
 
     func woke() { count.wake(at: Self.now); plan() }
 
+    /// The focus rounds are in a break, or not any more.
+    var resting = false { didSet { if resting != oldValue { count.resting(resting, at: Self.now); plan() } } }
+
     func played(_ r: Rule) { if r.when.kind == .every { count.played(r.id, at: Self.now) } }
     /// The rule that played in the last few minutes, and can come again.
     var offer: Rule? { count.offered(at: Self.now).flatMap(Rules.shared.rule) }
@@ -165,7 +176,7 @@ struct BreakCount {
         return BreakCount.Reading(idle: idle, film: !shut && holders().contains(where: \.film), shut: shut)
     }
 
-    private static var idle: Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
+    static var idle: Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
 
     /// Who keeps the display awake now, and whether that means that someone is watching.
     private static func holders() -> [(path: String, film: Bool)] {
