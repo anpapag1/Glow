@@ -46,7 +46,7 @@ app sends to its maker is up to that app.
 | `customise` | What a card plays, and its colours, strength, speed and controls |
 | `get_settings`, `change_settings` | Everything on the settings pages except Open at login |
 | `rule_options`, `set_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens |
-| `send_signal` | Sets off the rules that wait for a signal |
+| `send_signal`, `clear_signal` | Sets off the rules that wait for a signal, and ends the ones that play until they are answered |
 | `play` | Plays an effect once on your screen |
 
 What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects,

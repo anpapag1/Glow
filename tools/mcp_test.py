@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 13, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 14, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -93,10 +93,36 @@ refused("an end that makes no sense", "ends", "set_rule", id=rule, ends=True)
 refused("an unknown rule", "no rule", "set_rule", id="nobody", on=False)
 refused("a signal nobody waits for", "No rule", "send_signal", name="nothing")
 refused("a signal with Glow closed", "running", "send_signal", name="build-done")
+ok, text, _ = call("set_rule", id=rule, value="claude-waiting", until_answered=True, by_project=True)
+check(ok and "claude-waiting, until answered, by project;" in text and "--clear claude-waiting" in text, f"a signal that waits for an answer: {text}")
+ok, text, _ = call("clear_signal", name="claude-waiting", project="/tmp/a")
+check(ok and text == "Cleared.", f"clearing with Glow closed: {text}")
+check(call("clear_signal", name="nothing")[0], "clearing what nobody waits for")
+refused("clearing a bad signal", "lowercase", "clear_signal", name="a; rm -rf")
+refused("a signal for a project with Glow closed", "running", "send_signal", name="claude-waiting", project="/tmp/a")
+# The hooks as the agents run them: whatever happens, they end well and say nothing that would reach the conversation.
+text = call("set_rule", id=rule)[1]
+hook = json.loads(text[text.index("{"):text.rindex("}") + 1])
+home = "/Applications/Glow.app/Contents/MacOS/Glow"
+written = [json.loads(b.split("```")[0]) for b in open(os.path.join(os.path.dirname(__file__), "../docs/rules.md")).read().split("```json\n")[1:]]
+check(len(written) == 3 and json.dumps(hook).replace(f"'{os.path.realpath(glow)}'", home) == json.dumps(written[0]), f"docs/rules.md has another hook for Claude Code: {text}")
+for hooks in written:
+    for c in [h["command"] for groups in hooks["hooks"].values() for g in groups for h in g["hooks"]]:
+        check(home in c and ("|| true" in c or c.endswith("& echo '{}'")), f"a hook that could fail: {c}")
+        for program in (os.path.abspath(glow), "/gone"):
+            for folder in ("/tmp/it's a \"project\" $(exit 3)", ""):
+                r = subprocess.run(["/bin/sh", "-c", c.replace(home, f"'{program}'")], capture_output=True, text=True, timeout=10, env={"CLAUDE_PROJECT_DIR": folder, "GEMINI_PROJECT_DIR": folder})
+                check(r.returncode == 0 and r.stdout.strip() in ("", "{}"), f"a hook that fails or talks: {c}: {r}")
+refused("an answer to a camera", "signals only", "set_rule", kind="camera", until_answered=True)
+check("until" not in call("set_rule", id=rule, kind="camera")[1].split("\n")[0], "a camera that waits for an answer")
+call("set_rule", id=rule, kind="signal", value="build-done")
 check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")
 check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
 r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
 check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")
+for arguments, wanted in ((["--clear", "nothing"], 0), (["--clear", "a b"], 1), (["--clear"], 1), (["--signal", "nothing", "--clear", "nothing", "--project", "/tmp"], 1)):
+    r = subprocess.run([glow, *arguments], capture_output=True, text=True)
+    check(r.returncode == wanted and bool(r.stderr) == bool(wanted) and not r.stdout, f"{arguments} from the command line: {r}")
 server.stdin.close(); check(server.wait(5) == 0, "it closes when the other side does")
 
 # The same from the command line.
