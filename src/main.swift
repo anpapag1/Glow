@@ -124,7 +124,7 @@ func onACPower() -> Bool? {
         for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Pause.shared.check(); Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
             let name = n.object as? String ?? "", hue = Project.received(n.userInfo)
-            MainActor.assumeIsolated { Answers.shared.heard(name, hue: hue) }
+            MainActor.assumeIsolated { _ = Answers.shared.heard(name, hue: hue) }
         })
         observers.append(dnc.addObserver(forName: MCP.clear, object: nil, queue: .main) { n in
             let name = n.object as? String ?? "", hue = Project.received(n.userInfo)
