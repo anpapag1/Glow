@@ -74,8 +74,16 @@ struct When: Codable, Equatable {
 
 struct Rule: Codable, Equatable, Identifiable {
     var id: String, name: String, on = true, when: When
+    var untilAnswered = false            // for signals: plays again until it is cleared; see Answers
+    var byProject = false                // for signals: in the project's colour, if it came with one, and not the rule's own
 
     init(id: String, name: String, on: Bool = true, when: When) { self.id = id; self.name = name; self.on = on; self.when = when }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name), on: try c.decode(Bool.self, forKey: .on), when: try c.decode(When.self, forKey: .when))
+        untilAnswered = try c.decodeIfPresent(Bool.self, forKey: .untilAnswered) ?? false
+        byProject = try c.decodeIfPresent(Bool.self, forKey: .byProject) ?? false
+    }
     var key: String { "rule:" + id }
     var effect: Effect {
         Effect(id: key, title: name.isEmpty ? when.text : name, note: when.text, tint: Skin.accent, poster: 0.35, into: .glow(warm: false), out: nil)
@@ -110,6 +118,8 @@ struct Rule: Codable, Equatable, Identifiable {
     /// Adds it, at the end unless told where, or puts it in place of the one with its id.
     func set(_ r: Rule, at place: Int? = nil) throws {
         if let p = r.when.problem { throw p }
+        var r = r
+        if r.when.kind != .signal { r.untilAnswered = false; r.byProject = false }
         reload()                         // an AI may have changed them a moment ago
         if let i = all.firstIndex(where: { $0.id == r.id }) { var n = all; n[i] = r; keep(n); return }
         guard all.count < Self.most else { throw Problem("Έως \(Self.most) κανόνες.", "No more than \(Self.most) rules.") }
@@ -142,24 +152,31 @@ struct Rule: Codable, Equatable, Identifiable {
     /// Plays the first rule that fits; two at once would only cover each other.
     /// True if a rule has it in hand, even if it is waiting for its turn or has only just played.
     @discardableResult
-    func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2, only id: String? = nil) -> Bool {
-        guard let r = matching(kind, value, ends: ends).first(where: { id == nil || $0.id == id }), LivingLight.shared.hearsRules else { return false }
+    func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2, hue: Int? = nil, only id: String? = nil) -> Bool {
+        guard let r = matching(kind, value, ends: ends).first(where: { id == nil || $0.id == id }) else { return false }
+        if Busy.shared.keeps(r, hue: hue) { return true }
+        // A device with a rule of its own never gets the light for every device instead, even when the rule can't play now.
+        guard LivingLight.shared.hears(kind.asker) else { return kind == .device }
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
-        let go: @MainActor () -> Void = { self.attempt(r, side: side, tries: r.when.isPrompt ? 1 : 10) }
+        let go: @MainActor () -> Void = { self.attempt(r, side: side, hue: hue, tries: r.when.isPrompt ? 1 : 10) }
         if let pick = Looks.shared[r.key].effect, pick.hasPrefix("plugin:"), Plugins.shared.plugin(pick) == nil { Plugins.shared.whenRead(go) } else { go() }
         return true
     }
 
     /// Waits up to three seconds for whatever is on screen to end.
-    private func attempt(_ r: Rule, side: Float, tries: Int) {
+    private func attempt(_ r: Rule, side: Float, hue: Int?, tries: Int) {
+        if Busy.shared.keeps(r, hue: hue) { waiting.remove(r.id); return }          // a call began meanwhile
         // It may have been turned off, changed or deleted while it waited.
-        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hearsRules else { waiting.remove(r.id); return }
-        if LivingLight.shared.play(now, side: side) { waiting.remove(r.id); note(r.id); Breaks.shared.played(now); return }
+        guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hears(r.when.kind.asker) else { waiting.remove(r.id); return }
+        if LivingLight.shared.play(now, side: side, tones: now.byProject ? hue.map(Project.tones) : nil) { waiting.remove(r.id); note(r.id); Breaks.shared.played(now); return }
         guard tries > 1 else { waiting.remove(r.id); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, tries: tries - 1) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, hue: hue, tries: tries - 1) } }
     }
+
+    /// One that waited for a call to end.
+    func playLate(_ r: Rule, hue: Int?) { if waiting.insert(r.id).inserted { attempt(r, side: 2, hue: hue, tries: 10) } }
 
     /// A network adapter brings a network too, a little later. A rule for the adapter speaks for both.
     var deviceJustPlayed: Bool { (0..<6).contains(Date().timeIntervalSince(deviceAt)) }

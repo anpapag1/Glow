@@ -108,6 +108,10 @@ private struct GeneralPage: View {
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
     @AppStorage("quietFullScreen") private var quiet = true
+    @AppStorage("quietCalls") private var calls = false
+    @AppStorage("quietHours") private var hours = false
+    @AppStorage("quietFrom") private var from = "22:00"
+    @AppStorage("quietTo") private var to = "07:00"
 
     var body: some View {
         VStack(spacing: 14) {
@@ -133,6 +137,19 @@ private struct GeneralPage: View {
                 PanelLine()
                 SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
                 PanelLine()
+                SwitchRow(title: t("Ησυχία στις κλήσεις", "Quiet during calls"), note: t("Όσο μια εφαρμογή χρησιμοποιεί την κάμερα ή το μικρόφωνο", "While an app is using the camera or the microphone"), on: $calls)
+                PanelLine()
+                SwitchRow(title: t("Ώρες ησυχίας", "Quiet hours"), note: hours && from == to ? t("Βάλε δύο διαφορετικές ώρες", "Pick two different times") : t("Παίζουν μόνο το ξύπνημα και ό,τι ζητάς εσύ", "Only waking up and what you ask for still play"), on: $hours, warn: hours && from == to)
+                if hours {
+                    HStack(spacing: 10) {
+                        Text(t("Από", "From")); TimeOfDay(title: t("Από", "From"), value: $from)
+                        Text(t("έως", "to")); TimeOfDay(title: t("Έως", "To"), value: $to)
+                        Spacer()
+                    }
+                    .font(.system(size: 13)).padding(.bottom, 14)
+                }
+                PanelLine()
+                ScreensRow()
                 LoginRow()
             }
             HStack {
@@ -141,6 +158,53 @@ private struct GeneralPage: View {
                     .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
+    }
+}
+
+/// Only there when there is something to choose, or something that was chosen earlier.
+private struct ScreensRow: View {
+    @AppStorage(P.screensKey) private var choice = Screens.Choice.own
+    @State private var several = Screens.connected.count > 1
+    private let builtin = Screens.hasBuiltin
+
+    var body: some View {
+        Group {
+            if several || choice != .own {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Το φως εμφανίζεται", "Show the light on")).font(.system(size: 13))
+                        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker(t("Το φως εμφανίζεται", "Show the light on"), selection: $choice) {
+                        Text(builtin ? t("Στην οθόνη του Mac", "The Mac's own screen") : t("Στην κύρια οθόνη", "The main screen")).tag(Screens.Choice.own)
+                        Text(t("Στην οθόνη σε χρήση", "The screen in use")).tag(Screens.Choice.pointer)
+                        Text(t("Σε όλες τις οθόνες", "Every screen")).tag(Screens.Choice.all)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .frame(minHeight: 54)
+                PanelLine()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in several = Screens.connected.count > 1 }
+    }
+
+    private var note: String {
+        choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
+            : t("Για συνδέσεις, μπαταρία και κανόνες", "For connections, battery and rules")
+    }
+}
+
+/// A time kept as "22:00".
+private struct TimeOfDay: View {
+    let title: String
+    @Binding var value: String
+    var body: some View {
+        DatePicker(title, selection: Binding(get: {
+            let m = When(.time, value).clock ?? 0
+            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+        }, set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); value = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) }), displayedComponents: .hourAndMinute).labelsHidden()
     }
 }
 

@@ -14,7 +14,7 @@ import AppKit
 
     /// Where it would run on a screen.
     static func path(on screen: NSScreen) -> EdgePath {
-        let notch = screen.safeAreaInsets.top > 0 ? IslandController.shared?.lightPill.width ?? 0 : 0
+        let notch = screen.safeAreaInsets.top > 0 ? IslandController.shared?.pill(on: screen).width ?? 0 : 0
         return EdgePath(width: screen.frame.width, height: screen.frame.height, gap: notch / 2)
     }
 

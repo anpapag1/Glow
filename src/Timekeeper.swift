@@ -58,8 +58,10 @@ extension P {
 
     private var sight: Countdown.Sight {
         guard P.livingLight, let c = IslandController.shared, !c.displayAsleep, !LockCards.isLocked else { return .away }
-        if c.quietForLight { return .fullScreen }
-        return LivingLight.shared.isIdle && LivingLight.shared.hearsRules ? .clear : .busy
+        // Someone asked for it, so calls and the quiet hours don't hold it back. The line is on the Mac's own screen; the effect at
+        // the end plays where the others do.
+        if left != nil ? c.hiddenForLight : Screens.hidden { return .fullScreen }
+        return LivingLight.shared.isIdle && LivingLight.shared.isReady ? .clear : .busy
     }
 
     /// Draws what is left, or tells that it is over, and says when to look again.

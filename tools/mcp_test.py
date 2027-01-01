@@ -1,5 +1,5 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
-import base64, json, os, subprocess, sys
+import base64, datetime, json, os, subprocess, sys
 
 glow = sys.argv[1]
 server = subprocess.Popen([glow, "--mcp", "-AppleLanguages", "(en)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 14, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 15, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -65,6 +65,12 @@ check("plays test.rain" in call("get_settings")[1], "a refused change changes so
 check("its own effect" in call("customise", card="usb-stick", reset=True)[1], "putting a card back")
 ok, text, _ = call("change_settings", cards={"bluetooth": False}, wake_effect="aurora")
 check(ok and "off bluetooth" in text and "wake_effect: aurora" in text, f"changing settings: {text}")
+check("show_on: own" in text, "the screen it plays on, before anyone chooses")
+ok, text, _ = call("change_settings", show_on="all")
+check(ok and "show_on: all" in text and "show_on: all" in call("get_settings")[1], f"choosing the screens: {text}")
+refused("a screen there isn't", "own, pointer, all", "change_settings", show_on="left")
+check(tools["change_settings"]["inputSchema"]["properties"]["show_on"]["enum"] == ["own", "pointer", "all"], "the screens to choose from")
+call("change_settings", show_on="own")
 refused("a wrong switch", "true or false", "change_settings", wake="yes")
 refused("half a change", "no card", "change_settings", wake_effect="neon", cards={"toaster": True})
 check("wake_effect: aurora" in call("get_settings")[1], "a change that was refused was made in part")
@@ -72,6 +78,18 @@ refused("too strong", "from 0.4", "change_settings", strength=50)
 refused("nothing", "Nothing", "change_settings")
 refused("an edge effect for waking", "waking", "change_settings", wake_effect="test.rain")
 call("change_settings", cards={"bluetooth": True}, wake_effect="rotate")
+text = call("get_settings")[1]
+check("quiet_during_calls: false" in text and "quiet_hours: false" in text, f"quiet before anyone asked for it: {text}")
+ok, text, _ = call("change_settings", quiet_during_calls=True, quiet_hours=True, quiet_from="9:05", quiet_to="17:30")
+check(ok and all(s in text for s in ["quiet_during_calls: true", "quiet_hours: true", "quiet_from: 09:05", "quiet_to: 17:30"]), f"quiet hours: {text}")
+refused("an hour that doesn't exist", "22:00", "change_settings", quiet_from="25:00")
+refused("quiet hours with nothing in them", "same", "change_settings", quiet_to="09:05")
+check("quiet_to: 17:30" in call("get_settings")[1], "quiet hours that were refused are kept")
+now = datetime.datetime.now(); hour = datetime.timedelta(hours=1)
+call("change_settings", quiet_from=f"{now - hour:%H:%M}", quiet_to=f"{now + hour:%H:%M}")
+refused("playing in the quiet hours", "quiet_hours", "play", card="bluetooth")
+check("quiet now, until" in call("get_settings")[1], "it doesn't say that it's quiet")
+call("change_settings", quiet_during_calls=False, quiet_hours=False, quiet_from="22:00", quiet_to="07:00")
 ok, text, _ = call("rule_options")
 check(ok and "Open apps:" in text and "--signal" in text, "what rules can wait for")
 ok, text, _ = call("set_rule", kind="signal", value="build-done", name="Build")
@@ -98,10 +116,36 @@ refused("an end that makes no sense", "ends", "set_rule", id=rule, ends=True)
 refused("an unknown rule", "no rule", "set_rule", id="nobody", on=False)
 refused("a signal nobody waits for", "No rule", "send_signal", name="nothing")
 refused("a signal with Glow closed", "running", "send_signal", name="build-done")
+ok, text, _ = call("set_rule", id=rule, value="claude-waiting", until_answered=True, by_project=True)
+check(ok and "claude-waiting, until answered, by project;" in text and "--clear claude-waiting" in text, f"a signal that waits for an answer: {text}")
+ok, text, _ = call("clear_signal", name="claude-waiting", project="/tmp/a")
+check(ok and text == "Cleared.", f"clearing with Glow closed: {text}")
+check(call("clear_signal", name="nothing")[0], "clearing what nobody waits for")
+refused("clearing a bad signal", "lowercase", "clear_signal", name="a; rm -rf")
+refused("a signal for a project with Glow closed", "running", "send_signal", name="claude-waiting", project="/tmp/a")
+# The hooks as the agents run them: whatever happens, they end well and say nothing that would reach the conversation.
+text = call("set_rule", id=rule)[1]
+hook = json.loads(text[text.index("{"):text.rindex("}") + 1])
+home = "/Applications/Glow.app/Contents/MacOS/Glow"
+written = [json.loads(b.split("```")[0]) for b in open(os.path.join(os.path.dirname(__file__), "../docs/rules.md")).read().split("```json\n")[1:]]
+check(len(written) == 3 and json.dumps(hook).replace(f"'{os.path.realpath(glow)}'", home) == json.dumps(written[0]), f"docs/rules.md has another hook for Claude Code: {text}")
+for hooks in written:
+    for c in [h["command"] for groups in hooks["hooks"].values() for g in groups for h in g["hooks"]]:
+        check(home in c and ("|| true" in c or c.endswith("& echo '{}'")), f"a hook that could fail: {c}")
+        for program in (os.path.abspath(glow), "/gone"):
+            for folder in ("/tmp/it's a \"project\" $(exit 3)", ""):
+                r = subprocess.run(["/bin/sh", "-c", c.replace(home, f"'{program}'")], capture_output=True, text=True, timeout=10, env={"CLAUDE_PROJECT_DIR": folder, "GEMINI_PROJECT_DIR": folder})
+                check(r.returncode == 0 and r.stdout.strip() in ("", "{}"), f"a hook that fails or talks: {c}: {r}")
+refused("an answer to a camera", "signals only", "set_rule", kind="camera", until_answered=True)
+check("until" not in call("set_rule", id=rule, kind="camera")[1].split("\n")[0], "a camera that waits for an answer")
+call("set_rule", id=rule, kind="signal", value="build-done")
 check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")
 check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
 r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
 check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")
+for arguments, wanted in ((["--clear", "nothing"], 0), (["--clear", "a b"], 1), (["--clear"], 1), (["--signal", "nothing", "--clear", "nothing", "--project", "/tmp"], 1)):
+    r = subprocess.run([glow, *arguments], capture_output=True, text=True)
+    check(r.returncode == wanted and bool(r.stderr) == bool(wanted) and not r.stdout, f"{arguments} from the command line: {r}")
 check("No timer" in call("timer")[1] and "timer_line: true" in call("get_settings")[1], "a timer that isn't there")
 hidden, back = [call("change_settings", timer_line=on)[1] for on in (False, True)]
 check("timer_line: false" in hidden and "timer_line: true" in back, "hiding the timer's line")

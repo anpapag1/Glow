@@ -14,6 +14,7 @@ last fifth. A switch hides the line and leaves only the effect at the end.
 
 - **In full screen, while the Mac is locked, or while Glow is paused** the line goes away and the timer goes on. If you've turned off
   *Pause in full screen*, the line stays there as well.
+- **In a call, and in the quiet hours**, the timer goes on as always: you asked for it.
 - **If the time runs out then, or while the Mac sleeps,** the effect plays once when you're back, as long as that's within 10 minutes. After that
   it's old news and nothing plays.
 - **If you quit Glow,** the timer goes on, and the same holds when you open it again. Setting the clock doesn't change how much is left.

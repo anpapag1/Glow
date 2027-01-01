@@ -2,13 +2,15 @@
 //   Glow --mcp            a server, for an app that knows MCP
 //   Glow --tool <name>    one tool from the command line, with its arguments as JSON on standard input
 //   Glow --signal <name>  sets off the rules that wait for that signal
+//   Glow --clear <name>   ends the ones that play until they are answered
+//                         Both take --project <folder>, which picks a colour, and can go together.
 //   Glow --timer <25m>    starts a timer, adds to it with +5m, or ends it with stop
 // It opens no port and needs no network: the AI's app starts it, talks to it and closes it.
 // What it writes goes through the same checks as an effect somebody drops on the settings.
 import AppKit
 
 @MainActor enum MCP {
-    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal"), timer = Notification.Name("local.glow.timer")
+    nonisolated static let changed = Notification.Name("local.glow.changed"), play = Notification.Name("local.glow.play"), signal = Notification.Name("local.glow.signal"), clear = Notification.Name("local.glow.clear"), timer = Notification.Name("local.glow.timer")
     private static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     struct Answer { var text: String, picture: Data? = nil }
@@ -156,6 +158,8 @@ import AppKit
     private static func flag(_ d: String) -> [String: Any] { ["type": "boolean", "description": d] }
     private static let files: [String: Any] = ["json": ["type": "object", "description": "The contents of effect.json"], "metal": string("The contents of effect.metal")]
 
+    private static let project = "The project's folder, or another name for it. It only picks a colour: Glow is told the hue and not the name"
+
     private static let tools: [Tool] = [
         Tool(name: "effect_guide", title: "How to make an effect", about: "How an effect is written: the function, what it is given, effect.json, and what Glow turns away. Read it before writing one.", input: object([:]), reads: true) { _ in
             guard let u = Bundle.main.url(forResource: "making-effects", withExtension: "md"), let s = try? String(contentsOf: u, encoding: .utf8) else { throw Problem("The guide is missing.", "The guide is missing.") }
@@ -193,13 +197,18 @@ import AppKit
         Tool(name: "get_settings", title: "Read the settings", about: "Every setting of Glow, and what each card plays.", input: object([:]), reads: true) { _ in Answer(text: settings()) },
         Tool(name: "change_settings", title: "Change the settings", about: "Changes Glow's settings. Only what you give is changed.",
              input: object(["effects": flag("All effects on or off"), "strength": number("Of every effect; 1 is normal", P.intensities), "speed": ["type": "string", "enum": ["slow", "normal", "fast"], "description": "Of every effect"] as [String: Any],
-                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"), "wake": flag("Play when the Mac wakes up"), "timer_line": flag("Show the line that gets shorter while a timer runs"),
+                            "when_disconnecting": flag("Also play something when a thing is pulled out"), "quiet_in_full_screen": flag("Stay quiet in full screen"),
+                            "show_on": string("Which screen shows connections, battery and rules: the Mac's own, the one with the pointer, or every one. Waking up always uses the Mac's own", Screens.Choice.allCases.map(\.rawValue)), "wake": flag("Play when the Mac wakes up"), "timer_line": flag("Show the line that gets shorter while a timer runs"),
+                            "quiet_during_calls": flag("Stay quiet while any app uses the camera or the microphone"), "quiet_hours": flag("Stay quiet every day from quiet_from to quiet_to"),
+                            "quiet_from": string("A time like 22:00"), "quiet_to": string("A time like 07:00; it may be on the next day"),
                             "wake_effect": string("rotate, \(WakeStyle.allCases.map(\.rawValue).joined(separator: ", ")), or the id of an added wake effect"),
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
              input: object(["id": string("Of the rule to change, without “rule:”"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
-                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off")]), reads: false, run: setRule),
+                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off"),
+                            "until_answered": flag("Signals only: play again every \(Int(Waits.gap)) seconds, for up to \(Int(Waits.most / 60)) minutes, until the signal is cleared"),
+                            "by_project": flag("Signals only: when the signal says which project it is from, use that project's colour and not the rule's")]), reads: false, run: setRule),
         Tool(name: "remove_rule", title: "Remove a rule", about: "Removes a rule for good. Only when the person asked for it.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: false) { a in
             Rules.shared.reload(); Looks.shared.reload()
             let id = try a.need("id")
@@ -207,7 +216,11 @@ import AppKit
             Rules.shared.remove(id); tell()
             return Answer(text: "Removed: \(r.effect.title)")
         },
-        Tool(name: "send_signal", title: "Send a signal", about: "Sets off the rules that wait for a signal, on the person's screen. Glow has to be running.", input: object(["name": string("The signal's name")], ["name"]), reads: false) { a in try post(a.need("name")) },
+        Tool(name: "send_signal", title: "Send a signal", about: "Sets off the rules that wait for a signal, on the person's screen. Glow has to be running.", input: object(["name": string("The signal's name"), "project": string(project)], ["name"]), reads: false) { a in try post(a.need("name"), a.text("project")) },
+        Tool(name: "clear_signal", title: "Clear a signal", about: "Ends the rules that play until they are answered, when what the signal was about has been dealt with. With a project, only that project's.", input: object(["name": string("The signal's name"), "project": string(project)], ["name"]), reads: false) { a in
+            try answered(a.need("name"), a.text("project"))
+            return Answer(text: "Cleared.")
+        },
         Tool(name: "timer", title: "The timer", about: "Starts a timer on the person's Mac, or ends it: a faint line of light round the edge of the screen gets shorter, and an effect plays at the end. There is only one, so a new one takes the place of the old. Without “set” it only says how much is left. Glow has to be running.",
              input: object(["set": string("A length like 25m, 1h30m or 90s, +5m for more time, or stop")]), reads: false) { a in
             if let s = try a.text("set") { return try order(s) }
@@ -218,31 +231,50 @@ import AppKit
              input: object(["card": string("As in customise")], ["card"]), reads: false) { a in
             let id = try card(a.need("card"))
             guard P.livingLight else { throw wrong("All effects are off; change_settings turns them on with effects.") }
+            if let end = P.quietHours?.end(at: Date()) { throw wrong("Glow is quiet until \(clock(end)): quiet_hours is on. The person can still click the picture of any effect in the settings.") }
             guard running else { throw Problem("Glow isn't running. Ask the person to open it.", "Glow isn't running. Ask the person to open it.") }
             DistributedNotificationCenter.default().postNotificationName(play, object: id, userInfo: nil, deliverImmediately: true)
-            return Answer(text: "Asked Glow to play it.")
+            return Answer(text: "Asked Glow to play it." + (P.quietCalls ? " If nothing showed, an app may be using the camera or the microphone: quiet_during_calls is on." : ""))
         },
     ]
 
     // MARK: rules
 
     static func signalCommand(_ name: String) -> String { "'\(program)' --signal \(name)" }
+    static func clearCommand(_ name: String) -> String { "'\(program)' --clear \(name)" }
 
-    private static var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty }
+    private static var running: Bool {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))      // the list of apps only follows what happens while this runs
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").isEmpty
+    }
 
-    @discardableResult private static func post(_ name: String) throws -> Answer {
+    @discardableResult private static func post(_ name: String, _ project: String? = nil) throws -> Answer {
         Rules.shared.reload()
         guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }) else {
             throw Problem("Κανένας κανόνας δεν περιμένει το σήμα «\(name)».", "No rule is waiting for the signal “\(name)”.")
         }
         guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
-        DistributedNotificationCenter.default().postNotificationName(signal, object: name, userInfo: nil, deliverImmediately: true)
+        DistributedNotificationCenter.default().postNotificationName(signal, object: name, userInfo: Project.sent(project), deliverImmediately: true)
         return Answer(text: "Sent.")
     }
 
+    /// Nothing to clear is fine: a hook does it over and over, just in case.
+    private static func answered(_ name: String, _ project: String?) throws {
+        if let p = When(.signal, name).problem { throw p }
+        Rules.shared.reload()
+        guard Rules.shared.all.contains(where: { $0.on && $0.untilAnswered && $0.when.value == name }), running else { return }
+        DistributedNotificationCenter.default().postNotificationName(clear, object: name, userInfo: Project.sent(project), deliverImmediately: true)
+    }
+
     /// From the command line. Says nothing when it's fine, so that it can sit at the end of any script.
-    static func send(_ name: String) -> Never {
-        do { try post(name); exit(0) } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
+    static func send(_ arguments: [String]) -> Never {
+        func value(_ flag: String) -> String? { arguments.firstIndex(of: flag).map { arguments.dropFirst($0 + 1).first ?? "" } }
+        do {
+            let project = value("--project")
+            if let name = value("--clear") { try answered(name, project) }      // first, so that it happens even if nobody waits for the other
+            if let name = value("--signal") { try post(name, project) }
+            exit(0)
+        } catch { FileHandle.standardError.write(Data((say(error) + "\n").utf8)); exit(1) }
     }
 
     private static var timeLeft: Double? { P.defaults.synchronize(); return (P.timer?.left(at: Date())).flatMap { $0 > 0 ? $0 : nil } }
@@ -267,7 +299,7 @@ import AppKit
         let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
         let now = Headphones.output(), outputs = [now].compactMap { $0 } + Set(Headphones.outputs().map(\.name)).subtracting([now ?? ""]).sorted()
         let apps = RuleForm.running.map { "- \($0.id): \($0.name)" }
-        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>")). With until_answered it plays again until the same with --clear and not --signal. For Claude Code use claude-done and claude-waiting\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
     }
 
     private static func setRule(_ a: Arguments) throws -> Answer {
@@ -277,7 +309,7 @@ import AppKit
         guard var r = try old ?? a.text("kind").flatMap(When.Kind.init(rawValue:)).map({ Rule(id: Rules.shared.newID(), name: "", when: When($0)) }) else { throw wrong("“kind” has to be one of \(When.Kind.allCases.map(\.rawValue).joined(separator: ", ")).") }
         if old != nil, let k = try a.text("kind") {
             guard let kind = When.Kind(rawValue: k) else { throw wrong("There is no kind “\(k)”.") }
-            if kind != r.when.kind { r.when = When(kind) }          // what it waited for before means nothing now
+            if kind != r.when.kind { r.when = When(kind); r.untilAnswered = false; r.byProject = false }          // what it waited for before means nothing now
         }
         if var v = try a.text("value"), v != r.when.value {
             if r.when.kind == .shortcut { v = Shortcut(v)?.value ?? v }
@@ -295,13 +327,18 @@ import AppKit
         }
         if let n = try a.text("name") { r.name = String(n.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
         if let on = try a.flag("on") { r.on = on }
+        for (k, path) in [("until_answered", \Rule.untilAnswered), ("by_project", \.byProject)] {
+            guard let v = try a.flag(k) else { continue }
+            guard !v || r.when.kind == .signal else { throw wrong("“\(k)” goes with signals only.") }
+            r[keyPath: path] = v
+        }
         try Rules.shared.set(r)
         tell()
-        return Answer(text: "Done. " + line(r) + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
+        return Answer(text: "Done. " + line(r) + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) + (r.untilAnswered ? "\nTo clear it: " + clearCommand(r.when.value) : "") + "\nWith --project <folder> it says which project it is about." + (r.when.value.hasPrefix("claude-") ? "\nThe hook for ~/.claude/settings.json, to add only if the person wants it:\n" + hook(r.when.value, waits: r.untilAnswered) : "") : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
     }
 
     private static func line(_ r: Rule) -> String {
-        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : "")\(r.untilAnswered ? ", until answered" : "")\(r.byProject ? ", by project" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
     }
 
     // MARK: what they do
@@ -387,18 +424,30 @@ import AppKit
         return Answer(text: "Done. " + line(id))
     }
 
-    private static let switches = [("effects", "livingLight"), ("when_disconnecting", "outLight"), ("quiet_in_full_screen", "quietFullScreen"), ("wake", "livingLightWake"), ("timer_line", "timerLine")]
+    private static let switches = [("effects", "livingLight", true), ("when_disconnecting", "outLight", true), ("quiet_in_full_screen", "quietFullScreen", true), ("wake", "livingLightWake", true), ("timer_line", "timerLine", true),
+        ("quiet_during_calls", "quietCalls", false), ("quiet_hours", "quietHours", false)]
     private static let paces = [("slow", P.speeds[0]), ("normal", P.speeds[1]), ("fast", P.speeds[2])]
 
     private static func change(_ a: Arguments) throws -> Answer {
         // Everything is looked at before anything is changed.
         var new: [String: Any] = [:]
-        for (k, key) in switches { if let v = try a.flag(k) { new[key] = v } }
+        for (k, key, _) in switches { if let v = try a.flag(k) { new[key] = v } }
         if let v = try a.number("strength", P.intensities) { new["intensity"] = v }
         if let v = try a.text("speed") {
             guard let p = paces.first(where: { $0.0 == v }) else { throw wrong("“speed” is slow, normal or fast.") }
             new["speed"] = p.1
         }
+        if let v = try a.text("show_on") {
+            guard Screens.Choice(rawValue: v) != nil else { throw wrong("“show_on” is \(Screens.Choice.allCases.map(\.rawValue).joined(separator: ", ")).") }
+            new[P.screensKey] = v
+        }
+        var hours = P.quietSpan
+        for (k, key, part) in [("quiet_from", "quietFrom", \Quiet.Hours.from), ("quiet_to", "quietTo", \.to)] {
+            guard let v = try a.text(k) else { continue }
+            guard let m = When(.time, v).clock else { throw wrong("“\(k)” is a time like 22:00.") }
+            hours[keyPath: part] = m; new[key] = time(m)
+        }
+        if hours.from == hours.to, new["quietFrom"] != nil || new["quietTo"] != nil { throw wrong("quiet_from and quiet_to can't be the same.") }
         if let v = try a.text("wake_effect") { new["wakeStyle"] = v == "rotate" || WakeStyle(rawValue: v) != nil ? v : "plugin:" + (try added(v, .wake)).id }
         if a.has("cards") {
             guard let c = a.all["cards"] as? [String: Any] else { throw wrong("“cards” is an object, by card.") }
@@ -407,7 +456,7 @@ import AppKit
                 new[id] = try Arguments(c).flag(k)
             }
         }
-        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "wake_effect", "cards"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
+        if let odd = a.all.keys.first(where: { k in !(switches.map(\.0) + ["strength", "speed", "show_on", "wake_effect", "cards", "quiet_from", "quiet_to"]).contains(k) }) { throw wrong("There is no setting “\(odd)”.") }
         guard !new.isEmpty else { throw wrong("Nothing to change was given.") }
         if new["livingLight"] != nil { P.defaults.removeObject(forKey: "pausedUntil") }      // for good, not for an hour
         for (k, v) in new { P.defaults.set(v, forKey: k) }
@@ -429,11 +478,15 @@ import AppKit
         return "\(name(id)): " + parts.joined(separator: ", ")
     }
 
+    private static func time(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+
     private static func settings() -> String {
         Looks.shared.reload()
-        var s = switches.map { "\($0.0): \(P.bool($0.1, true))" }
+        var s = switches.map { "\($0.0): \(P.bool($0.1, $0.2))" }
+        s += ["quiet_from: \(time(P.quietSpan.from))", "quiet_to: \(time(P.quietSpan.to))"]
+        if let end = P.quietHours?.end(at: Date()) { s.append("quiet now, until: \(clock(end))") }
         if let end = Pause.until { s.append("paused until: \(clock(end))") }
-        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("wake_effect: \(name(P.wakeStyle))")
+        s.append("strength: \(P.intensity)"); s.append("speed: \(paces.first { $0.1 == P.speed }?.0 ?? "\(P.speed)")"); s.append("show_on: \(P.showOn.rawValue)"); s.append("wake_effect: \(name(P.wakeStyle))")
         s.append("\nCards:"); s += cards.map { "- \(P.bool($0.id, true) ? "on " : "off") \(line($0.id))" }
         Rules.shared.reload()
         if !Rules.shared.all.isEmpty { s.append("\nRules:"); s += Rules.shared.all.map { "- " + line($0) } }
@@ -487,10 +540,18 @@ import AppKit
         guard let here = Bundle.main.executablePath, !here.contains("/AppTranslocation/"), !here.hasPrefix("/Volumes/") else { return home }
         return here
     }
-    /// For ~/.claude/settings.json: the signal is sent each time Claude Code finishes or needs an answer.
-    static func hook(_ name: String) -> String {
-        let run = "[{ \"hooks\": [{ \"type\": \"command\", \"command\": \"\(signalCommand(name)) || true\" }] }]"
-        return "{\n  \"hooks\": {\n    \"Stop\": \(run),\n    \"Notification\": \(run)\n  }\n}"
+    /// For ~/.claude/settings.json: one signal when Claude Code finishes, another when it waits for an answer, and what clears that.
+    /// The same for both rules; `name` is the one that is copied from. None of it can fail, and what comes often doesn't hold Claude Code up.
+    static func hook(_ name: String, waits: Bool = false) -> String {
+        let done = waits ? "claude-done" : name, waiting = waits ? name : "claude-waiting"
+        func run(_ what: String, _ matcher: String? = nil, async: Bool = false) -> String {
+            let command = "'\(program)' \(what) --project \"$CLAUDE_PROJECT_DIR\" || true".replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            return "[{ \(matcher.map { "\"matcher\": \"\($0)\", " } ?? "")\"hooks\": [{ \"type\": \"command\", \"command\": \"\(command)\", \(async ? "\"async\": true" : "\"timeout\": 5") }] }]"
+        }
+        let clear = "--clear \(waiting)"
+        let all = [("Stop", run("--signal \(done) \(clear)")), ("Notification", run("--signal \(waiting)", "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input", async: true)),
+                   ("UserPromptSubmit", run(clear, async: true)), ("PostToolBatch", run(clear, async: true)), ("Interrupt", run(clear)), ("SessionEnd", run(clear))]
+        return "{\n  \"hooks\": {\n" + all.map { "    \"\($0.0)\": \($0.1)" }.joined(separator: ",\n") + "\n  }\n}"
     }
     static var claudeCode: String { "claude mcp add --scope user glow -- '\(program)' --mcp" }
     static var config: String { "{\n  \"mcpServers\": {\n    \"glow\": {\n      \"command\": \"\(program)\",\n      \"args\": [\"--mcp\"]\n    }\n  }\n}" }

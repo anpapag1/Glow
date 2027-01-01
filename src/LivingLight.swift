@@ -647,6 +647,13 @@ enum LightScore {
     /// Whether what a card is about comes in by a port.
     static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key, Effect.timer.id].contains(id) }
 
+    /// How fast it plays. Added effects have been checked for flashes up to a speed, and never go faster, in a preview either.
+    static func pace(_ r: Reaction, _ speed: Double) -> Double {
+        let all = P.speed * speed
+        if case .custom = r { return min(all, Inspector.fastest) }
+        return all
+    }
+
     /// When the light reaches the island and the battery should appear.
     static let arrival = 0.5
 
@@ -792,6 +799,8 @@ final class LivingLight: NSObject {
     static let lock = LivingLight()
     /// Draws on another screen, in step with `shared`.
     static let far = LivingLight()
+    /// Copies of what `shared` plays, one for each further screen. They are made when it starts and go when it ends.
+    private(set) static var beside: [LivingLight] = []
 
     private var space: LockSpace?
     private var waiting: DispatchWorkItem?
@@ -804,9 +813,12 @@ final class LivingLight: NSObject {
     private var renderer: LightRenderer?
     private var preparing = false
     private var panel: LightPanel?
+    private var screen: NSScreen?                              // the one the panel is on
     private var strips: [CAMetalLayer] = []
     private var link: CADisplayLink?
-    private var started: CFTimeInterval?
+    /// When it began. Lights that play together share one, so that they stay in step whatever each screen's refresh rate.
+    final class Start { var at: CFTimeInterval? }
+    private var start = Start()
     private var reaction: LightScore.Reaction?
     private var base = LightUniforms()
     private(set) var coveredAt: Date?
@@ -838,6 +850,7 @@ final class LivingLight: NSObject {
     func powerChanged(plugged: Bool, showBattery: @escaping @MainActor () -> Void) {
         let already = Self.lock.dim          // the charger moved again while the last light was on black
         Self.lock.cancelWait()
+        if plugged { remember("livingLightPower") }
         if !plugged, !P.outLight { Self.lock.finish(); showBattery(); return }
         if let c = IslandController.shared {
             let locked = LockCards.isLocked
@@ -846,13 +859,13 @@ final class LivingLight: NSObject {
             let asleep = c.displayAsleep
             let dark = already || (P.livingLightDark && (asleep || Self.lock.litByCharger))
             if locked || dark || asleep {
-                if P.livingLightLocked, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
+                if P.livingLightLocked, Busy.shared.answer(.passing) == .play, dark || !asleep, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
                 else { Self.lock.finish() }                      // never leave the black up
                 if !locked { showBattery() }
                 return
             }
         }
-        guard P.livingLightPower, let c = IslandController.shared, !c.quietForLight, coveredAt == nil else { showBattery(); return }
+        guard P.livingLightPower, !Screens.quiet(), coveredAt == nil else { showBattery(); return }
         if reaction?.isWake == true {                      // let the desktop come back first
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 MainActor.assumeIsolated { if SystemModel.shared.plugged == plugged { self.powerChanged(plugged: plugged, showBattery: showBattery) } }
@@ -899,10 +912,10 @@ final class LivingLight: NSObject {
     func screenLit() { litAt = Date() }
 
     /// Docks and adapters drop out in sleep and come back after it, which isn't someone plugging them in.
-    func justWoke(_ seconds: Double) -> Bool { Date().timeIntervalSince(litAt) < seconds }
+    func justWoke(_ seconds: Double) -> Bool { litAt.isWithin(seconds) }
 
     /// The screen came on a moment ago and nobody touched the Mac.
-    private var litByCharger: Bool { Date().timeIntervalSince(litAt) < 1.5 && !Self.touched(since: litAt.addingTimeInterval(-1)) }
+    private var litByCharger: Bool { litAt.isWithin(1.5) && !Self.touched(since: litAt.addingTimeInterval(-1)) }
 
     static func touched(since: Date) -> Bool {
         let kinds: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown, .flagsChanged]
@@ -963,7 +976,7 @@ final class LivingLight: NSObject {
 
     /// A wireless device just linked. Stays quiet if anything else is on screen.
     func connected() {
-        guard P.livingLight, P.bool("pairLight", true), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return }
+        guard P.livingLight, P.bool("pairLight", true), !Screens.quiet(), coveredAt == nil, isIdle else { return }
         show("pairLight", .pair)
     }
 
@@ -987,14 +1000,31 @@ final class LivingLight: NSObject {
         }
     }
 
-    /// Plays what a card has been set to. `own` is its own effect.
+    /// While Glow is quiet nothing asks for the side, but pulling the cable out later has to come from the right one.
+    private func remember(_ id: String) { if Busy.shared.answer(.passing) != .play { _ = side(for: id, out: false) } }
+
+    /// Plays what a card has been set to. `own` is its own effect; `tones` go before the colours it has.
     @discardableResult
-    func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil) -> Bool {
-        let s = Shown.of(id, own, out: out)
+    func show(_ id: String, _ own: LightScore.Reaction, out: Bool = false, seam: Seam? = nil, side known: Float? = nil, tones: [Tone]? = nil) -> Bool {
+        var s = Shown.of(id, own, out: out)
+        if let tones { s.look.colours = tones }
         var from = known ?? side(for: id, out: out)
         if id == Displays.key { from = seam.map { s in s.x <= 0 ? 0 : s.x >= (IslandController.shared?.lightScreen?.frame.width ?? 0) ? 1 : 2 } ?? 1 }
-        // Without a cable, a card's own effect has always been drawn for side 0.
-        return note(id, play(s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, seam: seam))
+        let start = Start()
+        func play(_ light: LivingLight, on screen: NSScreen?) -> Bool {
+            let away = screen.map { !Screens.isOwn($0) } ?? false, from = screen.map { Screens.side(from, on: $0) } ?? from
+            // Without a cable, a card's own effect has always been drawn for side 0.
+            return light.play(away && s.reaction == own ? own.withoutPorts : s.reaction, look: s.look, side: s.reaction == own && !LightScore.hasCable(id) ? 0 : from, from: from, on: screen, seam: seam, start: start)
+        }
+        // The lock screen, and a display that comes or goes, are about the Mac's own screen whatever has been chosen.
+        let screens = self === Self.shared && id != Displays.key ? Screens.now() : []
+        guard play(self, on: screens.first) else { return false }
+        for screen in screens.dropFirst() {
+            let light = LivingLight()
+            light.renderer = renderer
+            if play(light, on: screen) { Self.beside.append(light) }
+        }
+        return note(id, true)
     }
 
     /// Where the network cable is; kept so that pulling it out plays from the same side.
@@ -1009,17 +1039,23 @@ final class LivingLight: NSObject {
             // A hub brings several devices at once: don't start over for each, only for something more telling.
             replacing = leaving == out ? kind.rawValue > current.rawValue : current != .network || kind == .network
         }
-        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil || replacing else { return }
+        if !out { remember(Effect.key(kind)) }
+        guard P.livingLight, P.bool(Effect.key(kind), true), !out || P.outLight, !Self.lock.justWoke(4), !Screens.quiet(), coveredAt == nil, isIdle || replacing else { return }
         if let side { usbSide = side }
         if show(Effect.key(kind), .usb(kind: kind, out: out), out: out), !Self.gentle { cableShown = (kind, out) }
     }
 
+    /// On, and some seconds after waking up.
+    var isReady: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil }
+
     /// Whether a rule may play now, leaving aside what is on screen.
-    var hearsRules: Bool { P.livingLight && !Self.lock.justWoke(4) && coveredAt == nil && IslandController.shared?.quietForLight == false }
+    func hears(_ who: Quiet.Asker) -> Bool { isReady && !Screens.quiet(for: who) }
+    /// The same for anything that isn't a rule.
+    var hearsRules: Bool { hears(.passing) }
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
-    func play(_ r: Rule, side: Float) -> Bool {
-        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, r.effect.into, side: side)
+    func play(_ r: Rule, side: Float, tones: [Tone]? = nil) -> Bool {
+        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, r.effect.into, side: side, tones: tones)
     }
 
     /// Where the USB-C charger is.
@@ -1027,8 +1063,10 @@ final class LivingLight: NSObject {
 
     /// The battery is low or full. False if it can't be seen now and is worth another try.
     func battery(_ n: BatteryNews) -> Bool {
-        guard P.livingLight, P.bool(n.key, true) else { return true }
-        guard let c = IslandController.shared, !c.quietForLight, coveredAt == nil, panel == nil else { return false }
+        // In the quiet hours it counts as shown, even on a locked Mac, or it would come in the morning.
+        let may = Busy.shared.answer(n == .full ? .lasting : .warning)
+        guard P.livingLight, P.bool(n.key, true), may != .drop else { return true }
+        guard may == .play, !Screens.hidden, coveredAt == nil, isIdle else { return false }
         guard n == .full, let port = ChargePort.current() else { return show(n.key, .battery(n)) }
         if case .usbC(let side) = port { chargeSide = side }
         return show(n.key, .charged(magSafe: port == .magSafe))
@@ -1070,7 +1108,9 @@ final class LivingLight: NSObject {
         guard let panel else { return }
         if coveredAt != nil {
             if let screen = IslandController.shared?.lightScreen { panel.setFrame(screen.frame, display: true) } else { finish() }
-        } else if !NSScreen.screens.contains(where: { $0.frame == panel.frame }) { finish() }
+        } else if let screen, !Screens.connected.contains(where: { IslandController.displayID($0) == IslandController.displayID(screen) && $0.frame == panel.frame }) {
+            leave()                                         // the other screens play on
+        }
     }
 
     /// The veil must never outlive the lock screen, even if macOS skips a notification.
@@ -1132,11 +1172,11 @@ final class LivingLight: NSObject {
     }
 
     @discardableResult
-    func play(_ asked: LightScore.Reaction, look: Look = Look(), side: Float = 0, from: Float? = nil, on other: NSScreen? = nil, seam: Seam? = nil) -> Bool {
+    func play(_ asked: LightScore.Reaction, look: Look = Look(), side: Float = 0, from: Float? = nil, on other: NSScreen? = nil, seam: Seam? = nil, start: Start = Start()) -> Bool {
         guard let renderer else { Self.shared.prepare(); return false }
         guard let c = IslandController.shared, let screen = other ?? c.lightScreen else { finish(); return false }
         let r = Self.gentle ? asked.still : asked
-        if self === Self.shared { Self.far.finish() }      // half an effect on the other screen makes no sense
+        if self === Self.shared { for light in [Self.far] + Self.beside { light.finish() } }      // half an effect on the other screen makes no sense
         let size = screen.frame.size
         let reuse = r.isWake || dim ? panel : nil          // keep the cover up until the first frame is ready
         if reuse == nil { finish() } else { stopDrawing() }
@@ -1146,7 +1186,7 @@ final class LivingLight: NSObject {
 
         // An idle menu bar app gets napped by macOS, which could hold back the first frames.
         awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Living light")
-        let pill = c.lightPill
+        let pill = c.pill(on: screen)
         base = LightUniforms()
         base.W = Float(size.width); base.H = Float(size.height)
         base.side = side; base.from = from ?? side
@@ -1178,14 +1218,17 @@ final class LivingLight: NSObject {
         }
         CATransaction.commit()
 
-        reaction = r; started = nil; frames = 0; slowFrames = 0
-        pace = P.speed * (Self.gentle ? 1 : look.speed)
-        if case .custom = r { pace = min(pace, Inspector.fastest) }
+        reaction = r; self.start = start; frames = 0; slowFrames = 0
+        pace = LightScore.pace(r, Self.gentle ? 1 : look.speed)
         noHalo = r.isWake && c.fullscreenForLight
         if self === Self.lock, LockCards.isLocked {
             guard raise(p) else { finish(); return false }
         } else {
+            #if TOOLS
+            if Screens.pretend == nil { p.orderFrontRegardless() }          // nothing to put it on
+            #else
             p.orderFrontRegardless()
+            #endif
         }
         // The screen's own link keeps going for a window that isn't on an ordinary desktop.
         let dl = screen.displayLink(target: self, selector: #selector(tick(_:)))
@@ -1203,13 +1246,13 @@ final class LivingLight: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         guard let r = reaction, let renderer else { finish(); return }
         let now = link.targetTimestamp
-        let begin = started ?? now
-        started = begin
-        let t = (now - begin) * pace
+        let begin = start.at ?? now
+        start.at = begin
+        let t = max(now - begin, 0) * pace
         guard t < LightScore.duration(r) else { complete(); return }
         if t >= LightScore.arrival, let arrived = onArrival { onArrival = nil; arrived() }
         // Follow the island as it opens, so the glow keeps to its edge.
-        if let pill = IslandController.shared?.lightPill {
+        if let pill = screen.flatMap({ IslandController.shared?.pill(on: $0) }) {
             base.pillW += (Float(pill.width) - base.pillW) * 0.2
             base.pillH += (Float(pill.height) - base.pillH) * 0.2
         }
@@ -1240,7 +1283,11 @@ final class LivingLight: NSObject {
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard self.run == mine, self.reaction != nil else { return }
                 self.slowFrames += failed ? 5 : 1
-                if self.slowFrames >= 5 { self.complete(); Plugins.shared.heldUp(p) }
+                if self.slowFrames >= 5 {
+                    // On every screen at once, so that it counts as one time.
+                    (Self.beside.contains { $0 === self } ? Self.shared : self).complete()
+                    Plugins.shared.heldUp(p)
+                }
             } }
         }
     }
@@ -1263,9 +1310,17 @@ final class LivingLight: NSObject {
         p.setAccessibilityElement(false)
         p.contentView?.wantsLayer = true
         p.setFrame(screen.frame, display: false)
-        panel = p
+        panel = p; self.screen = screen
         return p
     }
+
+    #if TOOLS
+    /// Where it is drawing, and what the shader is told about that screen.
+    var drawing: (frame: CGRect, told: LightUniforms, sharp: CGFloat, reaction: LightScore.Reaction)? {
+        guard let panel, let reaction else { return nil }
+        return (panel.frame, base, strips.first?.contentsScale ?? 0, reaction)
+    }
+    #endif
 
     private func stopDrawing() {
         link?.invalidate(); link = nil
@@ -1277,15 +1332,26 @@ final class LivingLight: NSObject {
         reaction = nil; cableShown = nil
     }
 
-    /// Takes everything down. Nothing of this is left running.
+    /// Takes everything down, on every screen. Nothing of this is left running.
     func finish() {
+        if self === Self.shared { for light in Self.beside { light.leave() } }
+        leave()
+    }
+
+    /// Takes down this window only.
+    private func leave() {
         stopDrawing()
         cancelWait(); dim = false
         coveredAt = nil
-        panel?.orderOut(nil); panel = nil
+        panel?.orderOut(nil); panel = nil; screen = nil
         space?.hide()
+        Self.beside.removeAll { $0 === self }
     }
 
-    var isIdle: Bool { panel == nil && link == nil && strips.isEmpty }
+    var isIdle: Bool { panel == nil && link == nil && strips.isEmpty && (self !== Self.shared || Self.beside.isEmpty) }
 }
 
+extension Date {
+    /// Less than that many seconds ago. Something from the future isn't recent: the clock has been set back since.
+    func isWithin(_ seconds: Double, of now: Date = Date()) -> Bool { (0..<seconds).contains(now.timeIntervalSince(self)) }
+}

@@ -144,7 +144,7 @@ private struct Moving: NSViewRepresentable {
         @objc private func tick() {
             let stage = PreviewStage.shared, now = CACurrentMediaTime()
             guard let device = stage.device, let layer = layer as? CAMetalLayer else { return }
-            let time = (now - began) * P.speed * look.speed, moment = effect.moment(at: time)
+            let time = (now - began) * LightScore.pace(effect.into, look.speed), moment = effect.moment(at: time)
             if let sent {                                                // one at a time, and never wait for it here
                 if now - sent > 1 { self.sent = nil; turn += 1; stage.recover(moment?.0 ?? effect.into) }
                 return
