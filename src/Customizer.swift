@@ -184,6 +184,10 @@ struct EffectsPage: View {
     @ObservedObject private var importer = Importer.shared
     @State private var aimed = false
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 2)
+    /// What the effects that come with Glow say about themselves. Their own files have one language, as everyone's do.
+    private static let greek = ["glow.blinds": "Οι γρίλιες γυρίζουν από πάνω ως κάτω και μπαίνει το πρωί", "glow.curtain": "Το σκοτάδι ανοίγει από την εγκοπή προς τις δύο πλευρές",
+                                "glow.fireflies": "Μικρά φώτα που ανεβαίνουν από την άκρη και σβήνουν", "glow.frost": "Νιφάδες από φως που μεγαλώνουν στην άκρη και λιώνουν",
+                                "glow.meadow": "Φύλλα από φως που ξεπετάγονται και γέρνουν στον άνεμο", "glow.tide": "Ένα αργό κύμα που έρχεται από το καλώδιο"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -223,7 +227,7 @@ struct EffectsPage: View {
                 Panel {
                     ForEach(Array(offers.enumerated()), id: \.element.url) { i, o in
                         if i > 0 { PanelLine() }
-                        OfferRow(title: o.m.name, note: o.m.about ?? "", full: importer.busy) { Importer.shared.add(o.url) }
+                        OfferRow(title: o.m.name, note: Self.greek[o.m.id].map { t($0, o.m.about ?? "") } ?? o.m.about ?? "", full: importer.busy) { Importer.shared.add(o.url) }
                     }
                 }
             }

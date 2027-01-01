@@ -112,7 +112,7 @@ private struct GeneralPage: View {
         VStack(spacing: 14) {
             Panel {
                 EffectPreview(effect: Effect.connections[1], playing: true)
-                    .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(width: 220).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                 PanelLine()
                 PalettePicker()
@@ -129,16 +129,16 @@ private struct GeneralPage: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
+            HStack {
+                Spacer()
+                Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
+                    .controlSize(.small).disabled(intensity == 1 && speed == 1)
+            }
             Panel {
                 SwitchRow(title: t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), note: t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), on: $out)
                 PanelLine()
                 ScreensRow()
                 LoginRow()
-            }
-            HStack {
-                Spacer()
-                Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
-                    .controlSize(.small).disabled(intensity == 1 && speed == 1)
             }
         }
     }
