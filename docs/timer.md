@@ -13,7 +13,7 @@ last fifth. A switch hides the line and leaves only the effect at the end.
 ## Focus rounds
 
 **Timer › Focus rounds** runs work and breaks in turn: 25 minutes of work, 5 of break, and after four rounds a break of 15. The lengths and the
-number of rounds are in **Settings › Timer**.
+number of rounds are in **Settings › Timer & progress**.
 
 A break and the return to work are hard to mix up. When a **break** begins, a wide green light wells up slowly from the bottom of the screen,
 and the line is green until it's over. When **work** begins, two thin blue lights run quickly up to the notch, and the line is blue. Each has a
@@ -33,7 +33,8 @@ break the rounds stop by themselves, with the timer's own effect, unless you've 
 - **While Glow is paused** a round of work can end and its break can pass, but no new round begins.
 - **After an hour of waiting** the rounds are over, and nothing plays. Yesterday's rounds don't go on in the morning.
 - **If you change the lengths while they run,** the part you're in keeps its own, and the new ones hold from the next.
-- **Rules that play every so often,** such as a reminder to take a break, say nothing during a break of the rounds and count from its end.
+- **Rules that play every so often,** such as a reminder to take a break, say nothing during a break of the rounds or in the last minute before it, and count
+  from its end.
 
 There is one timer at a time: starting a plain one ends the rounds, and the other way round.
 
@@ -43,7 +44,7 @@ you touch it, for an hour at most and only while the screen can be seen. It lear
 ## When you don't see it
 
 - **In full screen, while the Mac is locked, or while Glow is paused** the line goes away and the timer goes on. If you've turned off
-  *Pause in full screen*, the line stays there as well.
+  *Quiet in full screen*, the line stays there as well.
 - **In a call, and in the quiet hours**, the timer goes on as always: you asked for it.
 - **If the time runs out then, or while the Mac sleeps,** the effect plays once when you're back, as long as that's within 10 minutes. After that
   it's old news and nothing plays.

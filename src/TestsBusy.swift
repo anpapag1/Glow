@@ -85,7 +85,14 @@ extension Tests {
         check(counted && Breaks.shared.isStale, "breaks aren't counted, or a pause goes unnoticed")
         Breaks.shared.listen()
         check(!Breaks.shared.isCounting && !Breaks.shared.isStale, "breaks are counted while Glow is paused")
-        P.defaults.removeObject(forKey: "livingLight"); rules.remove("rest"); Breaks.shared.listen()
+        usleep(200_000)
+        P.defaults.removeObject(forKey: "livingLight"); Breaks.shared.listen()
+        check(Breaks.shared.nextIn.map { abs($0 - 3000) < 0.1 } == true, "after a pause breaks count from somewhere before its end: \(Breaks.shared.nextIn ?? 0)")
+        // One that a call held back has nothing to say once a break of the rounds is on.
+        Breaks.shared.resting = true
+        rules.playLate(rules.rule("rest")!, hue: nil)
+        check(LivingLight.shared.isIdle && Breaks.shared.offer == nil, "a reminder from before plays in the break of a round")
+        Breaks.shared.resting = false; rules.remove("rest"); Breaks.shared.listen()
 
         // In a call: a signal waits, an app opening doesn't matter, a full battery is offered again.
         try! rules.set(Rule(id: "sig", name: "", when: When(.signal, "done"))); try! rules.set(Rule(id: "app", name: "", when: When(.app, "a.b")))

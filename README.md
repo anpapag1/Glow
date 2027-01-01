@@ -61,9 +61,9 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. There are exceptions: a timer that runs, rules about Caps Lock, breaks and free space if you make them, and a look every 15
-minutes at the battery of an Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it uses about 0.02% of the
-processor and 16 MB of memory.
+happened. There are exceptions: a timer that runs, a job that shows its progress, rules about Caps Lock, breaks and free space if you make
+them, and a look every 15 minutes at the battery of an Apple mouse, keyboard or trackpad while one is connected. At rest on my MacBook it
+uses about 0.02% of the processor and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
 same code that draws on your screen.

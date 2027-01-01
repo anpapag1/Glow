@@ -77,8 +77,9 @@ struct BreakCount {
 
     private func due(_ t: Turn) -> Double { snoozed?.id == t.id ? snoozed!.until : (from[t.id] ?? woke) + t.step }
 
-    /// Looks for the person if some rule cares, then says which rules are due: play the first that can.
-    mutating func check(at now: Double, _ reading: () -> Reading) -> [String] {
+    /// Looks for the person if some rule cares, then says which rules are due: play the first that can. With a round's break only
+    /// moments away none of them has anything to add: the light of that break says it, and they all start again after it.
+    mutating func check(at now: Double, breakNear: Bool = false, _ reading: () -> Reading) -> [String] {
         if resting { return [] }
         if watches { look(reading(), at: now) }
         var all: [String] = []
@@ -91,7 +92,7 @@ struct BreakCount {
             if asked { snoozed = nil }
             if !late { all.insert(t.id, at: asked ? 0 : all.count) }
         }
-        return all
+        return breakNear ? [] : all
     }
 
     var nextDue: Double? { resting ? nil : turns.map(due).min() }
@@ -123,9 +124,13 @@ struct BreakCount {
     var isStale: Bool { paused == P.livingLight }
     private var paused = false
     var isCounting: Bool { timer != nil }
+    #if TOOLS
+    var nextIn: Double? { count.nextDue.map { $0 - Self.now } }
+    #endif
 
     /// Call it again when the rules change, or all effects go off or on. While they're off nothing is counted, and it starts from the beginning.
     func listen() {
+        if paused, P.livingLight { count.wake(at: Self.now) }
         paused = !P.livingLight
         count.follow(Rules.shared.all.compactMap { r in
             guard !paused, r.on, r.when.kind == .every, let n = Int(r.when.value), n > 0 else { return nil }
@@ -161,7 +166,7 @@ struct BreakCount {
     }
 
     private func check() {
-        for id in count.check(at: Self.now, Self.reading) {
+        for id in count.check(at: Self.now, breakNear: Timekeeper.shared.breakIsNear, Self.reading) {
             if let r = Rules.shared.rule(id), Rules.shared.happened(.every, r.when.value, only: id) { break }
         }
         plan()

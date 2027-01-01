@@ -232,7 +232,7 @@ waits for it.
 
 
 
-If something else is on screen, a rule waits up to three seconds for its turn, and the same rule rests for five seconds after it plays; one
+If something else is on screen, a rule waits up to four seconds for its turn, and the same rule rests for five seconds after it plays; one
 for a device or a language doesn't rest. The
 ones that answer you at once, shortcuts, an app's window and the app in front, don't wait, and rest for one second.
 

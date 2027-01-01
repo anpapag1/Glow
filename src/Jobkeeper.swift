@@ -61,9 +61,13 @@ extension P {
         // Like the timer's, it is on the Mac's own screen, and calls and the quiet hours leave it alone: it is faint, and still.
         if c.hiddenForLight { line.hide(); plan(5, tolerance: 1.5); return }        // not every film tells macOS when it is over
         guard line.isShown || LivingLight.shared.isIdle else { plan(0.5, tolerance: 0.2); return }       // it comes when the other effect has gone
-        line.show(on: screen, what, tone: Self.tone(what), gain: P.intensity * Looks.shared[Effect.progress.id].strength, lift: Timekeeper.shared.line.isShown ? ProgressLine.lift : 0)
+        line.show(on: screen, what, tone: Self.tone(what), gain: P.intensity * Looks.shared[Effect.progress.id].strength, lift: Self.lift)
         plan(30, tolerance: 10)                         // nor when it begins, and a job may have nothing to say for a while
     }
+
+    /// Out of the way of the timer's line for as long as there is a timer, and not only while that line is seen: it goes away for every
+    /// effect, and this one would move down and up again.
+    static var lift: Double { P.timerLine && Timekeeper.shared.left != nil ? ProgressLine.lift : 0 }
 
     /// The effect at the end keeps to what a signal does: after the call, and not in the quiet hours.
     private func tell(_ well: Bool) {

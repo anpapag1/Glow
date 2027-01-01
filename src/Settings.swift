@@ -182,7 +182,7 @@ private struct ScreensRow: View {
 
     private var note: String {
         choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
-            : t("Για συνδέσεις, μπαταρία, κανόνες και όταν τελειώνει ένας χρονοδιακόπτης ή μια δουλειά", "For connections, battery, rules and when a timer or a job ends")
+            : t("Για συνδέσεις, μπαταρία, κανόνες, χρόνο και πρόοδο", "For connections, battery, rules, the timer and progress")
     }
 }
 

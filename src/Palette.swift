@@ -108,8 +108,8 @@ struct PalettePicker: View {
             }
             Text(still ? t("Η απαλή λάμψη της «Μείωσης κίνησης» κρατά τα δικά της: ψυχρή όταν κάτι μπαίνει, θερμή όταν βγαίνει.",
                            "The soft glow of Reduce Motion keeps its own colours: cool when something goes in, warm when it comes out.")
-                       : t("Ό,τι λέει κάτι με το χρώμα του το κρατά: τα νέα της μπαταρίας, οι γύροι συγκέντρωσης και ο φορτιστής που βγαίνει. Το ίδιο και όσα έβαψες εσύ.",
-                           "Light that says something by its colour keeps it: news of the battery, focus rounds, and the charger coming out. So does whatever you've coloured yourself."))
+                       : t("Ό,τι λέει κάτι με το χρώμα του το κρατά: τα νέα της μπαταρίας, οι γύροι συγκέντρωσης, μια δουλειά που απέτυχε και ο φορτιστής που βγαίνει. Το ίδιο και όσα έβαψες εσύ.",
+                           "Light that says something by its colour keeps it: news of the battery, focus rounds, a job that failed, and the charger coming out. So does whatever you've coloured yourself."))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 12)

@@ -33,6 +33,8 @@ extension P {
     }
 
     var rounds: Rounds? { now?.rounds }
+    /// A break of the rounds begins within a minute, or as soon as it can be seen.
+    var breakIsNear: Bool { rounds?.part == .work && (rest ?? 0) < 60 }
 
     func obey(_ o: Countdown.Order) {
         if o == .rounds { begin(Rounds()); return }
