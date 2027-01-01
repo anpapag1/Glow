@@ -530,7 +530,7 @@ final class LightRenderer: @unchecked Sendable {
       for(int i=0;i<2;i++){ float k=saturate((t-0.55*float(i))/1.25), back=(S+300.0)*k*(2.0-k)-off, in_=smoothstep(-70.0,50.0,back)*step(0.001,k);
         on=max(on,in_); lead+=in_*exp(-max(back,0.0)/300.0)*(i==0?1.0:0.8); }
       float3 L=tone*(exp(-d/2.6)*(0.30+0.50*lead)+exp(-d/15.0)*(0.10+0.28*lead)+exp(-d/38.0)*0.12*lead)*on;
-      float e=box(q,float2(u.pillW,u.pillH)*0.5,u.pillR), r=max(e,0.0), beat=0.0;                // and nothing inside it, for a screen without a notch
+      float e=BARE?length(float2(q.x*0.18,q.y)):box(q,float2(u.pillW,u.pillH)*0.5,u.pillR), r=max(e,0.0), beat=0.0;                // and nothing inside it, for a screen without a notch
       for(int i=0;i<2;i++){ float a=t-0.55*float(i); beat+=smoothstep(0.0,0.14,a)*(1.0-smoothstep(0.14,1.0,a)); }
       L+=warm*(exp(-r/12.0)*0.45+exp(-r/34.0)*0.22)*exp(min(e,0.0)/4.0)*beat;
       return L*smoothstep(108.0,55.0,d)*(1.0-smoothstep(1.55,2.6,t)); }

@@ -1,7 +1,7 @@
 #if TOOLS
 // For checking Glow by hand; not in the app itself. None of these draws on the screen.
 //   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding (needs an empty GLOW_EFFECTS)
-//   --render <folder>  four moments of every effect, as pictures
+//   --render <folder>  four moments of every effect, as pictures; with -notch NO as on a screen without one
 //   --screens <folder> a few effects on made-up displays beside a Mac, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
@@ -146,6 +146,7 @@ import Metal
     u.gain = 1; u.scale = Float(scale); u.side = side; u.from = side
     u.W = Float(size.width); u.H = Float(size.height)
     u.pillX = u.W / 2; u.pillW = 185; u.pillH = Float(pill?.height ?? 32); u.pillR = 10
+    u.notch = P.bool("notch", true) ? 1 : 0
     let s = Seam.right(of: size); u.seamX = Float(s.x); u.seamY = Float(s.y); u.seamL = Float(s.half)
     LightScore.apply(r, at: t, to: &u)
     renderer.encode(u, into: tex, b); b.commit(); b.waitUntilCompleted()
