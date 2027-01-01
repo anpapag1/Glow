@@ -8,7 +8,7 @@ import Foundation
     nonisolated static let ending = "glowsettings"
     /// Goes up only when an older Glow would get a file wrong. New settings and new kinds of rules don't need it: they are skipped.
     static let format = 1
-    static let mostBytes = 16_000_000, mostEffects = 100, mostLooks = 500
+    static let mostBytes = 16_000_000, mostEffects = 100, mostLooks = 500, mostSettings = 200, mostControls = 100
 
     // MARK: what goes in
 
@@ -148,7 +148,7 @@ import Foundation
         var c = Contents()
         c.skippedOther += all.keys.filter { !["format", "glow", "settings", "looks", "rules", "effects"].contains($0) }.count
 
-        for (key, v) in try part("settings", [String: Any](), \.count) {
+        for (key, v) in try part("settings", [String: Any](), most: mostSettings, \.count) {
             switch kind(key) {
             case .flag: guard let n = v as? NSNumber, isFlag(n) else { throw damaged(key) }; c.settings[key] = .flag(n.boolValue)
             case .number(let range): guard let n = number(v) else { throw damaged(key) }; c.settings[key] = .number(n.kept(in: range))
@@ -165,7 +165,7 @@ import Foundation
             guard var r = decode(Rule.self, given) else { throw damaged("rules") }
             guard r.when.problem == nil else { c.skippedRules += 1; without.insert("rule:" + id); continue }
             c.skippedOther += unknown(given, r) + unknown(when, r.when)
-            r.name = line(r.name, 60); r.when.label = r.when.label.map { line($0, 200) }
+            r.name = line(r.name, 60); r.when.value = line(r.when.value, 200); r.when.label = r.when.label.map { line($0, 200) }
             if !r.when.kind.takesValue { r.when.value = "" }
             if !r.when.hasEnd { r.when.ends = false }
             if r.when.kind != .every { r.when.afterAway = false }
@@ -193,7 +193,7 @@ import Foundation
             look.colours = look.colours.map { Tone($0.r.kept(in: 0...1), $0.g.kept(in: 0...1), $0.b.kept(in: 0...1)) }
             if let pick = look.effect, Effect.card(pick) == nil, !isPlugin(pick) { look.effect = nil; c.skippedOther += 1 }
             // A slider has one number and a colour three; what they may be is up to the effect, each time it plays.
-            let sound = look.controls.filter { isID($0.key) && $0.value.count <= 8 && $0.value.allSatisfy { fits($0.key, "[a-zA-Z][a-zA-Z0-9]{0,30}") && [1, 3].contains($0.value.count) } }
+            let sound = look.controls.count > mostControls ? [:] : look.controls.filter { isID($0.key) && $0.value.count <= 8 && $0.value.allSatisfy { fits($0.key, "[a-zA-Z][a-zA-Z0-9]{0,30}") && [1, 3].contains($0.value.count) } }
             c.skippedOther += look.controls.count - sound.count
             look.controls = sound
             if look != Look() { c.looks[key] = look }

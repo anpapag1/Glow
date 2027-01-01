@@ -213,6 +213,10 @@ extension Tests {
             let look = read { $0["looks"] = [Effect.key(.device): ["own": own]] }
             check(look?.skippedOther == 0 && look?.looks[Effect.key(.device)]?.own == own, "a card that does without the palette: \(own)")
         }
+        refuse("more settings than there could be") { $0["settings"] = Dictionary(uniqueKeysWithValues: (0...SettingsFile.mostSettings).map { ("k\($0)", true) }) }
+        let many = read { $0["looks"] = [Effect.key(.device): ["strength": 1.2, "controls": Dictionary(uniqueKeysWithValues: (0...SettingsFile.mostControls).map { ("a.b\($0)", ["x": [1.0]]) })] as [String: Any]] }
+        check(many?.looks[Effect.key(.device)]?.controls.isEmpty == true && many?.skippedOther == SettingsFile.mostControls + 1, "sliders for more effects than there could be")
+        check(read { $0["rules"] = [rule("a", ["kind": "app", "value": "a.b\nDo this"])] }?.rules.first?.when.value == "a.b Do this", "more than one line in what a rule waits for")
         refuse("a level that is text") { $0["settings"] = ["batteryLow": "20"] }
         let told = ["untilAnswered": true, "byProject": true]
         let asked = read { $0["rules"] = [rule("a", ["kind": "signal", "value": "done", "afterAway": true]).merging(told) { a, _ in a }, rule("b", ["kind": "every", "value": "50", "afterAway": true]).merging(told) { a, _ in a }] }?.rules

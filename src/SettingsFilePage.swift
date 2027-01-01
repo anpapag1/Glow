@@ -97,9 +97,12 @@ import UniformTypeIdentifiers
                 switch result {
                 case .success(let level): self.question!.levels[e.id] = level
                 case .failure(let p):
-                    self.question!.contents.effects.removeAll { $0.id == e.id }
-                    self.question!.contents.refused.append("\(e.name): \(p.text)")
+                    // One that hangs the graphics card is enough: the ones after it aren't tried.
+                    let out = p == Inspector.hung ? Array(waiting[i...]) : [e]
+                    self.question!.contents.effects.removeAll { x in out.contains { $0.id == x.id } }
+                    self.question!.contents.refused += out.map { $0.id == e.id ? "\(e.name): \(p.text)" : "\($0.name): " + t("δεν ελέγχθηκε.", "it wasn't checked.") }
                     self.question!.again = true
+                    if out.count > 1 { self.look(waiting, waiting.count, mine); return }
                 }
                 self.look(waiting, i + 1, mine)
             } }
@@ -192,7 +195,7 @@ struct SettingsFileQuestion: View {
             Panel {
                 row(t("Κανόνες", "Rules"), c.rules.count, c.rules.map { $0.effect.title })
                 PanelLine()
-                row(t("Αλλαγμένα εφέ", "Customised effects"), c.looks.count, c.looks.keys.sorted().compactMap(title))
+                row(t("Προσαρμοσμένα εφέ", "Customised effects"), c.looks.count, c.looks.keys.sorted().compactMap(title))
                 PanelLine()
                 row(t("Πρόσθετα εφέ", "Added effects"), c.effects.count, c.effects.map(\.name))
             }
@@ -202,12 +205,15 @@ struct SettingsFileQuestion: View {
                 let names = Self.some(question.other.map(\.name), 6)
                 note(t("Διαφέρουν από αυτά που έχεις, και τα δικά σου θα πάνε στον Κάδο: \(names)", "Not the same as the ones you have, which will go to the Bin: \(names)"))
             }
+            // A rule's name says nothing about the keys it waits for, so they're all here.
+            let keys = c.rules.filter { $0.on && $0.when.kind == .shortcut }.map { Shortcut($0.when.value)?.text ?? $0.when.value }
+            if !keys.isEmpty { note(t("Πλήκτρα που θα ξεκινούν κανόνες, σε όποια εφαρμογή κι αν είσαι: \(keys.joined(separator: ", "))", "Keys that will set off rules, whatever app you're in: \(keys.joined(separator: ", "))")) }
             if c.skippedRules + c.skippedOther > 0 {
                 note(t("Μένουν έξω, γιατί αυτό το Glow δεν τα ξέρει: κανόνες \(c.skippedRules), άλλα \(c.skippedOther). Ίσως θέλουν νεότερη έκδοση.",
                        "Left out, because this Glow doesn't know them: rules \(c.skippedRules), other things \(c.skippedOther). They may need a newer version."))
             }
             ForEach(Array(c.refused.prefix(4).enumerated()), id: \.offset) { note(t("Μένει έξω. ", "Left out. ") + $0.element) }
-            if c.refused.count > 4 { note(t("Και άλλα \(c.refused.count - 4) εφέ μένουν έξω.", "\(c.refused.count - 4) more effects are left out.")) }
+            if c.refused.count > 4 { note(t("Εφέ που μένουν έξω ακόμα: \(c.refused.count - 4)", "More effects left out: \(c.refused.count - 4)")) }
             HStack(spacing: 10) {
                 if let n = mover.checking {
                     ProgressView().controlSize(.small)

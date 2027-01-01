@@ -21,7 +21,7 @@ struct Palette: Identifiable {
     /// The accent colour of macOS, read each time it is needed, so that it is always the one chosen last.
     static var accent: Palette {
         let c = NSColor.controlAccentColor.usingColorSpace(.displayP3) ?? .white
-        return Palette(id: "accent", name: t("Του macOS", "macOS accent"), tones: [Tone(c.redComponent.kept(in: 0...1), c.greenComponent.kept(in: 0...1), c.blueComponent.kept(in: 0...1))])
+        return Palette(id: "accent", name: t("Έμφαση Mac", "macOS accent"), tones: [Tone(c.redComponent.kept(in: 0...1), c.greenComponent.kept(in: 0...1), c.blueComponent.kept(in: 0...1))])
     }
     static var all: [Palette] { [accent] + pairs }
     static let ids = ["accent"] + pairs.map(\.id)

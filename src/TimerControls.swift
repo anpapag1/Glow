@@ -18,7 +18,7 @@ extension App {
             i.target = self; i.representedObject = order
         }
         if let end = Timekeeper.shared.end {
-            add(t("Τελειώνει στις \(clock(end))", "Ends at \(clock(end))"), nil)
+            add(t("Τέλος: \(clock(end))", "Ends at \(clock(end))"), nil)
             add(t("5 λεπτά ακόμα", "Add 5 minutes"), #selector(orderTimer), "+5m")
             add(t("Σταμάτημα", "Stop"), #selector(orderTimer), "stop")
         } else {
