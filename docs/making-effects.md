@@ -105,7 +105,8 @@ Before accepting an effect Glow draws it where nobody sees it. It says no when:
 - a part of the screen, or one colour in it, goes up and down more than 3 times a second when played at one and a half times its speed,
   because flashing can hurt people. Added effects never play faster than that;
 - nothing shows;
-- it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine.
+- it has `#include`, `#import`, `#pragma`, `[[attributes]]` or `device`. `#define` and `#if` are fine;
+- outside comments it has anything but plain ASCII, a raw string (`R"…"`) or a `'` inside a number, which could hide an `#include`.
 
 If one still holds up the graphics card while it plays, Glow stops it. After the third time it stays off, until its files change or you
 choose Try again.

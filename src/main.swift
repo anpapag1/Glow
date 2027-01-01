@@ -43,7 +43,10 @@ enum LockCards {
     func pill(on s: NSScreen) -> CGRect {
         Screens.pill(in: s.frame, top: s.safeAreaInsets.top, left: s.auxiliaryTopLeftArea?.width, right: s.auxiliaryTopRightArea?.width)
     }
-    var quietForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// Nobody would see it, or something fills the screen.
+    var hiddenForLight: Bool { LockCards.isLocked || displayAsleep || (P.quietFullScreen && fullscreenForLight) }
+    /// For whatever plays by itself and means nothing later; see Busy for the rest.
+    var quietForLight: Bool { hiddenForLight || Busy.shared.answer(.passing) != .play }
     var fullscreenForLight: Bool { lightScreen.map(FullScreen.isActive) ?? false }
     /// True too when there is no screen at all.
     var displayAsleep: Bool { lightScreen.map { CGDisplayIsAsleep(Self.displayID($0)) != 0 } ?? true }
@@ -64,7 +67,7 @@ func onACPower() -> Bool? {
     var item: NSStatusItem!
     var observers: [NSObjectProtocol] = []
     var alert: NSObjectProtocol?
-    private var ready = false, waiting: URL?, asked = Date.distantPast
+    private var ready = false, waiting: [URL] = [], asked = Date.distantPast
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // Without this macOS naps an idle menu bar app, and it hears about a cable late.
@@ -88,7 +91,10 @@ func onACPower() -> Bool? {
         item.button?.image = menuBarIcon()
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight }
+            MainActor.assumeIsolated {
+                Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                if Senses.shared.forCalls != P.quietCalls { Senses.shared.listen() }
+            }
         })
         Pause.shared.check()
         NSApp.mainMenu = keys()
@@ -114,7 +120,7 @@ func onACPower() -> Bool? {
         }
         add(ws, NSWorkspace.didWakeNotification) { Pause.shared.check(); Senses.shared.woke() }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { Senses.shared.woke() }
-        for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Senses.shared.clockChanged() } }
+        for n in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { add(.default, n) { Pause.shared.check(); Senses.shared.clockChanged() } }
         observers.append(dnc.addObserver(forName: MCP.signal, object: nil, queue: .main) { n in
             let name = n.object as? String ?? ""
             MainActor.assumeIsolated { _ = Rules.shared.happened(.signal, name) }
@@ -148,7 +154,7 @@ func onACPower() -> Bool? {
         // There is no Dock icon, so the first time show where everything is.
         if !P.bool("welcomed", false) { P.defaults.set(true, forKey: "welcomed"); SettingsWindow.shared.show(welcome: true) }
         ready = true
-        if let u = waiting { waiting = nil; DispatchQueue.main.async { Importer.shared.open(u) } }
+        if !waiting.isEmpty { let all = waiting; waiting = []; DispatchQueue.main.async { Importer.shared.open(all) } }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -164,6 +170,7 @@ func onACPower() -> Bool? {
         }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
+            if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
             let waits = NSMenu()
             for (title, tag) in [(t("Για 1 ώρα", "For 1 hour"), 1), (t("Μέχρι το πρωί", "Until morning"), 2), (t("Μέχρι να τα ανάψω", "Until I turn them on"), 0)] {
                 let i = waits.addItem(withTitle: title, action: #selector(pause), keyEquivalent: "")
@@ -183,8 +190,8 @@ func onACPower() -> Bool? {
 
     /// Effects opened from the Finder.
     func application(_ app: NSApplication, open urls: [URL]) {
-        guard ready else { waiting = urls.first; return }     // they come before the rest has been set up
-        urls.first.map(Importer.shared.open)
+        guard ready else { waiting += urls; return }     // they come before the rest has been set up
+        Importer.shared.open(urls)
     }
 
     @objc func settings() { SettingsWindow.shared.show() }

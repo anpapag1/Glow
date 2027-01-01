@@ -148,19 +148,19 @@ extension Tests {
 
         // A film on one screen keeps that one quiet and no other.
         set(.all, [own, left, up], full: [1])
-        check(!Screens.quiet && usb() && on == [left.frame, up.frame] && light.drawing?.told.from == 1, "a film on the Mac: it plays on \(on)")
+        check(!Screens.quiet() && usb() && on == [left.frame, up.frame] && light.drawing?.told.from == 1, "a film on the Mac: it plays on \(on)")
         set(.all, [own, left], full: [2])
-        check(!Screens.quiet && usb() && on == [own.frame], "a film on the display: it plays on \(on)")
+        check(!Screens.quiet() && usb() && on == [own.frame], "a film on the display: it plays on \(on)")
         set(.pointer, [own, left], pointer: CGPoint(x: -900, y: 500), full: [2])
-        check(Screens.quiet, "a film on the screen in use")
+        check(Screens.quiet(), "a film on the screen in use")
         set(.own, [own, left], full: [1])
-        check(Screens.quiet, "a film on the Mac's own screen, when only that one is used")
+        check(Screens.quiet(), "a film on the Mac's own screen, when only that one is used")
         set(.own, [own, left], full: [2])
-        check(!Screens.quiet, "a film on a screen that isn't used")
+        check(!Screens.quiet(), "a film on a screen that isn't used")
         set(.all, [own, left], full: [1, 2])
-        check(Screens.quiet && usb() && on.count == 2, "a film on both; by hand it plays anyway")
+        check(Screens.quiet() && usb() && on.count == 2, "a film on both; by hand it plays anyway")
         set(.all, [])
-        check(Screens.quiet && !usb() && light.isIdle, "no screen at all")
+        check(Screens.quiet() && !usb() && light.isIdle, "no screen at all")
 
         // A MagSafe plug is only on the Mac, and a display that comes or goes is the Mac's own affair.
         set(.all, [own, left])

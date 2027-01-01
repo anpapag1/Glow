@@ -42,7 +42,7 @@ import Metal
         if arguments.contains("--list") { list(); exit(0) }
     }
 
-    static var unseen = false
+    static var unseen = false, inCall = false
 
     private static func cost() -> Never {
         let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
@@ -119,7 +119,7 @@ import Metal
         print("battery:", batteryReading().map { "\($0)" } ?? "none")
         print("power comes in by:", ChargePort.current().map { "\($0)" } ?? "nothing")
         if let c = IslandController.shared { print("full screen now:", c.fullscreenForLight) }
-        print("the light plays on:", Screens.quiet ? "nothing now" : Screens.now().map(\.localizedName).joined(separator: ", "), "(\(P.showOn))")
+        print("the light plays on:", Screens.quiet() ? "nothing now" : Screens.now().map(\.localizedName).joined(separator: ", "), "(\(P.showOn))")
     }
 }
 

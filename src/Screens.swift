@@ -88,7 +88,9 @@ extension LightScore.Reaction {
     }
 
     /// Nobody would see it, or it would be in the way, on every screen it would play on.
-    static var quiet: Bool { LockCards.isLocked || !chosen().contains(where: free) }
+    static var hidden: Bool { LockCards.isLocked || !chosen().contains(where: free) }
+    /// Also when a call or the quiet hours hold this back; see Busy.
+    static func quiet(for who: Quiet.Asker = .passing) -> Bool { hidden || Busy.shared.answer(who) != .play }
 
     /// Where it plays now. What someone asks for by hand plays even if all of them are taken.
     static func now() -> [NSScreen] {
