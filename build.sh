@@ -44,12 +44,22 @@ cat > $app/Contents/Info.plist <<PLIST
 <key>UTTypeDescription</key><string>Glow effect</string>
 <key>UTTypeConformsTo</key><array><string>com.apple.package</string></array>
 <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>gloweffect</string></array></dict>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>io.github.anpapag1.glowsettings</string>
+<key>UTTypeDescription</key><string>Glow settings</string>
+<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>glowsettings</string></array></dict>
 </dict></array>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Glow effect</string>
 <key>CFBundleTypeRole</key><string>Viewer</string>
 <key>LSHandlerRank</key><string>Owner</string>
 <key>LSItemContentTypes</key><array><string>io.github.anpapag1.gloweffect</string></array>
+</dict><dict>
+<key>CFBundleTypeName</key><string>Glow settings</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>io.github.anpapag1.glowsettings</string></array>
 </dict></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>

@@ -100,6 +100,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 **Manners:** it stays quiet during full-screen films and games, and with Reduce Motion on you get a soft glow and no movement. Pause it
 from the menu bar for an hour or until morning, and it comes back by itself.
 
+**Take it with you:** save your settings, rules and added effects to one file and open it on another Mac.
+[What's in the file](docs/settings-file.md).
+
 **Private:** it never goes online and asks for no permissions. All it saves is your settings, your rules and the effects you add.
 
 ---

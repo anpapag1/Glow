@@ -1,6 +1,6 @@
 #if TOOLS
 // For checking Glow by hand; not in the app itself. None of these draws on the screen.
-//   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding (needs an empty GLOW_EFFECTS)
+//   --test             everything that can be checked by itself; or one part: rules, notch, plain, adding or file (both need an empty GLOW_EFFECTS)
 //   --render <folder>  four moments of every effect, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)

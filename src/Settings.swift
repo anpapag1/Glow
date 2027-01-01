@@ -108,9 +108,15 @@ private struct GeneralPage: View {
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
     @AppStorage("quietFullScreen") private var quiet = true
+    @ObservedObject private var mover = SettingsMover.shared
 
     var body: some View {
+        if let q = mover.question { SettingsFileQuestion(question: q) } else { all }
+    }
+
+    private var all: some View {
         VStack(spacing: 14) {
+            SettingsFileNews()
             Panel {
                 EffectPreview(effect: Effect.connections[1], playing: true)
                     .frame(width: 300).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -135,6 +141,7 @@ private struct GeneralPage: View {
                 PanelLine()
                 LoginRow()
             }
+            SettingsFilePanel()
             HStack {
                 Spacer()
                 Button(t("Επαναφορά έντασης και ταχύτητας", "Reset strength and speed")) { intensity = 1; speed = 1 }
@@ -428,6 +435,7 @@ struct SettingsView: View {
         // The settings are open for a minute and Glow runs for weeks, so nothing of them stays behind.
         place = window?.frame
         Route.shared.go(nil); Route.shared.welcome = false
+        SettingsMover.shared.cancel()
         DispatchQueue.main.async { MainActor.assumeIsolated {
             guard let w = self.window, !w.isVisible else { return }
             w.contentView = nil; w.delegate = nil; self.window = nil

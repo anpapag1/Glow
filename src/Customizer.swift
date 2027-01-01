@@ -337,6 +337,7 @@ private struct AskAI: View {
 
     /// A folder opened from the Finder: it may have come from anywhere, so ask first.
     func open(_ url: URL) {
+        if url.pathExtension.lowercased() == SettingsFile.ending { SettingsMover.shared.open(url); return }
         SettingsWindow.shared.show(page: "effects")
         guard let m = try? Manifest.read(Plugin.read(url).json) else { add(url); return }      // says what is wrong with it
         if confirm(m, Plugins.home(of: m.id)) { add(url, asked: true) }
