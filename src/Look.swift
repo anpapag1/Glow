@@ -56,7 +56,9 @@ extension Comparable {
     }
 
     private static func saved() -> [String: Look] {
-        P.defaults.string(forKey: "looks").flatMap { try? JSONDecoder().decode([String: Look].self, from: Data($0.utf8)) } ?? [:]
+        // One that can't be read doesn't take the rest with it.
+        struct Maybe: Decodable { let look: Look?; init(from d: Decoder) throws { look = try? Look(from: d) } }
+        return P.defaults.string(forKey: "looks").flatMap { try? JSONDecoder().decode([String: Maybe].self, from: Data($0.utf8)) }?.compactMapValues(\.look) ?? [:]
     }
 
     /// Another copy of Glow, one that an AI is using, may have changed them.
@@ -72,7 +74,7 @@ extension Comparable {
             guard newValue != self[id] else { return }
             reload()                     // so that a change an AI made a moment ago stays
             all[id] = newValue == Look() ? nil : newValue
-            if let data = try? JSONEncoder().encode(all) { P.defaults.set(String(decoding: data, as: UTF8.self), forKey: "looks") }
+            if let s = Newer.text(Newer.looks(Newer.read(P.defaults.string(forKey: "looks")), all)) { P.defaults.set(s, forKey: "looks") }
         }
     }
 

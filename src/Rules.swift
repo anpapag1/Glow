@@ -99,7 +99,7 @@ struct Rule: Codable, Equatable, Identifiable {
 
     private func keep(_ now: [Rule]) {
         all = now
-        if let d = try? JSONEncoder().encode(now) { P.defaults.set(String(decoding: d, as: UTF8.self), forKey: "rules") }
+        if let s = Newer.text(Newer.rules(Newer.read(P.defaults.string(forKey: "rules")), now)) { P.defaults.set(s, forKey: "rules") }
         if Senses.shared.listening { Senses.shared.listen() }
     }
 
