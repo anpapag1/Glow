@@ -62,7 +62,7 @@ struct CustomizeButton: View {
             Image(systemName: "slider.horizontal.3").font(.system(size: 12)).foregroundStyle(looks.isChanged(id) ? Skin.accent : .secondary)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)"))
+        .buttonStyle(.plain).help(t("Προσαρμογή", "Customise")).accessibilityLabel(t("Προσαρμογή: \(title)", "Customise \(title)") + (looks.isChanged(id) ? t(", αλλαγμένο", ", changed") : ""))
     }
 }
 
@@ -107,11 +107,6 @@ private struct GeneralPage: View {
     @AppStorage("intensity") private var intensity = 1.0
     @AppStorage("speed") private var speed = 1.0
     @AppStorage("outLight") private var out = true
-    @AppStorage("quietFullScreen") private var quiet = true
-    @AppStorage("quietCalls") private var calls = false
-    @AppStorage("quietHours") private var hours = false
-    @AppStorage("quietFrom") private var from = "22:00"
-    @AppStorage("quietTo") private var to = "07:00"
 
     var body: some View {
         VStack(spacing: 14) {
@@ -134,20 +129,6 @@ private struct GeneralPage: View {
             }
             Panel {
                 SwitchRow(title: t("Εφέ και στην αποσύνδεση", "Also when disconnecting"), note: t("Μια μικρή κίνηση όταν βγάζεις κάτι", "A small movement when you pull something out"), on: $out)
-                PanelLine()
-                SwitchRow(title: t("Παύση σε πλήρη οθόνη", "Pause in full screen"), note: t("Για ταινίες, παιχνίδια και παρουσιάσεις· το ξύπνημα παίζει πάντα", "For films, games and slides; waking up always plays"), on: $quiet)
-                PanelLine()
-                SwitchRow(title: t("Ησυχία στις κλήσεις", "Quiet during calls"), note: t("Όσο μια εφαρμογή χρησιμοποιεί την κάμερα ή το μικρόφωνο", "While an app is using the camera or the microphone"), on: $calls)
-                PanelLine()
-                SwitchRow(title: t("Ώρες ησυχίας", "Quiet hours"), note: hours && from == to ? t("Βάλε δύο διαφορετικές ώρες", "Pick two different times") : t("Παίζουν μόνο το ξύπνημα και ό,τι ζητάς εσύ", "Only waking up and what you ask for still play"), on: $hours, warn: hours && from == to)
-                if hours {
-                    HStack(spacing: 10) {
-                        Text(t("Από", "From")); TimeOfDay(title: t("Από", "From"), value: $from)
-                        Text(t("έως", "to")); TimeOfDay(title: t("Έως", "To"), value: $to)
-                        Spacer()
-                    }
-                    .font(.system(size: 13)).padding(.bottom, 14)
-                }
                 PanelLine()
                 ScreensRow()
                 LoginRow()
@@ -192,19 +173,7 @@ private struct ScreensRow: View {
 
     private var note: String {
         choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
-            : t("Για συνδέσεις, μπαταρία και κανόνες", "For connections, battery and rules")
-    }
-}
-
-/// A time kept as "22:00".
-private struct TimeOfDay: View {
-    let title: String
-    @Binding var value: String
-    var body: some View {
-        DatePicker(title, selection: Binding(get: {
-            let m = When(.time, value).clock ?? 0
-            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
-        }, set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); value = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) }), displayedComponents: .hourAndMinute).labelsHidden()
+            : t("Για συνδέσεις, μπαταρία, κανόνες και το τέλος του χρονοδιακόπτη", "For connections, battery, rules and the timer's end")
     }
 }
 
@@ -214,7 +183,7 @@ private struct LoginRow: View {
     @State private var problem: String?
 
     var body: some View {
-        SwitchRow(title: t("Άνοιγμα στην εκκίνηση", "Open at login"), note: problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), on: Binding(get: { on }, set: set), warn: problem != nil)
+        SwitchRow(title: t("Άνοιγμα κατά την είσοδο", "Open at login"), note: problem ?? t("Το Glow ξεκινά μαζί με το Mac", "Glow starts with your Mac"), on: Binding(get: { on }, set: set), warn: problem != nil)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in on = SMAppService.mainApp.status == .enabled }
     }
 
@@ -293,7 +262,7 @@ private struct Welcome: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, timer, rules, effects, general
+    case wake, connections, battery, timer, rules, effects, quiet, general
 
     var title: String {
         switch self {
@@ -303,6 +272,7 @@ private enum Page: String, CaseIterable {
         case .timer: Effect.timer.title
         case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
+        case .quiet: t("Ησυχία", "Quiet")
         case .general: t("Γενικά", "General")
         }
     }
@@ -314,6 +284,7 @@ private enum Page: String, CaseIterable {
         case .timer: "timer"
         case .rules: "bolt.fill"
         case .effects: "sparkles"
+        case .quiet: "moon.fill"
         case .general: "gearshape"
         }
     }
@@ -362,6 +333,7 @@ struct SettingsView: View {
                         case .timer: grid { Card(.timer) { route.go(Effect.timer.id) } }; TimerPanel()
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
+                        case .quiet: QuietPage()
                         case .general: GeneralPage()
                         } }
                     }
@@ -378,7 +350,7 @@ struct SettingsView: View {
     private var paused: some View {
         HStack(spacing: 10) {
             Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
-            Text(Pause.until.map { t("Σε παύση μέχρι τις \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση. Κανένα εφέ δεν παίζει μόνο του.", "Paused. No effect plays by itself.")).font(.system(size: 12))
+            Text(Pause.until.map { t("Σε παύση έως \(clock($0))", "Paused until \(clock($0))") } ?? t("Σε παύση. Κανένα εφέ δεν παίζει μόνο του.", "Paused. No effect plays by itself.")).font(.system(size: 12))
             Spacer()
             Button(t("Συνέχεια", "Resume")) { Pause.shared.end() }.controlSize(.small)
         }
@@ -419,6 +391,7 @@ struct SettingsView: View {
         case .timer: t("Ξεκινά από το εικονίδιο του Glow στη γραμμή μενού.", "Start it from Glow's icon in the menu bar.")
         case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
+        case .quiet: t("Πότε το Glow δεν παίζει.", "When Glow holds back.")
         case .general: t("Ισχύουν για όλα τα εφέ.", "These hold for every effect.")
         }
     }

@@ -89,7 +89,7 @@ extension LightScore.Reaction {
 
     /// Nobody would see it, or it would be in the way, on every screen it would play on.
     static var hidden: Bool { hidden() }
-    private static func hidden(own: Bool = false) -> Bool { LockCards.isLocked || !(own ? IslandController.shared?.lightScreen.map { [$0] } ?? [] : chosen()).contains(where: free) }
+    private static func hidden(own: Bool = false) -> Bool { LockCards.isLocked || LockCards.isAway || !(own ? IslandController.shared?.lightScreen.map { [$0] } ?? [] : chosen()).contains(where: free) }
     /// Also when a call or the quiet hours hold this back; see Busy. `own` is for what only ever plays on the Mac's own screen.
     static func quiet(for who: Quiet.Asker = .passing, own: Bool = false) -> Bool { hidden(own: own) || Busy.shared.answer(who) != .play }
 

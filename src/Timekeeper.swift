@@ -57,7 +57,7 @@ extension P {
     // MARK: looking
 
     private var sight: Countdown.Sight {
-        guard P.livingLight, let c = IslandController.shared, !c.displayAsleep, !LockCards.isLocked else { return .away }
+        guard P.livingLight, let c = IslandController.shared, !c.displayAsleep, !LockCards.isLocked, !LockCards.isAway else { return .away }
         // Someone asked for it, so calls and the quiet hours don't hold it back. The line is on the Mac's own screen; the effect at
         // the end plays where the others do.
         if left != nil ? c.hiddenForLight : Screens.hidden { return .fullScreen }
@@ -120,7 +120,7 @@ extension P {
         let soon: @MainActor () -> Void = { Timekeeper.shared.plan(0.1, tolerance: 0.05) }
         add(.default, [UserDefaults.didChangeNotification, NSApplication.didChangeScreenParametersNotification], soon)
         add(dnc, [MCP.changed, Notification.Name("com.apple.screenIsLocked")], soon)
-        add(ws, [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidSleepNotification], soon)
+        add(ws, [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification], soon)
         // Coming back, macOS says so a little before it is so.
         let back: @MainActor () -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { Timekeeper.shared.look() } } }
         add(ws, [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification], back)
