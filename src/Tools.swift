@@ -5,7 +5,7 @@
 //   --screens <folder> a few effects on made-up displays beside a Mac, as pictures
 //   --aurora <png>     the northern lights behind the installer's window (see tools/dmg.swift)
 //   --film <folder>    and --banner <png>: the README's pictures (see tools/pictures.sh)
-//   --snapshot <png>   the settings window, as a picture
+//   --snapshot <png>   the settings window, as a picture; with -notch NO as on a Mac without one
 //   --timings          when each effect is first seen, at its brightest, and gone
 //   --reach            how far from the edges each effect goes, and what it costs the graphics card
 //   --watch <id>       for ten seconds, when that app shows and hides its window, and what it costs to know

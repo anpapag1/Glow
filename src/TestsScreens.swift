@@ -117,7 +117,7 @@ extension Tests {
             check(told.map(\.sharp) == [2, 1, 2] && told.map { $0.told.peak > 1 } == [true, false, false], "every screen: sharpness and brightness")
             wait(0.3)                                       // it follows the notch from frame to frame
             let later = all.compactMap(\.drawing?.told)
-            check(later.map(\.pillX) == [756, 960, 1504] && later.map(\.pillH) == [32, 24, 24] && later.allSatisfy { $0.pillW == 185 }, "every screen: the notch is at \(later.map(\.pillX)), \(later.map(\.pillH)) tall")
+            check(later.map(\.pillX) == [756, 960, 1504] && later.map(\.notch) == [1, 0, 0] && later.map(\.pillH) == [32, 0, 0] && later.map(\.pillW) == [185, 0, 0], "every screen: the notch is at \(later.map(\.pillX)), \(later.map(\.pillW)) by \(later.map(\.pillH))")
             check(all.allSatisfy { $0.frames > 3 }, "every screen: frames drawn \(all.map(\.frames))")
             let at = all.compactMap { $0.drawing?.told.t }
             check(at.count == 3 && at.max()! - at.min()! < 0.06, "every screen: not in step \(at)")

@@ -63,7 +63,7 @@ extension Tests {
 
     /// What Shortcuts will read.
     private static func metadata() {
-        guard let u = Bundle.main.url(forResource: "extract", withExtension: "actionsdata", subdirectory: "Metadata.appintents") else { print("Built without Xcode, so there are no actions to check."); return }
+        guard let u = Bundle.main.url(forResource: "extract", withExtension: "actionsdata", subdirectory: "Checked/Metadata.appintents") else { print("Built without Xcode, so there are no actions to check."); return }
         guard let d = try? Data(contentsOf: u), let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let actions = all["actions"] as? [String: [String: Any]] else { check(false, "the actions can't be read"); return }
         check(actions.keys.sorted() == ["PauseGlow", "PlayEffect", "ResumeGlow", "SendSignal"], "the actions are \(actions.keys.sorted())")
         for (name, a) in actions {
