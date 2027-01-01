@@ -56,6 +56,16 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Breaks that start again after you've been away, and that you can put off for five minutes
 - [x] The charger's side is also found through a hub, where the light used to come from both
 
+**0.2.0**
+
+- [x] New settings, in [tabs](docs/tabs.md) you can change: waking up, connections, battery, your own, and any you make
+- [x] A light of its own for the left side, the right side, going in and coming out
+- [x] The charger and a full battery are set apart from each other
+- [x] Rules [written as text](docs/advanced-rules.md), with conditions, several triggers and states of your own. The editor shows each
+      mistake on its line
+- [x] A line in the menu when [there is a new version](README.md#new-versions), off until you turn it on
+- [x] An AI can arrange the tabs, set each state apart and write the same text rules
+
 ## What we want
 
 ### Next: tried on real hardware
@@ -69,6 +79,8 @@ These work with made-up readings and still need the real thing.
 
 ### Later
 
+- [ ] An AI agent inside Glow. You say what you want in the settings, and it makes or changes the parts for you: effects, cards and their
+      states, tabs, rules. Today that takes [an AI of your own](docs/ai.md), in another app. It would be off until you turn it on
 - [ ] The right side on more MacBook Pros than the 2021 ones
 - [ ] A list of effects people have made
 - [ ] Notarization by Apple, so the DMG opens without a trip to System Settings. It costs $99 a year, so it waits until enough people
