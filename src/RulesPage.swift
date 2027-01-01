@@ -121,6 +121,11 @@ struct RuleForm: View {
             if let help {
                 Text(help).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             }
+            if rule.when.kind == .every {
+                PanelLine()
+                SwitchRow(title: t("Από την αρχή όταν λείψω", "Start again after I've been away"),
+                          note: t("Αν δεν αγγίξεις τίποτα για 5 λεπτά. Όσο βλέπεις βίντεο, είσαι εδώ", "After 5 minutes without a key or a movement. Watching a video isn't away"), on: $rule.when.afterAway)
+            }
             if rule.when.hasEnd {
                 PanelLine()
                 PanelRow(title: t("Παίζει", "Plays")) {

@@ -61,7 +61,7 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. The one exception is a rule about Caps Lock, if you make one. At rest on my MacBook it uses about 0.02% of the processor
+happened. The exceptions are rules about Caps Lock and breaks, if you make them. At rest on my MacBook it uses about 0.02% of the processor
 and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
@@ -91,6 +91,9 @@ preview follows as you go.
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
+
+**Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
+put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
 
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 

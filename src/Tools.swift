@@ -12,6 +12,7 @@
 //   --idle             how often the settings draw in two seconds, in and out of sight
 //   --cost             what playing an effect takes, too faint to be seen
 //   --list             what is plugged in now, as Glow sees it
+//   --away             how long ago you touched the Mac, what keeps its display awake, and what it costs to know
 import AppKit
 import Metal
 
@@ -37,6 +38,7 @@ import Metal
         if arguments.contains("--weight") { weight() }
         if arguments.contains("--cost") { cost() }
         if arguments.contains("--idle") { idle() }
+        if arguments.contains("--away") { Breaks.list(); exit(0) }
         if arguments.contains("--list") { list(); exit(0) }
     }
 

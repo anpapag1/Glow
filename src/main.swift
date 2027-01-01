@@ -169,6 +169,7 @@ func onACPower() -> Bool? {
             add(t("Τελευταίο: \(e.title), \(clock(last.at))", "Last: \(e.title), \(clock(last.at))"), #selector(customizeLast)).toolTip = t("Προσαρμογή", "Customise")
             menu.addItem(.separator())
         }
+        if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             let waits = NSMenu()
@@ -197,6 +198,7 @@ func onACPower() -> Bool? {
     @objc func settings() { SettingsWindow.shared.show() }
     @objc func customizeLast() { if let id = LivingLight.last?.id { SettingsWindow.shared.show(card: id) } }
     @objc func pause(_ i: NSMenuItem) { Pause.shared.start(until: i.tag == 1 ? Date().addingTimeInterval(3600) : i.tag == 2 ? Pause.morning(after: Date()) : nil) }
+    @objc func remindLater() { Breaks.shared.later() }
     @objc func resume() { Pause.shared.end() }
 
     /// Never seen, because Glow has no menu bar of its own, but without it ⌘V, ⌘C and ⌘W do nothing in the settings.
