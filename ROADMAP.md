@@ -31,6 +31,33 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Much lighter: it sleeps until macOS has news, and gives back what the settings took when they close
 - [x] Three more effects, a starter and a [guide](docs/making-effects.md)
 
+**0.1.1**
+
+- [x] A hole closed: an added effect could be written to read a file on your Mac when Glow compiled it. I found no way for it to send
+      anything out
+- [x] Flashing looked for with the cable on either side and on a display too
+- [x] A pause that ends on time after sleep, and a clock set back no longer keeps Glow quiet
+- [x] An older Glow keeps the rules and colours that a newer one saved
+- [x] Opening several effects at once adds all of them
+- [x] Settings that VoiceOver can read out
+
+**0.1.2**
+
+- [x] [Quiet](docs/quiet.md) during calls, and between two hours of the day, both off until you turn them on
+- [x] [The screen you want](docs/displays.md): the Mac's own, the one in use, or every one
+- [x] On a screen without a notch the light melts into the top edge, where there used to be a bright bar
+- [x] Added effects can tell whether there's a notch
+
+**0.1.3**
+
+- [x] One light when Claude Code is done and [another until you answer it](docs/rules.md#claude-code), with a colour for each project.
+      Codex and Gemini CLI can send the same
+- [x] Actions for Apple's Shortcuts: play an effect, send a signal, pause and resume
+- [x] [A timer](docs/timer.md) without numbers: a faint line round the edge that gets shorter
+- [x] Focus rounds, with one light for work and another for a break
+- [x] [A line for a job that runs](docs/progress.md): a build, a render, a script or an AI
+- [x] Breaks that start again after you've been away, and that you can put off for five minutes
+
 ## What we want
 
 ### Next: tried on real hardware
