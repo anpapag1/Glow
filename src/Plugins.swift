@@ -258,6 +258,12 @@ struct Plugin: Equatable, Identifiable, @unchecked Sendable {
 enum Inspector {
     static let slowest = 12.0                                // milliseconds a frame; a display wants a new one every 8 to 16
 
+    /// How many times a check waits a quarter of a second for other programs to leave the card some room.
+    static let patience = 24
+    static var busy: Problem { Problem("Η κάρτα γραφικών έχει πολλή δουλειά αυτή τη στιγμή, οπότε το εφέ δεν μπορεί να ελεγχθεί. Δοκίμασε ξανά σε λίγο.", "The graphics card is busy right now, so the effect can't be checked. Try again in a while.") }
+    /// Whether the card was slow even with nothing to draw, more often than not.
+    static func crowded(_ ms: [Double]) -> Bool { ms.sorted()[ms.count / 2] > slowest / 8 }
+
     /// Its level, if it's fit to be shown.
     static func check(_ p: Plugin) throws -> Float {
         guard let device = LightRenderer.gpu, let queue = device.makeCommandQueue(), let pipe = p.pipelines[.bgra8Unorm] else { throw Problem("Αυτό το Mac δεν έχει Metal.", "This Mac has no Metal.") }
@@ -291,11 +297,28 @@ enum Inspector {
             }
             return (b.gpuEndTime - b.gpuStartTime) * 1000
         }
+        /// What the card takes for next to nothing. Most of that is other programs' work, if it has any.
+        func nothing() throws -> Double {
+            guard let b = queue.makeCommandBuffer() else { throw Problem("Η κάρτα γραφικών δεν απαντά.", "The graphics card doesn't answer.") }
+            let pass = MTLRenderPassDescriptor()                // only wiping a few pixels; the effect itself may be what's slow
+            pass.colorAttachments[0].texture = try texture(32, 32); pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
+            b.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+            b.commit(); b.waitUntilCompleted()
+            return (b.gpuEndTime - b.gpuStartTime) * 1000
+        }
+        var waits = 0
         /// A handful of pixels first, then more, so that something endless or very heavy is caught while it is still small.
         func weigh(_ m: Moment, _ parts: [CGRect], _ scale: Double) throws {
             for (share, most) in [(0.02, slowest / 2), (0.1, slowest / 2), (1.0, slowest)] {
                 var ms = Double.infinity                     // the best of a few: an idle card starts slowly
                 for _ in 0..<5 where ms > most { ms = min(ms, try draw(m, parts, scale * share)) }
+                // While a film is being exported, say, everything looks heavy. That says nothing about the effect.
+                while ms > most, try crowded((0..<5).map { _ in try nothing() }) {
+                    guard waits < patience else { throw busy }
+                    waits += 1
+                    Thread.sleep(forTimeInterval: 0.25)
+                    ms = min(ms, try draw(m, parts, scale * share))
+                }
                 guard ms <= most else {
                     throw share < 1 ? Problem("Είναι πολύ βαρύ για την κάρτα γραφικών.", "It's far too heavy for the graphics card.")
                         : Problem("Είναι πολύ βαρύ: \(Int(ms)) ms το καρέ, με όριο \(Int(slowest)).", "It's too heavy: \(Int(ms)) ms a frame, and the limit is \(Int(slowest)).")
