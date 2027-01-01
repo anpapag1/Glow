@@ -92,6 +92,9 @@ preview follows as you go.
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
 
+**In Shortcuts:** play an effect, send a signal to a rule, or pause Glow, from Apple's Shortcuts, Siri or Spotlight.
+[The actions](docs/rules.md#triggers-of-your-own-with-shortcuts).
+
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
 **Or ask an AI:** say what you'd like, copy the prompt and paste it to your AI. It can also connect by MCP, and change your settings.

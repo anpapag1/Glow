@@ -40,15 +40,33 @@ make; /Applications/Glow.app/Contents/MacOS/Glow --signal build-done
 
 ## Triggers of your own, with Shortcuts
 
-Apple's Shortcuts app can send a signal too, so whatever can start a shortcut can start a light:
+Glow has four actions in Apple's Shortcuts app, so whatever can start a shortcut can start a light:
 
-1. In Glow, make a rule with **Signal or Shortcuts**, give it a name such as `my-light`, and click **Copy the command** under it.
-2. In Shortcuts, open **Settings › Advanced** and turn on **Allow Running Scripts**.
-3. Make a shortcut with the action **Run Shell Script** and paste the command.
-4. Run it from the menu bar, a keyboard shortcut or Siri. On macOS 26 and later the **Automation** tab can also run it by itself, for
-   example at a certain time or when something in a folder changes.
+| Action | |
+|---|---|
+| Play an effect | Any card, wake effect or rule, as you have set it |
+| Send a signal | Sets off the rule that waits for it. Pick one from the list, or search for a new name to type it |
+| Pause Glow | For an hour, until morning, or until you resume it |
+| Resume Glow | Switches the effects back on |
 
-Glow still gets no permission from this: Shortcuts does the watching, and Glow only hears the name of the signal.
+1. In Shortcuts, make a shortcut, search for **Glow** and add one of them.
+2. Run it from the menu bar, a keyboard shortcut, Spotlight or Siri. On macOS 26 and later the **Automation** tab can also run it by
+   itself, for example at a certain time or when something in a folder changes.
+
+To only play something, **Play an effect** is enough. With **Send a signal** the choice stays in Glow: make a rule with **Signal or
+Shortcuts**, and change its effect or switch it off there without touching the shortcut.
+
+If Glow isn't open, the action opens it in the menu bar. While Glow is paused, or when no rule waits for the signal, the shortcut stops and
+says so. While the Mac is locked or something is in full screen nothing plays and the shortcut carries on; the action's result says that
+Glow stayed quiet.
+
+Glow still gets no permission from this: Shortcuts does the watching, and Glow only hears what to play. If you build Glow yourself, the
+actions need Xcode. The command line tools alone make the same app without them.
+
+### With a command instead
+
+For a script, or a Glow without the actions, the [command](#signals) does what **Send a signal** does. Glow has to be open. In Shortcuts
+it goes in **Run Shell Script**, after you turn on **Allow Running Scripts** in **Settings › Advanced**.
 
 ## Claude Code
 

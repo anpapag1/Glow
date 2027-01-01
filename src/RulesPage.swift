@@ -170,7 +170,7 @@ struct RuleForm: View {
         switch rule.when.kind {
         case .window: t("Για εφαρμογές που τρέχουν συνέχεια και εμφανίζονται με μια συντόμευση, όπως ένας launcher.", "For apps that are always running and show up when you call them, such as a launcher.")
         case .shortcut: t("Αν τη χρησιμοποιεί και άλλη εφαρμογή, συνεχίζει να δουλεύει κι εκεί. Αλλιώς την κρατάει το Glow.", "If another app has the same global shortcut, it keeps working there. Otherwise Glow keeps the keys to itself.")
-        case .signal: t("Το στέλνει οτιδήποτε τρέχει μια εντολή, και το Shortcuts της Apple με το «Run Shell Script». Θα την αντιγράψεις από τη λίστα.", "Anything that can run a command sends it, and so does Apple's Shortcuts with Run Shell Script. You can copy the command from the list.")
+        case .signal: t("Το στέλνει το Shortcuts της Apple, με το «Στείλε ένα σήμα» του Glow, και οτιδήποτε τρέχει μια εντολή. Θα την αντιγράψεις από τη λίστα.", "Apple's Shortcuts sends it, with Glow's Send a signal, and so does anything that can run a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
         default: nil
