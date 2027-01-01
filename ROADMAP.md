@@ -54,6 +54,7 @@ What Glow does today, and where it's going. No dates: things ship when they're g
       Codex and Gemini CLI can send the same
 - [x] Actions for Apple's Shortcuts: play an effect, send a signal, pause and resume
 - [x] Breaks that start again after you've been away, and that you can put off for five minutes
+- [x] The charger's side is also found through a hub, where the light used to come from both
 
 ## What we want
 

@@ -72,6 +72,31 @@ enum ChargePort: Equatable {
             if (prop("ParentPortTypeDescription") as? String)?.contains("MagSafe") == true { return .magSafe }
             found = .usbC(side: USB.side(ofPort: prop("ParentPortNumber") as? Int ?? 0))
         }
+        return found ?? (onACPower() == true ? only(connected()) : nil)
+    }
+
+    /// Through a hub no port says it takes power. It still has to come in by one with something in it, so when those are all on one side, that's the side.
+    static func only(_ ports: [ChargePort]) -> ChargePort? {
+        if ports.contains(.magSafe) { return .magSafe }                 // nothing but power comes in by it
+        guard let first = ports.first, first != .usbC(side: 2) else { return nil }
+        return ports.allSatisfy { $0 == first } ? first : nil
+    }
+
+    /// The ports with something in them.
+    @MainActor private static func connected() -> [ChargePort] {
+        var found: [ChargePort] = []
+        for cls in ["AppleTCControllerType10", "AppleTCControllerType11", "AppleHPMInterfaceType10", "AppleHPMInterfaceType11"] {
+            var it: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(cls), &it) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(it) }
+            while case let port = IOIteratorNext(it), port != 0 {
+                defer { IOObjectRelease(port) }
+                func prop(_ k: String) -> Any? { IORegistryEntryCreateCFProperty(port, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+                guard prop("ConnectionActive") as? Bool == true, let kind = prop("PortTypeDescription") as? String else { continue }
+                if kind.contains("MagSafe") { found.append(.magSafe) }
+                else if kind == "USB-C" { found.append(.usbC(side: USB.side(ofPort: prop("PortNumber") as? Int ?? 0))) }
+            }
+        }
         return found
     }
 }
