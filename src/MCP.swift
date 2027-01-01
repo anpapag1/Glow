@@ -199,7 +199,7 @@ import AppKit
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
              input: object(["id": string("Of the rule to change, without “rule:”"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
-                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off")]), reads: false, run: setRule),
+                            "ends": flag("When it closes, stops or is disconnected, not when it starts"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off")]), reads: false, run: setRule),
         Tool(name: "remove_rule", title: "Remove a rule", about: "Removes a rule for good. Only when the person asked for it.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: false) { a in
             Rules.shared.reload(); Looks.shared.reload()
             let id = try a.need("id")
@@ -267,7 +267,7 @@ import AppKit
         let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
         let now = Headphones.output(), outputs = [now].compactMap { $0 } + Set(Headphones.outputs().map(\.name)).subtracting([now ?? ""]).sorted()
         let apps = RuleForm.running.map { "- \($0.id): \($0.name)" }
-        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>"))\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
     }
 
     private static func setRule(_ a: Arguments) throws -> Answer {
@@ -289,6 +289,10 @@ import AppKit
             guard !e || r.when.hasEnd else { throw wrong("“ends” doesn't go with \(r.when.kind.rawValue).") }
             r.when.ends = e
         }
+        if let again = try a.flag("start_again_after_away") {
+            guard r.when.kind == .every else { throw wrong("“start_again_after_away” only goes with every.") }
+            r.when.afterAway = again
+        }
         if let n = try a.text("name") { r.name = String(n.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
         if let on = try a.flag("on") { r.on = on }
         try Rules.shared.set(r)
@@ -297,7 +301,7 @@ import AppKit
     }
 
     private static func line(_ r: Rule) -> String {
-        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
     }
 
     // MARK: what they do

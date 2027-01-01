@@ -11,11 +11,13 @@ struct When: Codable, Equatable {
     var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
     var label: String?                   // what people call that device or app
     var ends = false                     // when it stops, closes or is unplugged, not when it starts
+    var afterAway = false                // every so often: starts again once you've been away; see Breaks
 
-    init(_ kind: Kind, _ value: String = "", label: String? = nil, ends: Bool = false) { self.kind = kind; self.value = value; self.label = label; self.ends = ends }
+    init(_ kind: Kind, _ value: String = "", label: String? = nil, ends: Bool = false) { self.kind = kind; self.value = value; self.label = label; self.ends = ends; afterAway = kind == .every }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(try c.decode(Kind.self, forKey: .kind), try c.decodeIfPresent(String.self, forKey: .value) ?? "", label: try c.decodeIfPresent(String.self, forKey: .label), ends: try c.decodeIfPresent(Bool.self, forKey: .ends) ?? false)
+        afterAway = try c.decodeIfPresent(Bool.self, forKey: .afterAway) ?? false      // rules from 0.1.0 stay as they were
     }
 
     static let minutes = 5...480
@@ -140,8 +142,8 @@ struct Rule: Codable, Equatable, Identifiable {
     /// Plays the first rule that fits; two at once would only cover each other.
     /// True if a rule has it in hand, even if it is waiting for its turn or has only just played.
     @discardableResult
-    func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2) -> Bool {
-        guard let r = matching(kind, value, ends: ends).first, LivingLight.shared.hearsRules else { return false }
+    func happened(_ kind: When.Kind, _ value: String = "", ends: Bool = false, side: Float = 2, only id: String? = nil) -> Bool {
+        guard let r = matching(kind, value, ends: ends).first(where: { id == nil || $0.id == id }), LivingLight.shared.hearsRules else { return false }
         if kind == .device { deviceAt = Date() }
         guard !waiting.contains(r.id), !rests(r) else { return true }
         waiting.insert(r.id)
@@ -154,7 +156,7 @@ struct Rule: Codable, Equatable, Identifiable {
     private func attempt(_ r: Rule, side: Float, tries: Int) {
         // It may have been turned off, changed or deleted while it waited.
         guard tries > 0, let now = rule(r.id), now.on, now.when == r.when, LivingLight.shared.hearsRules else { waiting.remove(r.id); return }
-        if LivingLight.shared.play(now, side: side) { waiting.remove(r.id); note(r.id); return }
+        if LivingLight.shared.play(now, side: side) { waiting.remove(r.id); note(r.id); Breaks.shared.played(now); return }
         guard tries > 1 else { waiting.remove(r.id); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self.attempt(r, side: side, tries: tries - 1) } }
     }

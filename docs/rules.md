@@ -16,13 +16,31 @@ effect and colours, and the sliders button brings you back to them later. Under 
 | Wi‑Fi, VPN | It connects or drops |
 | Low Power Mode | It comes on or goes off |
 | Heat | macOS starts to slow the Mac down to cool it, or stops |
-| Caps Lock | It comes on or goes off. This is the one thing Glow has to keep checking, which takes about 0.1% of a processor core while you have such a rule |
+| Caps Lock | It comes on or goes off. Glow has to keep checking this one, which takes about 0.1% of a processor core while you have such a rule |
 | Time of day | Every day at that time |
-| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac. Good for breaks |
+| Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, or came back to it. Good for [breaks](#breaks) |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
 what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused.
+
+## Breaks
+
+**Every so often** has a switch, **Start again after I've been away**. With it on, five minutes without a key, a click or a movement count as
+a break, and the minutes start from zero when you come back. If you're away at the moment it's due, nothing plays. New rules have it on.
+Rules you made with Glow 0.1.0 count as they did until you switch it on: click **⋯ › Edit**.
+
+- **Watching isn't being away.** While an app keeps the display awake, as players, browsers and video calls do, you count as being there,
+  even if you don't touch anything. Tools that only keep a Mac awake don't count: `caffeinate`, and apps with no Dock icon. An app that has
+  a Dock icon and never lets the display sleep looks the same as a film to Glow, so with one of those open you're never away.
+- **Reading is.** Five minutes on one page without scrolling look the same as an empty chair.
+- **Put it off:** for five minutes after the effect has played, the menu bar menu offers to remind you again in five minutes. That works with
+  the switch off too. The next interval is counted from the second reminder, and only one reminder can be put off at a time.
+
+macOS doesn't say when someone leaves or comes back. So while such a rule is on, Glow asks how long ago the Mac was last touched: every five
+minutes while you work, every minute while you're away or watching something, and once an interval while the screen is locked or dark. One
+look takes less than a thousandth of a second of the processor. It learns how long ago, not which key or where, and needs no permission for
+it. Coming back is noticed to within about a minute.
 
 ## Signals
 

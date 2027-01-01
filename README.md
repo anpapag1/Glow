@@ -61,7 +61,7 @@ Plug something in, open the lid, press a shortcut, and a short piece of light ru
 it's gone. Clicks go straight through it, so it never gets in your way.
 
 Glow lives in the menu bar and has no Dock icon. It doesn't keep checking for things: it sleeps until macOS says that something
-happened. The one exception is a rule about Caps Lock, if you make one. At rest on my MacBook it uses about 0.02% of the processor
+happened. The exceptions are rules about Caps Lock and breaks, if you make them. At rest on my MacBook it uses about 0.02% of the processor
 and 16 MB of memory.
 
 Every effect is drawn live on the graphics card. The pictures on this page aren't mock-ups: the app renders them itself, with the
@@ -94,6 +94,9 @@ Claude Code sends a signal. A few are ready to add with one click. [How rules wo
 
 **A timer without numbers:** a faint line round the edge of the screen gets shorter as the time runs out, and an effect plays at the end.
 [How the timer works](docs/timer.md).
+
+**Breaks that notice you:** step away for five minutes and the count starts again when you're back. If a reminder comes at a bad moment,
+put it off for five minutes from the menu bar. [More about breaks](docs/rules.md#breaks).
 
 **Effects by anyone:** drop in one that someone else made, or write your own in a few lines. Fireflies, Tide and Curtain come with Glow.
 
