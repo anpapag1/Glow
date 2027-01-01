@@ -129,7 +129,7 @@ extension Tests {
     /// The pictures themselves.
     private static func progressLine() {
         let line = ProgressLine(), root = CALayer(), size = CGSize(width: 1512, height: 982)
-        func draw(_ l: Jobs.Line, gain: Double = 1, lift: Double = 0) -> Screenful { line.draw(in: root, size, l, tone: Tone(0.4, 0.9, 0.7), gain: gain, lift: lift, scale: 2); return Screenful(root, size) }
+        func draw(_ l: Jobs.Line, gain: Double = 1) -> Screenful { line.draw(in: root, size, l, tone: Tone(0.4, 0.9, 0.7), gain: gain, scale: 2); return Screenful(root, size) }
         func lit(_ p: Screenful, _ y: Double = 981.5) -> Double { Double(stride(from: 0.5, to: 1512, by: 1).filter { p.cover($0, y) > 60 }.count) / 1512 }
         var before = -1
         for part in stride(from: 0.0, through: 1, by: 0.05) {
@@ -145,16 +145,12 @@ extension Tests {
         check((300...700).contains(gaps) && lit(broken) > 0.5, "progress, a failure can't be told by its shape: \(gaps)")
         let busy = draw(.busy)
         check(busy.cover(756, 981.5) > 50 && busy.cover(40, 981.5) == 0 && busy.cover(1470, 981.5) == 0, "progress, a job of unknown length looks like a part of something")
-        // Over the timer's own line there is room for both.
-        let up = draw(.part(1), lift: ProgressLine.lift)
-        check(up.cover(700, 981.5 - ProgressLine.lift) > 90 && up.cover(700, 981.5) < 60, "progress, it covers the timer's line")
-
         _ = draw(.part(0.5)); let drawn = line.drawings
         _ = draw(.part(0.5)); check(line.drawings == drawn, "progress, a line that hasn't moved is drawn again")
         _ = draw(.part(0.501)); check(line.drawings - drawn <= 2, "progress, more than the line's end is drawn again")
     }
 
-    /// The real thing, with the effects paused, so that it never shows anything. Run after `adding`, as the timer's.
+    /// The real thing, with the effects paused, so that it never shows anything. Run after `adding`.
     static func jobs() {
         let args = P.defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         P.defaults.setVolatileDomain(args.merging(["livingLight": false]) { $1 }, forName: UserDefaults.argumentDomain)
@@ -181,18 +177,37 @@ extension Tests {
         k.heard(.stop, "build"); RunLoop.main.run(until: Date().addingTimeInterval(1.3))
         check(!k.listens, "progress, it goes on listening with nothing to show")
     }
+
+    /// Layers drawn without a window.
+    struct Screenful {
+        let image: CGImage
+        private let px: [UInt8], w: Int, h: Int
+        init(_ root: CALayer, _ size: CGSize, on back: CGColor? = nil) {
+            w = Int(size.width) * 2; h = Int(size.height) * 2
+            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            if let back { c.setFillColor(back); c.fill(CGRect(x: 0, y: 0, width: w, height: h)) }
+            c.scaleBy(x: 2, y: 2); root.render(in: c)
+            px = Array(UnsafeBufferPointer(start: c.data!.assumingMemoryBound(to: UInt8.self), count: w * h * 4)); image = c.makeImage()!
+        }
+        /// From the top left, in points.
+        func cover(_ x: Double, _ y: Double) -> Int { Int(px[(Int(y * 2) * w + Int(x * 2)) * 4 + 3]) }
+        var sum: Int { stride(from: 3, to: px.count, by: 4).reduce(0) { $0 + Int(px[$1]) } }
+        func most(from off: Double) -> Int {
+            let o = Int(off * 2); var m = 0
+            for y in o..<(h - o) { for x in o..<(w - o) { m = max(m, Int(px[(y * w + x) * 4 + 3])) } }
+            return m
+        }
+    }
 }
 
 extension Tools {
-    /// The line at a few moments, alone and with a timer's, over a dark and a light desktop and a white page.
+    /// The line at a few moments, over a dark and a light desktop and a white page.
     static func jobLines(to dir: String) {
-        let size = CGSize(width: 1512, height: 982), path = EdgePath(width: 1512, height: 982, gap: 92.5)
+        let size = CGSize(width: 1512, height: 982)
         for (ground, grey) in [("dark", 0.11), ("light", 0.80), ("white", 1.0)] {
-            for (name, what, timer) in [("5", .part(0.05), nil), ("40", .part(0.4), nil), ("whole", .part(1), nil), ("busy", .busy, nil), ("broken", .broken, nil), ("timer-40", .part(0.4), 0.95), ("timer-broken", .broken, 0.95)] as [(String, Jobs.Line, Double?)] {
-                let root = CALayer(), under = CALayer(), over = CALayer()
-                root.addSublayer(under); root.addSublayer(over)
-                if let timer { TimerLine().draw(in: under, path, part: timer, tone: Timekeeper.tone(1500, 1500), gain: 1, scale: 2) }
-                ProgressLine().draw(in: over, size, what, tone: Jobkeeper.tone(what), gain: 1, lift: timer == nil ? 0 : ProgressLine.lift, scale: 2)
+            for (name, what) in [("5", .part(0.05)), ("40", .part(0.4)), ("whole", .part(1)), ("busy", .busy), ("broken", .broken)] as [(String, Jobs.Line)] {
+                let root = CALayer()
+                ProgressLine().draw(in: root, size, what, tone: Jobkeeper.tone(what), gain: 1, scale: 2)
                 let image = Tests.Screenful(root, size, on: CGColor(gray: grey, alpha: 1)).image
                 try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/job-\(ground)-\(name).png"))
             }

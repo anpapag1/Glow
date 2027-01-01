@@ -11,8 +11,8 @@ With another display connected, **Settings › General** has a row called **Show
 An AI changes it with `show_on` in `change_settings`. The row goes away when there's only one display, unless you have chosen something
 other than the Mac's own.
 
-It holds for connections, the battery, your rules and the effects of the timer, the focus rounds and a job. The timer's line and the line of a
-job's progress stay on the Mac's own screen. Waking up, the lock screen and the light that crosses over to a new display are about
+It holds for connections, the battery, your rules and the effect at the end of a job. The line of a job's progress stays on the Mac's
+own screen. Waking up, the lock screen and the light that crosses over to a new display are about
 the Mac itself, so they stay as they are.
 
 ## What is different on a display

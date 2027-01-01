@@ -14,8 +14,8 @@ struct Jobs {
 
     /// A job that died can't say so: after this long without a word its light goes. If it was only slow, its next word brings it back.
     static let silence = 600.0
-    /// After this long an end is old news, as with the timer.
-    static let recent = Countdown.recent
+    /// After this long an end is old news, and nobody is told.
+    static let recent = 600.0
     /// How long a failure goes before the jobs that still run.
     static let fresh = 60.0
     /// Between two effects, however many jobs end.

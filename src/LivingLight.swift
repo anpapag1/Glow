@@ -105,7 +105,7 @@ struct LightUniforms {
     var pair: Float = 0                                        // 1 while a wireless device is linking
     var usb: Float = 0, stick: Float = 0                       // 1 plugged in, -1 pulled out; CableKind
     var gain: Float = Float(P.intensity)                       // how strong all the light is
-    var power: Float = 0                                       // 1 low, 2 very low, 3 full, 4 full by MagSafe, 5 full by USB-C; screens: 6 leave, 7 arrive, 8 back; 9 a timer's end; focus rounds: 10 a break, 11 work; 12 a job is done, 13 it failed
+    var power: Float = 0                                       // 1 low, 2 very low, 3 full, 4 full by MagSafe, 5 full by USB-C; screens: 6 leave, 7 arrive, 8 back; 9 a job is done, 10 it failed
     var seamX: Float = 0, seamY: Float = 0, seamL: Float = 0   // where the other screen touches this one: middle, half length
     var level: Float = 1                                       // evens the effects out, see LightScore.level
     var tint: Float = 0                                        // 1 to paint it in two colours: a by the cable, b at the far end
@@ -520,45 +520,11 @@ final class LightRenderer: @unchecked Sendable {
       L+=mark(0.5)*(exp(-r/3.0)*0.50+exp(-r/20.0)*0.36+exp(-r/44.0)*0.18)*env;
       return L*smoothstep(108.0,55.0,d); }
 
-    // A timer's end: where its line ran out, two soft waves leave the island and run down both sides, warm at first and then its own blue.
-    static float3 timeUp(float2 p, float2 q, constant U& u){
-      const float3 warm=float3(1.0,0.62,0.34), cool=float3(0.42,0.60,1.0);
-      const float t=u.t; float S=u.W+u.H, off=S-abs(lap(p,u));                             // 0 at the island, S at the middle of the bottom
-      float d=max(-box(p-float2(u.W,u.H)*0.5,float2(u.W,u.H)*0.5,12.0),0.0);
-      float3 tone=mix(warm,cool,smoothstep(0.02,0.55,off/S));
-      float on=0.0, lead=0.0;
-      for(int i=0;i<2;i++){ float k=saturate((t-0.55*float(i))/1.25), back=(S+300.0)*k*(2.0-k)-off, in_=smoothstep(-70.0,50.0,back)*step(0.001,k);
-        on=max(on,in_); lead+=in_*exp(-max(back,0.0)/300.0)*(i==0?1.0:0.8); }
-      float3 L=tone*(exp(-d/2.6)*(0.30+0.50*lead)+exp(-d/15.0)*(0.10+0.28*lead)+exp(-d/38.0)*0.12*lead)*on;
-      float e=BARE?length(float2(q.x*0.18,q.y)):box(q,float2(u.pillW,u.pillH)*0.5,u.pillR), r=max(e,0.0), beat=0.0;                // and nothing inside it, for a screen without a notch
-      for(int i=0;i<2;i++){ float a=t-0.55*float(i); beat+=smoothstep(0.0,0.14,a)*(1.0-smoothstep(0.14,1.0,a)); }
-      L+=warm*(exp(-r/12.0)*0.45+exp(-r/34.0)*0.22)*exp(min(e,0.0)/4.0)*beat;
-      return L*smoothstep(108.0,55.0,d)*(1.0-smoothstep(1.55,2.6,t)); }
-
-    // A break: wide and slow. It wells up from the middle of the bottom, comes half way up the sides, and breathes out.
-    static float3 rest(float2 p, constant U& u){
-      const float t=u.t; float s=abs(lap(p,u)), reach=u.W*0.5+u.H*0.55, k=saturate(t/1.5);
-      float d=max(-box(p-float2(u.W,u.H)*0.5,float2(u.W,u.H)*0.5,12.0),0.0);
-      float on=smoothstep(-320.0,40.0,(reach+340.0)*k*(2.0-k)-s)*(1.0-smoothstep(reach-260.0,reach,s));
-      float breath=smoothstep(0.0,0.5,t)*(0.80-0.20*cos((t-0.2)*4.4))*(1.0-smoothstep(1.9,2.9,t));
-      float3 tone=mix(float3(0.16,0.88,0.46),float3(0.14,0.78,0.72),saturate(s/reach));
-      return tone*(exp(-d/3.0)*0.42+exp(-d/18.0)*0.34+exp(-d/44.0)*0.20)*on*breath*smoothstep(108.0,55.0,d); }
-
-    // Work: thin and quick. Two bright ends run from the middle of the bottom up to the island, as the line is whole again, and it lights once.
-    static float3 work(float2 p, float2 q, constant U& u){
-      const float t=u.t; const float3 blue=float3(0.36,0.54,1.0);
-      float S=u.W+u.H, k=saturate(t/1.05), back=(S+60.0)*k*k*(3.0-2.0*k)-abs(lap(p,u));
-      float d=max(-box(p-float2(u.W,u.H)*0.5,float2(u.W,u.H)*0.5,12.0),0.0);
-      float on=smoothstep(-26.0,16.0,back), wide=smoothstep(-120.0,80.0,back), lead=exp(-max(back,0.0)/170.0)*(1.0-smoothstep(1.0,1.3,t));       // the glow's end is softer than the line's, or it looks cut
-      float3 L=mix(blue,pearl,0.35*lead)*(exp(-d/2.2)*(0.44+0.46*lead)*on+(exp(-d/12.0)*(0.09+0.34*lead)+exp(-d/34.0)*0.13*lead)*wide)*smoothstep(0.0,0.1,t);
-      float e=BARE?length(float2(q.x*0.18,q.y)):box(q,float2(u.pillW,u.pillH)*0.5,u.pillR), r=max(e,0.0);
-      L+=blue*(exp(-r/10.0)*0.60+exp(-r/32.0)*0.28)*exp(min(e,0.0)/4.0)*smoothstep(0.85,1.05,t)*(1.0-smoothstep(1.05,1.9,t));
-      return L*smoothstep(108.0,55.0,d)*(1.0-smoothstep(1.5,2.2,t)); }
     // A job's end. Done: its line, whole along the bottom, swells and runs on up both sides to the island. Failed: the line comes
     // from the left, stops short, and falls into red pieces. That one is red whatever colours the card has.
     static float3 job(float2 p, float2 q, constant U& u){
       const float t=u.t; float S=u.W+u.H, b=u.H-p.y;
-      if(u.power>12.5){
+      if(u.power>9.5){
         const float3 red=float3(1.0,0.16,0.12), pale=float3(1.0,0.62,0.52);
         float k=saturate(t/0.50), stop=u.W*0.62, head=stop*k*(2.0-k), hit=smoothstep(0.44,0.52,t), gone=exp(-max(t-0.50,0.0)/0.30);
         float came=smoothstep(head+6.0,head-30.0,p.x)*(1.0-hit);                                    // still in one piece
@@ -654,7 +620,7 @@ final class LightRenderer: @unchecked Sendable {
       float3 L=float3(0); float dark=0;
       if(u.wakeOn>0){ float4 w=u.style<0.5?silk(q,u,u.wake):u.style<1.5?ripple(q,u,u.wake):u.style<2.5?sunrise(p,u,u.wake):u.style<3.5?neon(p,u,u.wake):u.style<4.5?pixel(p,u,u.wake):aurora(p,u,u.wake); L=w.rgb; dark=w.a; }
       else if(u.usb!=0){ L=cable(p,u); }
-      else if(u.power>0){ L=u.power>11.5?job(p,q,u):u.power>10.5?work(p,q,u):u.power>9.5?rest(p,u):u.power>8.5?timeUp(p,q,u):u.power>5.5?screens(p,u):u.power>4.5?cells(p,u):u.power>3.5?magsafe(p,u):battery(p,u); }
+      else if(u.power>0){ L=u.power>8.5?job(p,q,u):u.power>5.5?screens(p,u):u.power>4.5?cells(p,u):u.power>3.5?magsafe(p,u):battery(p,u); }
       else if(u.pair>0){ L=pairing(p,q,u); }
       else {
         float2 e=p; if(u.side>1.5) e.x=min(p.x,u.W-p.x); else if(u.side>0.5) e.x=u.W-p.x;
@@ -696,7 +662,7 @@ enum CableKind: Int { case device, storage, network, audio }
 /// step through it.
 enum LightScore {
     enum Reaction: Equatable {
-        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing), timeUp, rest, work, job(done: Bool), custom(Plugin, out: Bool)
+        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pair, usb(kind: CableKind, out: Bool), battery(BatteryNews), charged(magSafe: Bool), screen(Crossing), job(done: Bool), custom(Plugin, out: Bool)
         enum Crossing: Int { case leave, arrive, back }
         var isWake: Bool {
             switch self {
@@ -709,14 +675,14 @@ enum LightScore {
         var still: Reaction {
             switch self {
             case .glow: self
-            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back), .timeUp, .rest, .job(done: false), .custom(_, out: true): .glow(warm: true)
+            case .unplug, .usb(_, out: true), .battery(.low), .battery(.critical), .screen(.back), .job(done: false), .custom(_, out: true): .glow(warm: true)
             default: .glow(warm: false)
             }
         }
     }
 
     /// Whether what a card is about comes in by a port.
-    static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key, Effect.timer.id, Effect.rest.id, Effect.work.id, Effect.progress.id].contains(id) }
+    static func hasCable(_ id: String) -> Bool { !["pairLight", BatteryNews.low.key, BatteryNews.critical.key, Displays.key, Effect.progress.id].contains(id) }
 
     /// How fast it plays. Added effects have been checked for flashes up to a speed, and never go faster, in a preview either.
     static func pace(_ r: Reaction, _ speed: Double) -> Double {
@@ -742,9 +708,6 @@ enum LightScore {
         case .pair: 2.1
         case .usb(_, let out): out ? 0.95 : 1.9
         case .charged(let magSafe): magSafe ? 2.75 : 2.6
-        case .timeUp: 2.7
-        case .rest: 2.9
-        case .work: 2.2
         case .job(let done): done ? 2.4 : 2.3
         case .screen(let c): [.leave: 1.65, .arrive: 2.4][c] ?? 1.25
         case .custom(let p, let out): p.duration(out: out)
@@ -778,7 +741,7 @@ enum LightScore {
             let both = sides(h - d)
             return [top] + (side != ChargerSide.right.rawValue ? [both[0]] : []) + (side != ChargerSide.left.rawValue ? [both[1]] : [])
         case .job(done: false): return [bottom(d)]
-        case .battery(.full), .screen, .timeUp, .rest, .work, .job: return [top, bottom(d)] + sides(h - 2 * d)
+        case .battery(.full), .screen, .job: return [top, bottom(d)] + sides(h - 2 * d)
         case .charged(magSafe: true): return [top, bottom(220)] + sides(h - d - 220)       // room for the rings in the corner
         }
     }
@@ -797,7 +760,6 @@ enum LightScore {
         case .usb(.network, out: true): 0.68
         case .screen(.arrive): 1.25
         case .charged(magSafe: true): 1.15
-        case .work: 1.4
         case .custom(let p, _): p.level
         default: 1
         }
@@ -855,10 +817,7 @@ enum LightScore {
         case .charged(let magSafe): u.power = magSafe ? 4 : 5
         case .custom(let p, let out): u.leaving = out ? 1 : 0; u.length = Float(p.duration(out: out))
         case .screen(let c): u.power = Float(6 + c.rawValue)
-        case .timeUp: u.power = 9
-        case .rest: u.power = 10
-        case .work: u.power = 11
-        case .job(let done): u.power = done ? 12 : 13
+        case .job(let done): u.power = done ? 9 : 10
         case .battery(let n):
             u.power = Float(n.rawValue + 1)
             if n == .full { u.halo = ramp(1.2, 1.45, t) * (1 - ramp(1.55, 2.2, t)) * 0.6; u.hit = ramp(1.3, 2.2, t) }

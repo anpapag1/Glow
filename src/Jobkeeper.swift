@@ -58,16 +58,12 @@ extension P {
 
     private func show(at now: Jobs.Moment) {
         guard P.progressLine, let what = jobs.line(at: now), !away, let c = IslandController.shared, let screen = c.lightScreen else { line.hide(); return }
-        // Like the timer's, it is on the Mac's own screen, and calls and the quiet hours leave it alone: it is faint, and still.
+        // It is on the Mac's own screen, and calls and the quiet hours leave it alone: it is faint, and still.
         if c.hiddenForLight { line.hide(); plan(5, tolerance: 1.5); return }        // not every film tells macOS when it is over
         guard line.isShown || LivingLight.shared.isIdle else { plan(0.5, tolerance: 0.2); return }       // it comes when the other effect has gone
-        line.show(on: screen, what, tone: Self.tone(what), gain: P.intensity * Looks.shared[Effect.progress.id].strength, lift: Self.lift)
+        line.show(on: screen, what, tone: Self.tone(what), gain: P.intensity * Looks.shared[Effect.progress.id].strength)
         plan(30, tolerance: 10)                         // nor when it begins, and a job may have nothing to say for a while
     }
-
-    /// Out of the way of the timer's line for as long as there is a timer, and not only while that line is seen: it goes away for every
-    /// effect, and this one would move down and up again.
-    static var lift: Double { P.timerLine && Timekeeper.shared.left != nil ? ProgressLine.lift : 0 }
 
     /// The effect at the end keeps to what a signal does: after the call, and not in the quiet hours.
     private func tell(_ well: Bool) {
@@ -114,7 +110,7 @@ extension P {
         func add(_ c: NotificationCenter, _ names: [Notification.Name], _ f: @escaping @MainActor () -> Void) {
             for n in names { observers.append((c, c.addObserver(forName: n, object: nil, queue: .main) { _ in MainActor.assumeIsolated { f() } })) }
         }
-        // Several of these come together, and the rest of Glow hears them too. The timer's line also comes and goes with a setting.
+        // Several of these come together, and the rest of Glow hears them too. The line also comes and goes with a setting.
         let soon: @MainActor () -> Void = { Jobkeeper.shared.plan(0.2, tolerance: 0.05) }
         add(.default, [UserDefaults.didChangeNotification, NSApplication.didChangeScreenParametersNotification], soon)
         add(dnc, [MCP.changed, Notification.Name("com.apple.screenIsLocked")], soon)

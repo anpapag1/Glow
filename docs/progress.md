@@ -79,15 +79,13 @@ see nothing more of it, its end included, until it starts again.
 
 ## When you don't see it
 
-- **In full screen, while the Mac is locked, or while Glow is paused** the line goes away, as the [timer's](timer.md) does, and comes back
+- **In full screen, while the Mac is locked, or while Glow is paused** the line goes away, and comes back
   afterwards. If a job ended meanwhile, its effect plays once when you're back, within ten minutes. After that it's old news.
 - **In a call, and in the quiet hours,** the line stays: it's faint and it doesn't move. The effect at the end keeps to what a signal does,
   so it waits for the end of the call, and doesn't play in the quiet hours. [More about that](quiet.md).
 - **With Reduce Motion** the line is the same, and the effect is a soft glow: a warm one if the job failed.
 
-When a timer runs too, this line moves up a little, so that you can see both.
-
-In **Settings › Timer & progress** you can change the effect at the end, and with it the colour and strength of the line, or turn either of
+In **Settings › Progress** you can change the effect at the end, and with it the colour and strength of the line, or turn either of
 them off. A failure stays red whatever you choose.
 
 ## What others can see and do

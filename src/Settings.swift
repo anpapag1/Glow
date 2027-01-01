@@ -173,7 +173,7 @@ private struct ScreensRow: View {
 
     private var note: String {
         choice == .pointer ? t("Εκεί που είναι ο δείκτης· το ξύπνημα δεν αλλάζει", "Where the pointer is; waking up doesn't change")
-            : t("Για συνδέσεις, μπαταρία, κανόνες, χρόνο και πρόοδο", "For connections, battery, rules, the timer and progress")
+            : t("Για συνδέσεις, μπαταρία, κανόνες και πρόοδο", "For connections, battery, rules and progress")
     }
 }
 
@@ -262,14 +262,14 @@ private struct Welcome: View {
 }
 
 private enum Page: String, CaseIterable {
-    case wake, connections, battery, timer, rules, effects, quiet, general
+    case wake, connections, battery, progress, rules, effects, quiet, general
 
     var title: String {
         switch self {
         case .wake: t("Ξύπνημα", "Waking up")
         case .connections: t("Συνδέσεις", "Connections")
         case .battery: t("Μπαταρία", "Battery")
-        case .timer: t("Χρόνος & πρόοδος", "Timer & progress")
+        case .progress: t("Πρόοδος", "Progress")
         case .rules: t("Κανόνες", "Rules")
         case .effects: t("Πρόσθετα εφέ", "More effects")
         case .quiet: t("Ησυχία", "Quiet")
@@ -281,7 +281,7 @@ private enum Page: String, CaseIterable {
         case .wake: "sunrise.fill"
         case .connections: "cable.connector"
         case .battery: "battery.75percent"
-        case .timer: "timer"
+        case .progress: "progress.indicator"
         case .rules: "bolt.fill"
         case .effects: "sparkles"
         case .quiet: "moon.fill"
@@ -330,12 +330,7 @@ struct SettingsView: View {
                         case .wake: grid { ForEach(Effect.wakes) { e in WakeCard(effect: e, chosen: $style) { route.go(e.id) } } }.disabled(!wake).opacity(wake ? 1 : 0.4)
                         case .connections: grid { ForEach(Effect.connections) { e in Card(e) { route.go(e.id) } } }
                         case .battery: grid { ForEach(Effect.battery) { e in Card(e) { route.go(e.id) } } }
-                        case .timer: grid { ForEach([Effect.timer, .progress]) { e in Card(e) { route.go(e.id) } } }; TimerPanel(); ProgressPanel()
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t("Γύροι συγκέντρωσης", "Focus rounds")).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                                Text(t("Δουλειά και διαλείμματα με τη σειρά. Ό,τι αλλάζεις ισχύει από το επόμενο μέρος.", "Work and breaks in turn. Changes hold from the next part on.")).font(.system(size: 11)).foregroundStyle(.secondary)
-                            }.padding(.top, 6)
-                            RoundsPanel(); grid { ForEach(Effect.rounds) { e in Card(e) { route.go(e.id) } } }
+                                        case .progress: grid { Card(.progress) { route.go(Effect.progress.id) } }; ProgressPanel()
                         case .rules: RulesPage { route.go($0.key, fresh: $1) }
                         case .effects: EffectsPage()
                         case .quiet: QuietPage()
@@ -393,7 +388,7 @@ struct SettingsView: View {
         return switch shown {
         case .wake: t("Διάλεξε ένα. Κλικ στην εικόνα για δοκιμή.", "Pick one. Click a picture to try it.")
         case .connections, .battery: t("Κλικ σε μια εικόνα για δοκιμή στην οθόνη σου.", "Click a picture to try it on your screen.")
-        case .timer: t("Ο χρονοδιακόπτης ξεκινά από το εικονίδιο του Glow στη γραμμή μενού.", "The timer starts from Glow's icon in the menu bar.")
+        case .progress: t("Πόσο προχώρησε μια δουλειά, από ένα script ή ένα AI.", "How far a job is, from a script or an AI.")
         case .rules: t("Όταν γίνει κάτι, παίξε ένα εφέ.", "When something happens, play an effect.")
         case .effects: t("Εφέ που έφτιαξαν άλλοι, ή εσύ.", "Effects made by others, or by you.")
         case .quiet: t("Πότε το Glow δεν παίζει.", "When Glow holds back.")
@@ -483,7 +478,7 @@ struct SettingsView: View {
     }
 
     func show(page: String? = nil, card: String? = nil, welcome: Bool = false) {
-        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : ([.timer, .progress] + Effect.rounds).contains { $0.id == id } ? .timer : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
+        let page = page ?? card.map { id in (id.hasPrefix("rule:") ? .rules : Effect.connections.contains { $0.id == id } ? .connections : id == Effect.progress.id ? .progress : Effect.card(id) != nil ? .battery : Page.wake).rawValue }
         if let page { P.defaults.set(page, forKey: "page"); Route.shared.go(card) }
         Route.shared.welcome = welcome
         Plugins.shared.watch(true); Plugins.shared.load()

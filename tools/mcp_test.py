@@ -146,23 +146,6 @@ check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits fo
 for arguments, wanted in ((["--clear", "nothing"], 0), (["--clear", "a b"], 1), (["--clear"], 1), (["--signal", "nothing", "--clear", "nothing", "--project", "/tmp"], 1)):
     r = subprocess.run([glow, *arguments], capture_output=True, text=True)
     check(r.returncode == wanted and bool(r.stderr) == bool(wanted) and not r.stdout, f"{arguments} from the command line: {r}")
-check("No timer" in call("timer")[1] and "timer_line: true" in call("get_settings")[1], "a timer that isn't there")
-hidden, back = [call("change_settings", timer_line=on)[1] for on in (False, True)]
-check("timer_line: false" in hidden and "timer_line: true" in back, "hiding the timer's line")
-check("colours #FF8800" in call("customise", card="timer", colours=["#FF8800"])[1] and call("customise", card="timer", reset=True)[0], "the timer's card")
-refused("a length that means nothing", "25m", "timer", set="soon")
-refused("a timer of two days", "24 hours", "timer", set="48h")
-refused("a timer with Glow closed", "running", "timer", set="25m")
-refused("rounds with Glow closed", "running", "timer", set="rounds")
-ok, text, _ = call("change_settings", round_work=50, round_break=10, round_long_break=30, round_count=2, rounds_go_on=True)
-check(ok and all(s in text for s in ("round_work: 50", "round_break: 10", "round_long_break: 30", "round_count: 2", "rounds_go_on: true")), f"the lengths of rounds: {text}")
-refused("a round of no minutes", "from 5", "change_settings", round_work=0)
-refused("half a round", "whole", "change_settings", round_count=2.5)
-check(call("change_settings", round_work=25, round_break=5, round_long_break=15, round_count=4, rounds_go_on=False)[0], "the lengths of rounds, as they were")
-check(call("customise", card="round-break", effect="timer")[0] and call("customise", card="round-break", reset=True)[0], "the card of a break")
-for asked, why in (("25m", "running"), ("rounds", "running"), ("skip", "running"), ("5 apples", "25m"), (None, "25m")):
-    r = subprocess.run([glow, "-AppleLanguages", "(en)", "--timer"] + ([asked] if asked else []), capture_output=True, text=True)
-    check(r.returncode == 1 and not r.stdout and why in r.stderr, f"--timer {asked}: {r.stderr}")
 check("progress_line: true" in call("get_settings")[1] and "progress_line: false" in call("change_settings", progress_line=False)[1] and call("change_settings", progress_line=True)[0], "the line of a job")
 check("colours #FF8800" in call("customise", card="progress", colours=["#FF8800"])[1] and call("customise", card="progress", reset=True)[0], "the card for the end of a job")
 for given, why in (({}, "either"), ({"percent": 5, "state": "done"}, "either"), ({"percent": 101}, "from 0"), ({"percent": -1}, "from 0"), ({"percent": "40"}, "number"), ({"state": "finished"}, "busy"), ({"percent": 40, "name": "a\nb"}, "letters"),

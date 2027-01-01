@@ -35,7 +35,6 @@ Rules you made with Glow 0.1.0 count as they did until you switch it on: click *
   even if you don't touch anything. Tools that only keep a Mac awake don't count: `caffeinate`, and apps with no Dock icon. An app that has
   a Dock icon and never lets the display sleep looks the same as a film to Glow, so with one of those open you're never away.
 - **Reading is.** Five minutes on one page without scrolling look the same as an empty chair.
-- **A break of the [focus rounds](timer.md#focus-rounds) is a break.** Nothing plays during it, and every such rule counts from its end.
 - **Put it off:** for five minutes after the effect has played, the menu bar menu offers to remind you again in five minutes. That works with
   the switch off too. The next interval is counted from the second reminder, and only one reminder can be put off at a time.
 
@@ -59,6 +58,8 @@ make; /Applications/Glow.app/Contents/MacOS/Glow --signal build-done
 ```
 
 For something slow there is also [a line that fills as it gets on](progress.md), which needs no rule.
+
+Glow has no timer of its own. If yours can run a command or a shortcut when the time is up, have it send a signal, and the light is Glow's.
 
 ### Until you answer
 

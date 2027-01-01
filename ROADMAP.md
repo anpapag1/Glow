@@ -53,8 +53,6 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] One light when Claude Code is done and [another until you answer it](docs/rules.md#claude-code), with a colour for each project.
       Codex and Gemini CLI can send the same
 - [x] Actions for Apple's Shortcuts: play an effect, send a signal, pause and resume
-- [x] [A timer](docs/timer.md) without numbers: a faint line round the edge that gets shorter
-- [x] Focus rounds, with one light for work and another for a break
 - [x] [A line for a job that runs](docs/progress.md): a build, a render, a script or an AI
 - [x] Breaks that start again after you've been away, and that you can put off for five minutes
 
@@ -78,6 +76,8 @@ These work with made-up readings and still need the real thing.
 
 ## What we don't
 
+- **A timer.** There are good apps for that. One that can run a command or a shortcut can [set off a light](docs/rules.md#signals) when the
+  time is up.
 - **More things in the notch.** Other apps do that well. Glow is only the light.
 - **Accounts, analytics or anything online.**
 - **The Mac App Store.** Drawing over the lock screen needs parts of macOS that aren't allowed there.
