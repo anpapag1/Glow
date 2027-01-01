@@ -83,6 +83,14 @@ struct Trigger: Identifiable {
 
     init(_ r: Rule) {
         let e = r.effect, k = r.key, kind = r.when.kind
+        if let steps = r.steps {
+            self.init(id: k, title: e.title, note: r.says, symbol: kind.symbol, tint: Skin.accent, gates: [], states: steps.states.map { s in
+                let card = k + "#" + s.id
+                return State(id: s.id, title: s.id, event: card, key: card, own: e.into, name: s.id, poster: 0.35, bye: s.hasOut ? State.Bye(title: t("\(s.id), έξοδος", "\(s.id), out"), key: card + "#out", own: .glow(warm: true)) : nil)
+            })
+            rule = r
+            return
+        }
         let first = r.when.ends && !r.both
         let bye = r.both && r.when.hasEnd
         func state(_ id: String, _ title: String, _ name: String, side: Float = 2, _ end: String, _ key: String) -> State {
@@ -174,8 +182,8 @@ struct Trigger: Identifiable {
         return Scene(id: s.key + (shown.form.map { " " + $0.id } ?? ""), reaction: shown.reaction, look: shown.look, from: shown.form?.side ?? s.side, poster: shown.form?.poster ?? poster)
     }
 
-    /// How many states an effect needs to play in all of this one's: one for each side a cable can be on, and each charger.
-    var needs: Int { id == Self.full ? states.count : max(states.filter { ["left", "right", "both"].contains($0.id) }.count, 1) }
+    /// How many states an effect needs to play in all of this one's: one for each side a cable can be on, each charger, and each state of a rule.
+    var needs: Int { rule?.steps != nil || id == Self.full ? states.count : max(states.filter { ["left", "right", "both"].contains($0.id) }.count, 1) }
 
     /// Whether the states of an effect can be picked for it: what has a side of its own plays from there.
     @MainActor var takesForm: Bool { id != Self.wake && id != Self.full && states.allSatisfy { $0.side == 2 } }
@@ -253,6 +261,7 @@ extension When.Kind {
         case .capslock: "capslock"
         case .time: "clock"
         case .every: "timer"
+        case .steps: "curlybraces"
         }
     }
 }

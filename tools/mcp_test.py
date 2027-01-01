@@ -40,7 +40,7 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 16, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 17, "the list of tools")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -172,6 +172,29 @@ refused("an answer to a camera", "signals only", "set_rule", kind="camera", unti
 check("until" not in call("set_rule", id=rule, kind="camera")[1].split("\n")[0], "a camera that waits for an answer")
 call("set_rule", id=rule, kind="signal", value="build-done")
 check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")
+# A rule written as text.
+written_rule = """{
+  "name": "Nightly",
+  "only_if": { "days": "mon-fri", "power": "charger" },
+  "states": {
+    "start": { "when": { "signal": "nightly-start" } },
+    "failed": { "when": [ { "signal": "nightly-failed" }, { "app": "Finder", "ends": true } ], "repeat": true }
+  }
+}"""
+check("only_if" in call("rule_options")[1], "the format isn't explained")
+refused("a rule as text with a mistake", "Line 4", "set_rule", text=written_rule.replace('"states"', '"state"').replace('"only_if": {', '"only_if": {', 1))
+refused("a text and a kind", "whole rule", "set_rule", text=written_rule, kind="signal")
+ok, text, _ = call("set_rule", text=written_rule, tab="custom")
+check(ok and "states: start, failed" in text and "--signal nightly-start" in text and "--clear nightly-failed" in text, f"a rule as text: {text}")
+if ok:
+    steps = text.split("rule:")[1].split()[0]
+    check(call("read_rule", id=steps)[1].startswith(written_rule), "reading it back")
+    refused("changing a part of it", "read_rule", "set_rule", id=steps, kind="signal")
+    check("(off)" in call("set_rule", id=steps, on=False)[1] and "(off)" in call("set_rule", id=steps, text=written_rule.replace("Nightly", "Night"))[1], "turning it off")
+    ok, text, _ = call("customise", card="rule:" + steps, state="failed", effect="charging")
+    check(ok and "charging" in text and "2 failed (plays charging)" in call("get_settings")[1], f"an effect for one of its states: {text}")
+    check(call("remove_rule", id=steps)[0], "removing it")
+refused("the text of a simple rule", "simple", "read_rule", id=rule)
 check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
 r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
 check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")

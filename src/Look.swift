@@ -85,7 +85,7 @@ extension Comparable {
     // MARK: states
 
     /// Where the look for all the states of a card's trigger is. The two low levels are one trigger. A state that plays as a card of
-    /// its own, as full by MagSafe does, has its name after a #.
+    /// its own, of a full battery or of a rule that is written as text, has its name after a #.
     nonisolated static func base(_ card: String) -> String {
         card == BatteryNews.low.key || card == BatteryNews.critical.key ? Trigger.level : card.firstIndex(of: "#").map { String(card[..<$0]) } ?? card
     }
@@ -118,7 +118,8 @@ extension Comparable {
     static func of(_ id: String, _ own: LightScore.Reaction, out: Bool = false, side: Float = 2) -> Shown {
         let look = Looks.shared.look(id, out: out, side: side)
         guard let pick = look.effect else { return Shown(reaction: own, look: look) }
-        if side == 2, let f = Form.named(look.form, of: pick, out: out) { return Shown(reaction: f.reaction, look: look, form: f) }
+        // In a rule with several states, each plays the effect's state with the same number.
+        if side == 2, let f = Form.named(look.form ?? Rules.shared.number(id).flatMap { Form.at($0, of: pick) }, of: pick, out: out) { return Shown(reaction: f.reaction, look: look, form: f) }
         if let p = Plugins.shared.plugin(pick), p.manifest.kind == .edge {
             return Shown(reaction: .custom(p, out: out && p.manifest.leaving != nil), look: look)       // one with no goodbye plays as it is
         }

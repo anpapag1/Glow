@@ -312,6 +312,7 @@ struct Form {
         let all = all(of: e)
         return Set(all.map(\.number)).count > 1 ? all : []
     }
+    @MainActor static func at(_ number: Int, of pick: String) -> String? { choices(pick).first { $0.number == number && !$0.out }?.id }
     /// On the way out it is the same one going out, if the effect has that.
     @MainActor static func named(_ id: String?, of pick: String, out: Bool) -> Form? {
         guard let id, case let all = choices(pick), let f = all.first(where: { $0.id == id }) else { return nil }

@@ -43,7 +43,7 @@ struct Effect: Identifiable {
     @MainActor static var wakes: [Effect] { WakeStyle.allCases.map(wake) + Plugins.shared.wakes.map(plugin) }
 
     /// Any card there is, by its id.
-    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? Rules.shared.all.first { $0.key == id }?.effect ?? card(Looks.base(id)) }
+    @MainActor static func any(_ id: String) -> Effect? { card(id) ?? wakes.first { $0.id == id } ?? (Rules.shared.all + Rules.shared.parts).first { $0.key == id }?.effect ?? card(Looks.base(id)) }
 
     /// The same card with what it has been set to play.
     @MainActor var shown: Effect {

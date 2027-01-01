@@ -133,6 +133,87 @@ extension Tests {
         P.defaults.set("neon", forKey: "wakeStyle"); Wakes.toggle("neon"); check(P.wakeStyle == "neon", "the last way to wake up can be turned off")
         for k in ["tabs", "looks", "rules", "wakeStyle"] { P.defaults.removeObject(forKey: k) }
         Looks.shared.reload(); Rules.shared.reload()
+        steps()
+    }
+
+    /// Rules that are written as text.
+    private static func steps() {
+        let names = Names(app: { ["Xcode": ("com.apple.dt.Xcode", "Xcode"), "Zoom": ("us.zoom.xos", "Zoom")][$0] }, device: { $0 == "Disk" ? ("1234:5678", "Disk") : nil })
+        func read(_ s: String) -> (name: String, steps: Steps?, mistakes: [Mistake]) { Steps.read(s, names: names) }
+        func one(_ state: String, _ more: String = "") -> String { "{\n\"name\": \"A\",\(more)\n\"states\": {\n\"a\": \(state)\n}\n}" }
+
+        let build = Steps.read(Steps.example, names: Names(app: { ("x.\($0)", $0) }, device: { _ in nil }))
+        check(build.name == "Build" && build.steps?.states.map(\.id) == ["running", "done", "failed"] && build.steps?.states.map(\.again) == [false, false, true] && build.steps?.signals == ["build-start", "build-ok", "build-failed"] && build.steps?.cleared == ["build-failed"], "the example: \(build.mistakes.map(\.says))")
+        check(Steps.read(Steps.example, names: .here(nil)).mistakes.isEmpty, "the example can't be used on this Mac: \(Steps.read(Steps.example, names: .here(nil)).mistakes.map(\.says))")
+
+        let many = read(one("{ \"when\": [ { \"camera\": true, \"for_minutes\": 30 }, { \"app\": \"Zoom\", \"ends\": true }, { \"every\": 50 }, { \"device\": \"Disk\" }, { \"shortcut\": \"Alt+K\" } ], \"out\": true }", "\"only_if\": { \"time\": \"22:00-7:00\", \"days\": [\"fri-mon\", \"wed\"], \"power\": \"battery\", \"not_in_front\": [\"Xcode\"] },"))
+        let w = many.steps?.states[0].when ?? []
+        check(w.map(\.kind) == [.camera, .app, .every, .device, .shortcut] && w.map(\.value) == ["", "us.zoom.xos", "50", "1234:5678", "option+k"] && w.first?.lasts == 30 && w[1].ends && w[1].label == "Zoom", "several triggers: \(many.mistakes.map(\.says))")
+        check(many.steps?.only == Steps.Only(from: "22:00", to: "7:00", days: [1, 2, 4, 6, 7], charger: false, notFront: [.init(id: "com.apple.dt.Xcode", name: "Xcode")]), "the conditions")
+
+        // Everything that is wrong, each on its own line.
+        for (s, line, word) in [
+            ("{\n\"name\": \"A\"\n\"states\": {}\n}", 2, "comma"), ("{\n\"name\": \"A\",\n}", 2, "after the last"), ("{\n\"name\": “A”\n}", 2, "straight"), ("{\n\"name\": \"A", 2, "close"),
+            ("{\n\"name\": \"A\"", 2, "halfway"), ("{ \"name\": A }", 1, "needs quotes"), ("", 1, "halfway"), ("{} x", 1, "after the end"), ("{\n\"name\": \"A\",\n\"name\": \"B\" }", 3, "twice"), (String(repeating: "[", count: 5000), 1, ""),
+            ("[]", 1, "takes {"), ("{\n\"states\": {} }", 1, "name"), ("{\n\"name\": \"A\",\n\"states\": {} }", 3, "1 to 8"), ("{\n\"name\": \"A\" }", 1, "states"),
+            (one("{ \"when\": { \"sinal\": \"x\" } }"), 4, "sinal"), (one("{ }"), 4, "when"), (one("{ \"when\": {\n\"signal\": \"a; rm -rf\" } }"), 5, "lowercase"), (one("{ \"when\": { \"signal\": \"x\", \"time\": \"18:00\" } }"), 4, "One thing"),
+            (one("{ \"when\": { \"app\": \"Nothing\" } }"), 4, "Nothing"), (one("{ \"when\": { \"camera\": false } }"), 4, "true"), (one("{ \"when\": { \"time\": \"late\" } }"), 4, "18:00"), (one("{ \"when\": { \"every\": 1 } }"), 4, "5"),
+            (one("{ \"when\": { \"signal\": \"x\", \"ends\": true } }"), 4, "no end"), (one("{ \"when\": { \"signal\": \"x\", \"for_minutes\": 5 } }"), 4, "lasts"), (one("{ \"when\": { \"camera\": true },\n\"repeat\": true }"), 5, "signal"),
+            (one("{ \"when\": { \"signal\": \"x\" },\n\"out\": true }"), 5, "no end"), (one("{ \"when\": { \"signal\": \"x\" },\n\"run\": \"rm\" }"), 5, "run"), (one("{ \"when\": { \"signal\": \"x\" } }", "\n\"only_if\": { \"time\": \"9\" },"), 3, "09:00"),
+            (one("{ \"when\": { \"signal\": \"x\" } }", "\n\"only_if\": { \"days\": \"someday\" },"), 3, "mon-fri"), (one("{ \"when\": { \"signal\": \"x\" } }", "\n\"only_if\": { \"power\": \"sun\" },"), 3, "battery"),
+        ] { let m = read(s); check(m.steps == nil && m.mistakes.first?.line == line && (word.isEmpty || t("el", "en") == "el" || m.mistakes[0].text.contains(word)), "\(s.prefix(90)) gives \(m.mistakes.map(\.says))") }
+        check(read(one("{ \"when\": { \"sinal\": \"x\" },\n\"run\": 1 }")).mistakes.map(\.line) == [4, 5], "only one of two mistakes is shown")
+        for bad in ["a#b", "x-out", "kept", "", "a\\nb"] { check(read("{ \"name\": \"A\", \"states\": { \"\(bad)\": { \"when\": { \"signal\": \"x\" } } } }").steps == nil, "a state called \(bad)") }
+
+        // When it may play.
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Athens")!
+        func at(_ day: Int, _ hour: Int, charger: Bool? = nil, front: String? = nil) -> Steps.Only.Moment { .init(date: cal.date(from: DateComponents(year: 2026, month: 6, day: day, hour: hour))!, calendar: cal, charger: charger, front: front) }
+        let work = Steps.Only(from: "09:00", to: "18:00", days: [2, 3, 4, 5, 6]), night = Steps.Only(from: "22:00", to: "07:00")      // 1 June 2026 is a Monday
+        check(work.against(at(1, 9)) == nil && work.against(at(1, 18)) != nil && work.against(at(6, 12)) != nil && night.against(at(1, 23)) == nil && night.against(at(1, 3)) == nil && night.against(at(1, 12)) != nil, "hours and days")
+        check(Steps.Only(charger: false).against(at(1, 9, charger: true)) != nil && Steps.Only(charger: false).against(at(1, 9, charger: false)) == nil && Steps.Only(charger: false).against(at(1, 9)) == nil, "battery or charger")
+        let x = Steps.App(id: "x", name: "X")
+        check(Steps.Only(front: [x]).against(at(1, 9, front: "y")) != nil && Steps.Only(front: [x]).against(at(1, 9, front: "x")) == nil && Steps.Only(notFront: [x]).against(at(1, 9, front: "x")) != nil && Steps.Only(notFront: [x]).against(at(1, 9)) == nil, "the app in front")
+
+        // In the engine.
+        let rules = Rules.shared, looks = Looks.shared, usb = Effect.key(.storage)
+        let text = "{ \"name\": \"B\", \"states\": { \"run\": { \"when\": { \"signal\": \"go\" }, \"out\": { \"signal\": \"ok\" } }, \"done\": { \"when\": [ { \"signal\": \"ok\" }, { \"camera\": true, \"for_minutes\": 1 } ], \"out\": true }, \"never\": { \"when\": { \"signal\": \"no\" }, \"only_if\": { \"in_front\": \"com.example.nobody\" } } } }"
+        guard var r = try? rules.set(text: text) else { check(false, "a rule as text isn't saved: \(Steps.read(text, names: .here(nil)).mistakes.map(\.says))"); return }
+        let saved = rules.rule(r.id)
+        rules.reload()
+        check(saved == r && rules.rule(r.id) == r && (try? JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(r))) == r, "a rule as text doesn't survive being saved")
+        check(rules.matching(.signal, "go").map(\.key) == [r.key + "#run"] && rules.matching(.signal, "ok").map(\.key) == [r.key + "#done", r.key + "#run"] && rules.matching(.signal, "ok").map(\.leaves) == [false, true], "which state a signal brings")
+        check(rules.matching(.signal, "no").isEmpty && rules.matching(.camera).isEmpty, "a state plays when it may not, or before its time")
+        let tr = Trigger.find(r.key)!
+        check(tr.states.map(\.id) == ["run", "done", "never"] && tr.halves.count == 5 && tr.needs == 3 && Board.shared.tab(of: r.key)?.id == Tab.custom, "the card of a rule as text")
+
+        // Each state plays the effect's state with its number, unless it has one of its own.
+        looks[r.key].effect = usb
+        check(tr.states.map { tr.scene($0).from } == [0, 1, 2] && tr.scene(tr.states[1].leaving!).reaction == .usb(kind: .storage, out: true) && tr.scene(tr.states[1].leaving!).from == 1, "the numbers of the rule and of the effect")
+        tr.setOwn(tr.states[1], true); looks[tr.states[1].key].effect = "pairLight"
+        check(tr.scene(tr.states[1]).reaction == .pair && tr.scene(tr.states[0]).reaction == .usb(kind: .storage, out: false), "a state of a rule with an effect of its own")
+        check(Effect.any(tr.states[1].key)?.title == "B · done", "what the menu calls a state")
+
+        // A state that is renamed keeps its light, and one that goes takes it along.
+        r = try! rules.set(text: text.replacingOccurrences(of: "\"done\"", with: "\"ready\""), id: r.id)
+        check(looks[r.key + "#ready"].effect == "pairLight" && !looks.isChanged(r.key + "#done") && looks[r.key].effect == usb, "a state with a new name loses its light")
+        var off = r; off.on = false; try? rules.set(off)
+        check(rules.matching(.signal, "go").isEmpty && (try? rules.set(text: text, id: r.id))?.on == false, "a rule that is off plays, or comes on when its text changes")
+        off = rules.rule(r.id)!; off.on = true; try? rules.set(off)
+
+        // Something that has to last.
+        Rules.minute = 0.05
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        rules.happened(.camera); rules.happened(.camera, ends: true); wait(0.2)
+        check(rules.lasted.isEmpty, "a camera that went off too soon")
+        rules.happened(.camera); wait(0.2)
+        check(rules.lasted.count == 1, "a camera that stayed on")
+        rules.happened(.camera, ends: true)
+        check(rules.lasted.isEmpty, "a camera that went off in the end")
+        Rules.minute = 60
+        rules.remove(r.id)
+        check(looks.changedIDs.allSatisfy { !$0.hasPrefix(r.key) }, "a rule as text leaves something behind")
+        for k in ["tabs", "looks", "rules"] { P.defaults.removeObject(forKey: k) }
+        Looks.shared.reload(); rules.reload()
     }
 }
 #endif

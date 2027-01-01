@@ -10,8 +10,10 @@ struct RulesPage: View {
     @ObservedObject private var board = Board.shared
     #if TOOLS
     @State private var draft: Rule? = P.defaults.string(forKey: "draft").flatMap { try? JSONDecoder().decode(Rule.self, from: Data($0.utf8)) }      // for a picture of the form
+    @State private var text: (id: String, rule: Rule?)? = P.defaults.string(forKey: "text").map { _ in ("draft", nil) }
     #else
     @State private var draft: Rule?
+    @State private var text: (id: String, rule: Rule?)?      // one that is written, new or not
     #endif
     @State private var gone: (rule: Rule, looks: [String: Look], place: Int, tab: String?)?
 
@@ -19,9 +21,26 @@ struct RulesPage: View {
         let all = Trigger.all.filter { target == nil || board.tab(of: $0.id)?.id != target }
         VStack(alignment: .leading, spacing: 14) {
             if let draft { RuleForm(rule: draft, new: rules.rule(draft.id) == nil) { made in self.draft = nil; if let made { if let target { board.place(made.key, in: target) }; open(made.key, true) } }.id(draft.id) }
-            else {
-                Button { draft = Rule(id: rules.newID(), name: "", when: When(.app)) } label: { Label(t("Νέο rule", "New rule"), systemImage: "plus") }
-                    .disabled(rules.all.count >= Rules.most)
+            else if let text {
+                #if TOOLS
+                let given = P.defaults.string(forKey: "text").flatMap { $0 == "new" ? nil : $0 }
+                #else
+                let given: String? = nil
+                #endif
+                StepsEditor(id: text.id, old: text.rule, text: given) { made in
+                    self.text = nil
+                    guard let made, text.rule == nil else { return }
+                    if let target { board.place(made.key, in: target) }
+                    open(made.key, true)
+                }
+                .id(text.id)
+            } else {
+                HStack {
+                    Button { draft = Rule(id: rules.newID(), name: "", when: When(.app)) } label: { Label(t("Νέο rule", "New rule"), systemImage: "plus") }
+                    Button { text = (rules.newID(), nil) } label: { Label("Advanced…", systemImage: "curlybraces") }
+                        .help(t("Γραμμένο σαν κείμενο: συνθήκες, πολλές αφορμές, δικές σου καταστάσεις", "Written as text: conditions, several triggers, states of your own"))
+                }
+                .disabled(rules.all.count >= Rules.most)
             }
             if let gone {
                 HStack {
@@ -51,7 +70,7 @@ struct RulesPage: View {
     }
 
     @ViewBuilder private var offers: some View {
-        if draft == nil, !ideas.isEmpty {
+        if draft == nil, text == nil, !ideas.isEmpty {
             Text(t("Ιδέες", "Ideas")).font(.system(size: 13, weight: .semibold)).padding(.top, 6)
             Panel {
                 ForEach(Array(ideas.enumerated()), id: \.element.name) { i, idea in
@@ -71,6 +90,7 @@ struct RulesPage: View {
 
     private func delete(_ r: Rule) {
         if draft?.id == r.id { draft = nil }
+        if text?.id == r.id { text = nil }
         let keys = [r.key] + Trigger(r).halves.flatMap { [$0.key, $0.key + "#kept"] }
         gone = (r, Dictionary(uniqueKeysWithValues: keys.map { ($0, Looks.shared[$0]) }), rules.all.firstIndex { $0.id == r.id } ?? rules.all.count, board.tab(of: r.key)?.id)
         rules.remove(r.id)
@@ -100,6 +120,9 @@ struct RulesPage: View {
                         CopyLink(title: t("Hook για το Claude Code", "Hook for Claude Code"), text: MCP.hook(r.when.value, waits: r.untilAnswered))
                     }
                 }
+                if let signals = tr.rule?.steps?.signals, !signals.isEmpty, target == nil {
+                    HStack(spacing: 12) { ForEach(signals.prefix(4), id: \.self) { s in CopyLink(title: t("Εντολή: \(s)", "Command: \(s)"), text: MCP.signalCommand(s)) } }.lineLimit(1)
+                }
             }
             Spacer(minLength: 4)
             if let target {
@@ -114,7 +137,8 @@ struct RulesPage: View {
                 Menu {
                     Button(t("Το φως του", "Its light")) { open(tr.id, false) }
                     if let r = tr.rule {
-                        Button(t("Πότε παίζει", "When it plays")) { draft = r }
+                        Button(t("Πότε παίζει", "When it plays")) { if r.steps == nil { text = nil; draft = r } else { draft = nil; text = (r.id, r) } }
+                        ForEach(r.steps?.cleared ?? [], id: \.self) { s in Button(t("Αντιγραφή εντολής για το τέλος: \(s)", "Copy the command that clears \(s)")) { copyText(MCP.clearCommand(s)) } }
                         if r.untilAnswered { Button(t("Αντιγραφή εντολής για το τέλος", "Copy the command that clears it")) { copyText(MCP.clearCommand(r.when.value)) } }
                     }
                     if tab != nil { Button(t("Αφαίρεση από το tab", "Remove from tab")) { board.takeOut(tr.id) } }

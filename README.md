@@ -94,7 +94,8 @@ preview follows as you go. A cable on the left can look different from one on th
 
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
-Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md).
+Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md). Or write one as text, with
+conditions and states of your own: [the format](docs/advanced-rules.md).
 
 **Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
 answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
@@ -210,6 +211,7 @@ You need Xcode or its command line tools. There's no project file.
 | `src/Look.swift` | How someone has changed an effect |
 | `src/Plugins.swift` | Effects made by others: reading them, checking them, keeping them |
 | `src/Rules.swift`, `Senses.swift`, `Watchers.swift`, `RulesPage.swift` | Playing an effect when something else happens |
+| `src/Steps.swift`, `StepsPage.swift` | Rules written as text: reading them, and the editor |
 | `src/MCP.swift` | The tools an AI uses, and the prompt to copy |
 | `effects/` | The ones that come with Glow, and the one new effects start from |
 | `src/Tests.swift` | What `test.sh` checks |

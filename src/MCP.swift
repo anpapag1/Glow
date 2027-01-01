@@ -143,7 +143,7 @@ import AppKit
     Glow plays short light effects at the edge of a Mac's screen when something is plugged in, the battery changes or the Mac wakes up. \
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
-    To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. \
+    To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. With conditions, several triggers or states with names: write it as text, as rule_options explains, and give it to set_rule. \
     Cards live in tabs: set_tab and place_card. Many have states, such as left, right and both (when the side is not known), or magsafe and usb for a full battery, each with a way in (left) and a way out (left-out); customise with a state gives one of them a light of its own. \
     Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
@@ -209,10 +209,17 @@ import AppKit
                             "cards": ["type": "object", "description": "Turn single cards on or off, for example {\"bluetooth\": false}", "properties": Dictionary(uniqueKeysWithValues: cards.map { ($0.name, ["type": "boolean"]) }), "additionalProperties": false] as [String: Any]]), reads: false, run: change),
         Tool(name: "rule_options", title: "What rules can wait for", about: "The kinds of things a rule can wait for, with the devices connected and the apps open now. Read it before set_rule.", input: object([:]), reads: true, run: options),
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
-             input: object(["id": string("Of the rule to change, without “rule:”"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
+             input: object(["id": string("Of the rule to change, without “rule:”"), "text": string("In place of everything else but id, on and tab: a whole rule written as text, for conditions, several triggers and states with names. rule_options has the format. Anything wrong comes back with its line, and then nothing is saved"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
                             "ends": flag("When it closes, stops or is disconnected, not when it starts"), "both": flag("When it starts and when it ends, as a way in and a way out that can have different lights"), "tab": string("The tab to show it in, by id or title; a new rule goes to custom otherwise"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off"),
                             "until_answered": flag("Signals only: play again every \(Int(Waits.gap)) seconds, for up to \(Int(Waits.most / 60)) minutes, until the signal is cleared"),
                             "by_project": flag("Signals only: when the signal says which project it is from, use that project's colour and not the rule's")]), reads: false, run: setRule),
+        Tool(name: "read_rule", title: "Read a rule's text", about: "The text of a rule that was written as text, to change it and give it back to set_rule whole.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: true) { a in
+            Rules.shared.reload()
+            let id = try a.need("id")
+            guard let r = Rules.shared.rule(id) else { throw wrong("There is no rule with the id “\(id)”.") }
+            guard let steps = r.steps else { throw wrong("That one is a simple rule, without text: " + line(r)) }
+            return Answer(text: steps.text + others)
+        },
         Tool(name: "set_tab", title: "Add or change a tab", about: "Tabs are the pages of Glow's settings that show what is in use. Without an id it adds one. With remove: true its cards go to the tab custom, which can't be removed.",
              input: object(["id": string("Of the tab to change; see get_settings"), "name": string("Up to 30 characters"), "symbol": string("What is drawn beside it", Tab.symbols), "remove": flag("Remove the tab, not its cards")]), reads: false, run: setTab),
         Tool(name: "place_card", title: "Put a card in a tab", about: "Puts a trigger and its light in a tab, and turns it on if it was in none. Each is in one tab at most, so it leaves the one it was in. With tab “none” it is taken out and turned off.",
@@ -252,7 +259,7 @@ import AppKit
 
     @discardableResult private static func post(_ name: String, _ project: String? = nil) throws -> Answer {
         Rules.shared.reload()
-        guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }) else {
+        guard Rules.shared.parts.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }) else {
             throw Problem("Κανένας κανόνας δεν περιμένει το σήμα «\(name)».", "No rule is waiting for the signal “\(name)”.")
         }
         guard running else { throw Problem("Το Glow δεν είναι ανοιχτό.", "Glow isn't running.") }
@@ -265,7 +272,7 @@ import AppKit
         if let p = When(.signal, name).problem { throw p }
         Rules.shared.reload()
         // Any rule about it: one that plays once may be waiting for a call to end.
-        guard Rules.shared.all.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }), running else { return }
+        guard Rules.shared.parts.contains(where: { $0.on && $0.when.kind == .signal && $0.when.value == name }), running else { return }
         DistributedNotificationCenter.default().postNotificationName(clear, object: name, userInfo: Project.sent(project), deliverImmediately: true)
     }
 
@@ -286,13 +293,36 @@ import AppKit
         let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
         let now = Headphones.output(), outputs = [now].compactMap { $0 } + Set(Headphones.outputs().map(\.name)).subtracting([now ?? ""]).sorted()
         let apps = RuleForm.running.map { "- \($0.id): \($0.name)" }
-        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>")). With until_answered it plays again until the same with --clear and not --signal. For Claude Code use claude-done and claude-waiting\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>")). With until_answered it plays again until the same with --clear and not --signal. For Claude Code use claude-done and claude-waiting\n\n\(asText)\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
     }
+
+    private static let asText = """
+    A rule written as text, for set_rule with “text”. Use it only when the simple kind isn't enough: conditions, several triggers, something that has to last, or states with names. It is JSON, and never runs anything; what Glow can't see comes in as a signal from the person's own script. Example:
+    \(Steps.example)
+    - name: required. states: 1 to \(Steps.most), in order, each under its name. The order gives them their numbers
+    - when: one kind from above with its value, or a list of them where any will do. An app or a device by its name or id. every takes a number; kinds without a value take true
+    - with a kind: “ends”: true for when it ends, and “for_minutes”: 1 to 1440 to wait until it has lasted that long (not for devices)
+    - out: true for a way out when what brought it in ends, or another { kind: value } that takes it out
+    - repeat: true, for signals: again every \(Int(Waits.gap)) seconds until the signal is cleared
+    - only_if, for the whole rule or in one state: time “09:00-18:00”, past midnight too; days “mon-fri” or a list; power “battery” or “charger”; in_front and not_in_front, an app or a list
+    """
 
     private static func setRule(_ a: Arguments) throws -> Answer {
         Rules.shared.reload()
         let id = try a.text("id"), old = id.flatMap(Rules.shared.rule)
         if id != nil, old == nil { throw wrong("There is no rule with the id “\(id!)”. Leave the id out for a new one.") }
+        if let text = try a.text("text") {
+            if let k = ["kind", "value", "ends", "both", "name", "until_answered", "by_project", "start_again_after_away"].first(where: a.has) { throw wrong("“text” is the whole rule, so “\(k)” doesn't go with it.") }
+            let on = try a.flag("on"), home = try a.text("tab").map(tab), mistakes = Steps.read(text, names: .here(old?.steps)).mistakes
+            guard mistakes.isEmpty else { throw wrong("Nothing was saved.\n" + mistakes.map(\.says).joined(separator: "\n")) }
+            var r = try Rules.shared.set(text: text, id: id)
+            if let on, on != r.on { r.on = on; try Rules.shared.set(r) }
+            if let home { Board.shared.place(r.key, in: home.id) }
+            tell()
+            return Answer(text: "Done. " + line(r) + r.steps!.signals.map { "\nTo send \($0): " + signalCommand($0) }.joined() + r.steps!.cleared.map { "\nTo clear \($0): " + clearCommand($0) }.joined()
+                + (old == nil ? "\nEvery state plays a soft glow at the notch. Customise with card \"\(r.key)\" gives all of them an effect, and each state plays the effect's state with the same number; with “state” one of them gets an effect of its own." : ""))
+        }
+        if let old, old.steps != nil, let k = ["kind", "value", "ends", "both", "name", "until_answered", "by_project", "start_again_after_away"].first(where: a.has) { throw wrong("This rule is written as text, so “\(k)” can't be changed by itself: read_rule, then set_rule with the whole “text”.") }
         guard var r = try old ?? a.text("kind").flatMap(When.Kind.init(rawValue:)).map({ Rule(id: Rules.shared.newID(), name: "", when: When($0)) }) else { throw wrong("“kind” has to be one of \(When.Kind.allCases.map(\.rawValue).joined(separator: ", ")).") }
         if old != nil, let k = try a.text("kind") {
             guard let kind = When.Kind(rawValue: k) else { throw wrong("There is no kind “\(k)”.") }
@@ -379,7 +409,10 @@ import AppKit
     }
 
     private static func line(_ r: Rule) -> String {
-        "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.both ? ", when it starts and when it ends" : r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : "")\(r.untilAnswered ? ", until answered" : "")\(r.byProject ? ", by project" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+        if let steps = r.steps {
+            return "\(r.key) “\(r.name)” (\(r.on ? "on" : "off")): written as text, states: \(steps.states.map(\.id).joined(separator: ", ")); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
+        }
+        return "\(r.key) \(r.name.isEmpty ? "" : "“\(r.name)” ")(\(r.on ? "on" : "off")): \(r.when.kind.rawValue)\(r.when.value.isEmpty ? "" : " \(r.when.value)")\(r.both ? ", when it starts and when it ends" : r.when.ends ? ", when it ends" : "")\(r.when.afterAway ? ", starts again after being away" : "")\(r.untilAnswered ? ", until answered" : "")\(r.byProject ? ", by project" : ""); " + line(r.key).replacingOccurrences(of: r.key + ": ", with: "")
     }
 
     // MARK: what they do
