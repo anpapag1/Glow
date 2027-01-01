@@ -36,8 +36,8 @@ struct RulesPage: View {
                 .id(text.id)
             } else {
                 HStack {
-                    Button { draft = Rule(id: rules.newID(), name: "", when: When(.app)) } label: { Label(t("Νέο rule", "New rule"), systemImage: "plus") }
-                    Button { text = (rules.newID(), nil) } label: { Label("Advanced…", systemImage: "curlybraces") }
+                    Button { draft = Rule(id: rules.newID(), name: "", when: When(.app)) } label: { Label(t("Νέος κανόνας", "New rule"), systemImage: "plus") }
+                    Button { text = (rules.newID(), nil) } label: { Label(t("Για προχωρημένους…", "Advanced…"), systemImage: "curlybraces") }
                         .help(t("Γραμμένο σαν κείμενο: συνθήκες, πολλές αφορμές, δικές σου καταστάσεις", "Written as text: conditions, several triggers, states of your own"))
                 }
                 .disabled(rules.all.count >= Rules.most)
@@ -141,7 +141,7 @@ struct RulesPage: View {
                         ForEach(r.steps?.cleared ?? [], id: \.self) { s in Button(t("Αντιγραφή εντολής για το τέλος: \(s)", "Copy the command that clears \(s)")) { copyText(MCP.clearCommand(s)) } }
                         if r.untilAnswered { Button(t("Αντιγραφή εντολής για το τέλος", "Copy the command that clears it")) { copyText(MCP.clearCommand(r.when.value)) } }
                     }
-                    if tab != nil { Button(t("Αφαίρεση από το tab", "Remove from tab")) { board.takeOut(tr.id) } }
+                    if tab != nil { Button(t("Αφαίρεση από το tab και σβήσιμο", "Remove from tab and turn off")) { board.takeOut(tr.id) } }
                     if let r = tr.rule { Divider(); Button(t("Διαγραφή", "Delete")) { delete(r) } }
                 } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(t("Επιλογές: \(tr.title)", "Options for \(tr.title)"))
             }

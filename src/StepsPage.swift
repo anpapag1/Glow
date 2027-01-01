@@ -132,7 +132,7 @@ private struct CodeView: NSViewRepresentable {
         v.isAutomaticSpellingCorrectionEnabled = false; v.isContinuousSpellCheckingEnabled = false; v.isGrammarCheckingEnabled = false
         v.font = .monospacedSystemFont(ofSize: 12, weight: .regular); v.textColor = .white.withAlphaComponent(0.9)
         v.insertionPointColor = .white; v.backgroundColor = NSColor.black.withAlphaComponent(0.35); v.textContainerInset = CGSize(width: 8, height: 10)
-        v.setAccessibilityLabel(t("Το κείμενο του rule", "The rule's text"))
+        v.setAccessibilityLabel(t("Το κείμενο του κανόνα", "The rule's text"))
         v.string = text
         scroll.drawsBackground = false; scroll.hasHorizontalScroller = false; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true
         return scroll

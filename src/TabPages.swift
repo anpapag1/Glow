@@ -29,7 +29,9 @@ struct Numbers: View {
 struct Marks: View {
     let halves: [(name: String, number: Int, out: Bool)], current: Int, picked: Int?
     var silent: (Int) -> Bool = { _ in false }
+    var shown = true                     // on a card, only under the pointer
     let pick: (Int?) -> Void
+    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
 
     var body: some View {
         let now = halves[current].number, pair = halves.indices.filter { halves[$0].number == now }, firsts = halves.indices.filter { !halves[$0].out }
@@ -52,6 +54,8 @@ struct Marks: View {
                 .background(Color.black.opacity(0.45), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.18)))
             }
         }
+        // Always there for VoiceOver and for the keyboard; not quite 0, so that nothing else that reads the screen misses them.
+        .opacity(shown || spoken || NSApp.isFullKeyboardAccessEnabled ? 1 : 0.001)
     }
 }
 
@@ -61,7 +65,8 @@ struct StatesPreview: View {
     @Binding var picked: Int?
     @Binding var current: Int
     var playing = true, calm = true
-    var chooses = false                  // also shows the states of the effect, to pick which one plays
+    var marked = true                    // on a card, the numbers show under the pointer
+    var chooses = false                  // on the trigger's own page: its states are picked below, and here the one of the effect that plays
     var follows = false                  // lets go of a pressed number when the charger moves
     @ObservedObject private var charger = Charger.shared
     @ObservedObject private var looks = Looks.shared
@@ -85,8 +90,8 @@ struct StatesPreview: View {
                     let now = trigger.form(s, in: forms)
                     Marks(halves: forms.map { ($0.name, $0.number, $0.out) }, current: now, picked: now) { if let n = $0 { trigger.setForm(s, forms[n]) } }
                 }
-                if states.count > 1 {
-                    Marks(halves: states.indices.map { (states[$0].title, trigger.number($0), states[$0].out) }, current: i, picked: picked, silent: { trigger.isSilent(states[$0]) }) { picked = $0; if let n = $0 { current = n } }
+                if states.count > 1, !chooses {
+                    Marks(halves: states.indices.map { (states[$0].title, trigger.number($0), states[$0].out) }, current: i, picked: picked, silent: { trigger.isSilent(states[$0]) }, shown: marked) { picked = $0; if let n = $0 { current = n } }
                 }
             }
             .padding(8).padding(.top, trigger.states.count > 4 ? 10 : 0)       // a long row goes under the notch
@@ -122,7 +127,7 @@ private struct TriggerCard: View {
     var body: some View {
         let on = trigger.isOn, states = trigger.halves, s = states[min(current, states.count - 1)]
         VStack(spacing: 0) {
-            StatesPreview(trigger: trigger, picked: $picked, current: $current, playing: on, calm: !over, follows: true)
+            StatesPreview(trigger: trigger, picked: $picked, current: $current, playing: on, calm: !over, marked: over, follows: true)
                 .saturation(on ? 1 : 0).opacity(on ? 1 : 0.45)
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -158,7 +163,7 @@ private struct CardMenu: View {
         Button(t("Πιο μπροστά", "Move earlier")) { board.move(trigger.id, by: -1) }.disabled(at == 0)
         Button(t("Πιο πίσω", "Move later")) { board.move(trigger.id, by: 1) }.disabled(at >= tab.cards.count - 1)
         Divider()
-        Button(t("Αφαίρεση από το tab", "Remove from tab")) { board.takeOut(trigger.id) }
+        Button(t("Αφαίρεση από το tab και σβήσιμο", "Remove from tab and turn off")) { board.takeOut(trigger.id) }
     }
 }
 
@@ -176,7 +181,7 @@ struct TabPage: View {
                 VStack(spacing: 8) {
                     Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Skin.accent)
                     Text(t("Προσθήκη", "Add")).font(.system(size: 13, weight: .semibold))
-                    Text(t("Ένα rule και το εφέ του", "A rule and its effect")).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(t("Ένας κανόνας και το εφέ του", "A rule and its effect")).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 190, maxHeight: .infinity)
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
@@ -276,9 +281,10 @@ struct TriggerPage: View {
         }
     }
 
-    /// Which state of the effect plays, for a trigger that has none of its own.
+    /// Under the picture: the state it shows, or for a trigger with a single one, which state of the effect plays.
     private var chosen: String? {
-        let s = trigger.halves[min(current, trigger.halves.count - 1)], all = trigger.states.count == 1 ? trigger.forms(s) : []
+        let i = min(current, trigger.halves.count - 1), s = trigger.halves[i], all = trigger.states.count == 1 ? trigger.forms(s) : []
+        if trigger.states.count > 1 { return "\(trigger.number(i) + 1) · \(s.title)" }
         guard !all.isEmpty, case let f = all[trigger.form(s, in: all)] else { return nil }
         return t("Παίζει το ", "Plays ") + "\(f.number + 1) · \(f.name)"
     }

@@ -344,7 +344,7 @@ private struct EffectTile<Options: View>: View {
         let s = states[min(picked, states.count - 1)], used = used, many = states.contains { $0.number > 0 }
         VStack(spacing: 0) {
             EffectPreview(effect: effect, playing: over, scene: Scene(id: "\(effect.id) \(picked)", reaction: s.reaction, look: Look(), from: s.side, poster: s.poster))
-                .overlay(alignment: .topLeading) { if states.count > 1 { Marks(halves: states.map { ($0.name, $0.number, $0.out) }, current: min(picked, states.count - 1), picked: picked) { picked = $0 ?? picked }.padding(8) } }
+                .overlay(alignment: .topLeading) { if states.count > 1 { Marks(halves: states.map { ($0.name, $0.number, $0.out) }, current: min(picked, states.count - 1), picked: picked, shown: over) { picked = $0 ?? picked }.padding(8) } }
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).help(by.map { t("Από: \($0)", "By \($0)") } ?? "")

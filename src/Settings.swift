@@ -199,8 +199,8 @@ private enum Library: String, CaseIterable {
     case rules, effects, ai, general
     var title: String {
         switch self {
-        case .rules: t("Rules", "Rules")
-        case .effects: t("Effects", "Effects")
+        case .rules: t("Κανόνες", "Rules")
+        case .effects: t("Εφέ", "Effects")
         case .ai: "AI"
         case .general: t("Γενικά", "General")
         }
@@ -346,7 +346,7 @@ struct SettingsView: View {
         case .trigger(let id, let fresh): fresh ? t("Μπήκε. Διάλεξε το φως του.", "It's in. Now pick its light.") : Trigger.find(id)?.note ?? ""
         case .wake: t("Ό,τι αλλάζεις κρατιέται αμέσως.", "Changes are kept as you make them.")
         case .add: t("Διάλεξε πότε θα παίζει. Μετά διαλέγεις το φως.", "Pick when it plays. Its light comes next.")
-        case nil: library?.note ?? (tab?.cards.isEmpty == true ? t("Άδειο ακόμα.", "Empty so far.") : t("Πάτα έναν αριθμό για να δεις την κατάσταση, ή την εικόνα για να παίξει στην οθόνη.", "Press a number to see that state, or the picture to play it on the screen."))
+        case nil: library?.note ?? (tab?.cards.isEmpty == true ? t("Άδειο ακόμα.", "Empty so far.") : t("Πάτα μια εικόνα για να παίξει στην οθόνη. Με το ποντίκι πάνω της βλέπεις και τις καταστάσεις.", "Press a picture to play it on the screen. Point at it to see its states."))
         }
     }
 
