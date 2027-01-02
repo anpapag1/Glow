@@ -163,10 +163,10 @@ extension Tests {
             (one("{ \"when\": { \"signal\": \"x\" } }", "\n\"only_if\": { \"days\": \"someday\" },"), 3, "mon-fri"), (one("{ \"when\": { \"signal\": \"x\" } }", "\n\"only_if\": { \"power\": \"sun\" },"), 3, "battery"),
         ] { let m = read(s); check(m.steps == nil && m.mistakes.first?.line == line && (word.isEmpty || t("el", "en") == "el" || m.mistakes[0].text.contains(word)), "\(s.prefix(90)) gives \(m.mistakes.map(\.says))") }
         check(read(one("{ \"when\": { \"sinal\": \"x\" },\n\"run\": 1 }")).mistakes.map(\.line) == [4, 5], "only one of two mistakes is shown")
-        check(read(one("{ \"when\": { \"plays\": \"Nothing\" } }")).steps == nil && read(one("{ \"when\": { \"awake\": \"com.apple.finder\", \"ends\": true },\n\"repeat\": true }")).mistakes.first?.line == 5, "what an app does, as text, with a mistake")
-        if let s = read(one("{ \"when\": { \"plays\": \"com.apple.finder\" }, \"out\": true, \"repeat\": true }")).steps {
+        check(read(one("{ \"when\": { \"plays\": \"Nothing\" } }")).steps == nil && read(one("{ \"when\": { \"awake\": \"Zoom\", \"ends\": true },\n\"repeat\": true }")).mistakes.first?.line == 5, "what an app does, as text, with a mistake")
+        if let s = read(one("{ \"when\": { \"plays\": \"Zoom\" }, \"out\": true, \"repeat\": true }")).steps {
             let parts = Rule(id: "r", name: "", steps: s).parts
-            check(parts.count == 1 && parts[0].untilAnswered && parts[0].both && parts[0].when.value == "com.apple.finder" && s.cleared.isEmpty && s.apps.count == 1, "an app's sound as text")
+            check(parts.count == 1 && parts[0].untilAnswered && parts[0].both && parts[0].when.value == "us.zoom.xos" && s.cleared.isEmpty && s.apps.count == 1, "an app's sound as text")
         } else { check(false, "an app's sound isn't read as text") }
         for bad in ["a#b", "x-out", "kept", "", "a\\nb"] { check(read("{ \"name\": \"A\", \"states\": { \"\(bad)\": { \"when\": { \"signal\": \"x\" } } } }").steps == nil, "a state called \(bad)") }
 
