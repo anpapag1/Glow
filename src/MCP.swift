@@ -356,6 +356,7 @@ import AppKit
         }
         let home = try a.text("tab").map(tab)
         try Rules.shared.set(r)
+        r = Rules.shared.rule(r.id) ?? r                 // without what doesn't go with the kind it now is
         if let home { Board.shared.place(r.key, in: home.id) }
         tell()
         return Answer(text: "Done. " + line(r) + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) + (r.untilAnswered ? "\nTo clear it: " + clearCommand(r.when.value) : "") + "\nWith --project <folder> it says which project it is about." + (r.when.value.hasPrefix("claude-") ? "\nThe hook for ~/.claude/settings.json, to add only if the person wants it:\n" + hook(r.when.value, waits: r.untilAnswered) : "") : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
