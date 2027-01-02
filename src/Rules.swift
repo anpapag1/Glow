@@ -1,19 +1,20 @@
-// "When this happens, play that." A rule only picks from the things below; it never runs anything.
+// "When this happens, play that." A rule picks from the things below. The only thing that runs for one is a script the
+// person allowed; see Scripts.
 // What it plays, and in which colours, is kept in Looks like any other card's, under "rule:<id>".
 import AppKit
 
 struct When: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, plays, awake, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
+    enum Kind: String, Codable, CaseIterable { case signal, script, device, app, window, front, plays, awake, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
         case steps                       // written as text, and in Rule.steps. An older Glow can't read it, and so leaves it as it is
-        static let allCases: [Kind] = [.signal, .device, .app, .window, .front, .plays, .awake, .shortcut, .camera, .microphone, .sound, .internet, .wifi, .vpn, .lowpower, .heat, .capslock, .time, .every]
+        static let allCases: [Kind] = [.signal, .script, .device, .app, .window, .front, .plays, .awake, .shortcut, .camera, .microphone, .sound, .internet, .wifi, .vpn, .lowpower, .heat, .capslock, .time, .every]
         /// The rest only happen or don't; there is nothing to pick.
-        var takesValue: Bool { isApp || [.signal, .device, .shortcut, .sound, .time, .every].contains(self) }
+        var takesValue: Bool { isApp || [.signal, .script, .device, .shortcut, .sound, .time, .every].contains(self) }
         /// The value is an app's bundle id.
         var isApp: Bool { [.app, .window, .front, .plays, .awake].contains(self) }
     }
     var kind: Kind
-    var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
-    var label: String?                   // what people call that device or app
+    var value = ""                       // a signal's name, a script's id, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
+    var label: String?                   // what people call that device, app or script
     var ends = false                     // when it stops, closes or is unplugged, not when it starts
     var afterAway = false                // every so often: starts again once you've been away; see Breaks
     var lasts: Int?                      // only after it has gone on for so many minutes
@@ -27,8 +28,8 @@ struct When: Codable, Equatable {
     }
 
     static let minutes = 5...480
-    /// It can play again until something says it's over: a command for a signal, silence for an app's sound.
-    var repeats: Bool { kind == .signal || (kind == .plays && !ends && lasts == nil) }
+    /// It can play again until something says it's over: a command for a signal, silence for an app's sound, “off” for a script.
+    var repeats: Bool { kind == .signal || ((kind == .plays || kind == .script) && !ends && lasts == nil) }
     var hasEnd: Bool { ![.signal, .shortcut, .sound, .time, .every, .steps].contains(kind) }
     /// Minutes after midnight.
     var clock: Int? {
@@ -42,6 +43,7 @@ struct When: Codable, Equatable {
         switch kind {
         case .signal: value.range(of: "^[a-z0-9][a-z0-9._-]{0,39}$", options: .regularExpression) != nil && !value.hasSuffix("\n") ? nil
             : Problem("Το όνομα του σήματος θέλει μικρά λατινικά, αριθμούς, τελείες και παύλες.", "A signal's name takes lowercase letters, digits, dots and dashes.")
+        case .script: value.isEmpty || value.count > 40 ? Problem("Διάλεξε script.", "Pick a script.") : nil
         case .device: value.isEmpty || value.count > 200 ? Problem("Διάλεξε συσκευή.", "Pick a device.") : nil
         case .shortcut: Shortcut(value).map { $0.value == value ? $0.problem : Problem("Η συντόμευση γράφεται σαν \($0.value).", "The shortcut is written like \($0.value).") }
             ?? Problem("Η συντόμευση γράφεται σαν option+space.", "A shortcut is written like option+space.")
@@ -61,6 +63,7 @@ struct When: Codable, Equatable {
         let what = label ?? value
         return switch kind {
         case .signal: t("Όταν έρθει το σήμα «\(value)»", "When the signal “\(value)” comes")
+        case .script: ends ? t("Όταν το script «\(what)» πει ότι τέλειωσε", "When the script “\(what)” says it's over") : t("Όταν το πει το script «\(what)»", "When the script “\(what)” says so")
         case .device: ends ? t("Όταν βγει: \(what)", "When \(what) is disconnected") : t("Όταν μπει: \(what)", "When \(what) is connected")
         case .app: ends ? t("Όταν κλείσει: \(what)", "When \(what) closes") : t("Όταν ανοίξει: \(what)", "When \(what) opens")
         case .window: ends ? t("Όταν κρύβεται το παράθυρο: \(what)", "When \(what) hides its window") : t("Όταν εμφανίζεται το παράθυρο: \(what)", "When \(what) shows its window")
@@ -86,7 +89,7 @@ struct When: Codable, Equatable {
 
 struct Rule: Codable, Equatable, Identifiable {
     var id: String, name: String, on = true, when: When
-    var untilAnswered = false            // for signals and an app's sound: plays again until it is cleared or over; see Answers
+    var untilAnswered = false            // for signals, scripts and an app's sound: plays again until it is cleared or over; see Answers
     var both = false                     // when it starts and when it ends, each a state of its own
     var byProject = false                // for signals: in the project's colour, if it came with one, and not the rule's own
     var steps: Steps?                    // for one that is written as text
@@ -213,7 +216,8 @@ struct Rule: Codable, Equatable, Identifiable {
                 let work = DispatchWorkItem { MainActor.assumeIsolated {
                     self.lasting[id] = nil
                     // It may have ended while nothing was heard, just after waking up.
-                    guard let r = self.now(r), Senses.shared.says(r.when) != false, r.against == nil else { return }
+                    // A script that no longer runs says nothing, and nothing is not enough.
+                    guard let r = self.now(r), r.when.kind == .script ? Senses.shared.says(r.when) == true : Senses.shared.says(r.when) != false, r.against == nil else { return }
                     self.lasted.insert(id); self.start(r, out: r.leaves)
                 } }
                 lasting[id] = work

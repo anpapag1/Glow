@@ -64,7 +64,7 @@ extension When.Kind {
     var asker: Quiet.Asker {
         switch self {
         case .shortcut, .camera, .microphone: .wanted
-        case .time, .every, .signal: .lasting
+        case .time, .every, .signal, .script: .lasting
         default: .passing
         }
     }

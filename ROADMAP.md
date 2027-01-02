@@ -71,6 +71,11 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] Rules for an app that [plays sound](docs/rules.md#an-apps-sound), until it stops if you like, and for one that keeps the Mac awake.
       With the first, any timer that rings can set off a light
 
+**0.2.2**
+
+- [x] [Scripts](docs/scripts.md) for what no rule can wait for. An AI writes one, you read it and allow it, and Glow runs it while a rule
+      needs it
+
 ## What we want
 
 ### Next, for 0.3.0: a chat inside Glow
@@ -82,7 +87,7 @@ state, a tab, a rule. Today that takes [an AI of your own](docs/ai.md) in anothe
 - [ ] It talks to the AI app that is already on your Mac: Claude Code, Codex or Gemini CLI. Glow has no account and asks for no key
 - [ ] Glow finds out which of them you have. Without any, the page stays as it is today, with the prompt to copy
 - [ ] The AI gets the same tools as [over MCP](docs/ai.md#what-it-can-do), and what it makes goes through the same checks
-- [ ] It can change Glow and nothing else: no files of yours, no commands
+- [ ] It can change Glow and nothing else: no files of yours, no commands. A script it writes waits for you to allow it
 - [ ] What it made shows in the chat as a moving picture, with a button to play it on the screen and one to undo it
 - [ ] It's off until you turn it on, and says which app you're talking to. What that app sends to its maker is up to that app
 

@@ -108,7 +108,8 @@ preview follows as you go. A cable on the left can look different from one on th
 **Your own rules:** play an effect when an app opens or shows its window, when you press a shortcut, when you connect one certain
 device, when sound moves to other headphones, when the internet drops, every 50 minutes, or when a script, Apple's Shortcuts or
 Claude Code sends a signal. A few are ready to add with one click. [How rules work](docs/rules.md). Or write one as text, with
-conditions and states of your own: [the format](docs/advanced-rules.md).
+conditions and states of your own: [the format](docs/advanced-rules.md). For anything else, your AI can
+write a [script](docs/scripts.md) that Glow runs once you have read and allowed it.
 
 **Your AI agents:** one light when Claude Code is done, and another when it needs you, which comes back every half a minute until you
 answer. Codex and Gemini CLI can send the same. [Set it up](docs/rules.md#claude-code).
@@ -130,8 +131,9 @@ from the menu bar for an hour or until morning, and it comes back by itself.
 **Quiet when you're busy:** if you like, it holds back while an app uses the camera or the microphone, and between two hours of the day.
 A low battery still shows in a call. [What plays and what waits](docs/quiet.md).
 
-**Private:** it asks for no permissions, and all it saves is your settings, your rules and the effects you add. It doesn't go online unless
-you turn on **Tell me about new versions** or press **Check now**. [What that sends](#new-versions).
+**Private:** it asks for no permissions, and all it saves is your settings, your rules, and the effects and scripts you add. It doesn't go
+online unless you turn on **Tell me about new versions** or press **Check now**. [What that sends](#new-versions). A
+[script](docs/scripts.md) you allow is a program of its own, and does whatever it says.
 
 ---
 

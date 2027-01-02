@@ -118,7 +118,7 @@ private func playersChanged(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioO
 }
 
 extension Senses {
-    /// What an app began or stopped doing. One that plays until it stops waits like a signal does, and its end is the answer.
+    /// What an app or a script began or stopped doing. One that plays until it stops waits like a signal does, and its end is the answer.
     func app(_ kind: When.Kind, _ app: String, _ on: Bool) {
         if on { Answers.shared.heard(kind, app) } else {
             Answers.shared.clear(app, hue: nil, kind: kind)

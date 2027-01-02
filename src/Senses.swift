@@ -64,6 +64,7 @@ import SystemConfiguration
             shortcuts?.listen(Set(Rules.shared.parts.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
         } else { shortcuts = nil }
         Breaks.shared.listen()
+        Scripts.shared.sync()
         plan()
     }
 
@@ -384,6 +385,7 @@ extension Senses {
         case .app: NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == w.value }
         case .plays: players?.on(w.value)
         case .awake: wakers?.on(w.value)
+        case .script: Scripts.shared.on(w.value)
         case .front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == w.value
         default: nil
         }

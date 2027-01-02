@@ -48,10 +48,12 @@ a connected AI can turn it on too. What the AI's own app sends to its maker is u
 | `get_settings`, `change_settings` | Everything on the settings pages except Open at login, and [which screen](displays.md) plays |
 | `rule_options`, `set_rule`, `read_rule`, `remove_rule` | [Rules](rules.md): play an effect when something else happens, also [written as text](advanced-rules.md) |
 | `set_tab`, `place_card` | The [tabs](tabs.md) of the settings, and what is in each |
+| `script_guide`, `save_script`, `read_script` | [Scripts](scripts.md) for what no rule can wait for. One runs only after you read it and allow it |
 | `send_signal`, `clear_signal` | Sets off the rules that wait for a signal, and ends the ones that play until they are answered |
 | `play` | Plays an effect once on your screen, unless Glow is [staying quiet](quiet.md) |
 
 What an AI writes goes through the same checks as any other effect: see [Making an effect](making-effects.md). It can't delete effects,
-and a rule can only pick from Glow's own list of things to wait for: it never runs anything.
+and a rule can only pick from Glow's own list of things to wait for. It can write a [script](scripts.md), which doesn't run until you
+have read it in Glow's settings and pressed **Allow**; no tool presses that for you.
 
 From a shell, `Glow --tool <name>` runs one tool. It takes the arguments as JSON on standard input and says where it left a picture.

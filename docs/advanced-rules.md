@@ -18,8 +18,9 @@ states of your own, press **Advanced…** in **Settings › Rules**, or in **Add
 Mistakes show as you type, each with its line, and nothing is saved until they are gone. Below the text, every state is there in words with a
 button that plays it. To change a rule later: **⋯ › When it plays**.
 
-The text only describes. It never runs anything, and can't. For what Glow can't see by itself, your own script sends a
-[signal](rules.md#signals); the commands to copy are under the rule in the list.
+The text only describes: it holds no commands. For what Glow can't see by itself, your own program sends a
+[signal](rules.md#signals), with the commands to copy under the rule in the list, or a [script](scripts.md) that you have allowed
+tells Glow.
 
 ## The states
 
@@ -29,7 +30,7 @@ From 1 to 8, each under a name you choose. Their order gives them their numbers.
 |---|---|
 | `when` | What brings it in. Several, where any will do, go in a list: `[ { … }, { … } ]` |
 | `out` | `true`: it has a way out, when what brought it in ends. Or something else that takes it out: `{ "signal": "…" }` |
-| `repeat` | `true`, for signals and `plays`: again every 30 seconds, for up to ten minutes, until the signal is [cleared](rules.md#signals) or the sound stops |
+| `repeat` | `true`, for signals, scripts and `plays`: again every 30 seconds, for up to ten minutes, until the signal is [cleared](rules.md#signals), the script writes `off` or the sound stops |
 | `only_if` | Conditions for this state only |
 
 ## What it can wait for
@@ -37,6 +38,7 @@ From 1 to 8, each under a name you choose. Their order gives them their numbers.
 The same things as [any rule](rules.md), one in each `{ }`:
 
 - `"signal": "build-ok"`
+- `"script": "backup-drive"`, a [script](scripts.md) by its id or its name
 - `"app"`, `"window"`, `"front"`, `"plays"` (it plays sound) or `"awake"` (it keeps the Mac awake), with an app's name or its bundle id
 - `"device": "My disk"`, which has to be connected when you first write it
 - `"shortcut": "option+k"`, `"time": "18:00"`, `"every": 50` in minutes
