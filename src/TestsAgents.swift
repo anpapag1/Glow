@@ -1,10 +1,10 @@
 #if TOOLS
 // Signals that wait for an answer, and a colour for each project.
-import Foundation
+import AppKit
 
 extension Tests {
     static func agents() {
-        waits(); projects(); hooks()
+        waits(); projects(); hooks(); sounds()
 
         let old = try? JSONDecoder().decode(Rule.self, from: Data(#"{"id":"r1","name":"Claude","on":false,"when":{"kind":"signal","value":"claude-done","ends":false}}"#.utf8))
         check(old == Rule(id: "r1", name: "Claude", on: false, when: When(.signal, "claude-done")) && old?.untilAnswered == false && old?.byProject == false, "a rule from 0.1.0")
@@ -62,6 +62,34 @@ extension Tests {
         w.came(ask, nil, at: t0); _ = w.due(at: t0)
         check(w.due(at: t0 - 3600) == nil && w.next == nil, "a question from the future")
         w.came(ask, nil, at: t0 - 3600); check(w.next == t0 - 3600 && w.due(at: t0 - 3600) != nil, "a new question after the clock was set back")
+    }
+
+    /// What an app does: its sound, and keeping the Mac awake.
+    private static func sounds() {
+        func rule(_ id: String, _ w: When, again: Bool = true) -> Rule { var r = Rule(id: id, name: "", when: w); r.untilAnswered = again; return r }
+        check(When(.plays).problem != nil && When(.awake).problem != nil && When(.plays, "a.b").problem == nil && When(.awake, "a.b", ends: true).problem == nil, "an app is needed")
+        check(When(.plays, "a.b").hasEnd && When(.awake, "a.b").hasEnd, "sound and staying awake have an end")
+        var long = When(.plays, "a.b"); long.lasts = 3
+        check(When(.plays, "a.b").repeats && !When(.plays, "a.b", ends: true).repeats && !long.repeats && !When(.awake, "a.b").repeats && When(.signal, "x").repeats, "what can play until it's over")
+
+        // A signal may be called like an app; clearing one leaves the other.
+        let t0 = Date(timeIntervalSince1970: 1000)
+        var w = Waits(); w.came(rule("s", When(.signal, "a.b")), nil, at: t0); w.came(rule("p", When(.plays, "a.b")), nil, at: t0)
+        w.clear("a.b", nil); check(w.all.map(\.rule.id) == ["p"], "a command stops an app's sound")
+        w.clear("a.b", nil, kind: .plays); check(w.all.isEmpty, "silence doesn't end it")
+
+        func holds(_ type: String, _ level: Int = 255) -> Bool { Wakers.holds(["AssertType": type, "AssertLevel": level]) }
+        check(holds("PreventUserIdleSystemSleep") && holds("PreventUserIdleDisplaySleep") && holds("NoIdleSleepAssertion") && !holds("PreventUserIdleSystemSleep", 0) && !holds("UserIsActive") && !holds("BackgroundTask"), "what keeps a Mac awake")
+        if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first { check(Owner.app(finder.processIdentifier) == "com.apple.finder", "whose program it is") }
+        check(Owner.app(1) == nil, "launchd belongs to an app")
+
+        // On at once, off only after holding still. Asked again and again, it still gets there.
+        var said: [String] = []
+        let state = Settled(0, off: 0.4) { said.append($0 ? "on" : "off") }
+        func tell(_ on: Bool, for s: Double) { let end = Date().addingTimeInterval(s); while Date() < end { state.now(on); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) } }
+        tell(false, for: 0.1); tell(true, for: 0.1); tell(false, for: 0.15); tell(true, for: 0.1)
+        check(said == ["on"], "a short gap is an end: \(said)")
+        tell(false, for: 0.7); check(said == ["on", "off"], "the end is missed: \(said)")
     }
 
     private static func projects() {

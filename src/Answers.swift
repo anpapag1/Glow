@@ -1,4 +1,4 @@
-// "Until I answer": a signal that plays again, calmly, until somebody says it has been dealt with.
+// "Until I answer": a signal that plays again, calmly, until somebody says it has been dealt with. An app's sound can too, until it stops.
 // Between two times nothing is drawn and nothing runs but one timer, which is there only while something waits.
 import Foundation
 
@@ -55,7 +55,7 @@ struct Waits {
     }
 
     /// An answer: to one project, or without a hue to all of them.
-    mutating func clear(_ signal: String, _ hue: Int?) { all.removeAll { $0.rule.when.value == signal && (hue == nil || $0.hue == hue) } }
+    mutating func clear(_ value: String, _ hue: Int?, kind: When.Kind = .signal) { all.removeAll { $0.rule.when.kind == kind && $0.rule.when.value == value && (hue == nil || $0.hue == hue) } }
     /// Drops the ones whose rule is off, changed or gone.
     mutating func keep(_ rules: [Rule]) { all.removeAll { one in !rules.contains { $0.id == one.rule.id && $0.on && $0.untilAnswered && $0.when == one.rule.when } } }
     mutating func stop() { all = [] }
@@ -69,15 +69,24 @@ struct Waits {
     /// A signal came. A rule that doesn't wait for an answer plays once, as any other does.
     /// True if a rule has it in hand, even if it has to wait.
     @discardableResult
-    func heard(_ signal: String, hue: Int? = nil) -> Bool {
-        guard let r = Rules.shared.matching(.signal, signal).first, r.untilAnswered else { return Rules.shared.happened(.signal, signal, hue: hue) }
+    func heard(_ signal: String, hue: Int? = nil) -> Bool { heard(.signal, signal, hue: hue) }
+    /// The same for anything else that can play until it's over.
+    @discardableResult
+    func heard(_ kind: When.Kind, _ value: String, hue: Int? = nil) -> Bool {
+        guard let r = Rules.shared.matching(kind, value).first, r.untilAnswered else { return Rules.shared.happened(kind, value, hue: hue) }
+        Rules.shared.count(kind, value, ends: false)                 // here and not each time it plays
+
         guard P.livingLight, !LockCards.isLocked, Busy.shared.answer(.lasting) != .drop else { return false }      // nothing from the night comes in the morning
         waits.came(r, hue, at: Date())
         play()
         return true
     }
 
-    func clear(_ signal: String, hue: Int?) { waits.clear(signal, hue); Busy.shared.clear(signal, hue: hue); plan() }
+    func clear(_ value: String, hue: Int?, kind: When.Kind = .signal) {
+        waits.clear(value, hue, kind: kind)
+        if kind == .signal { Busy.shared.clear(value, hue: hue) }
+        plan()
+    }
     /// The screen was locked, or the person has had enough.
     func stop() { waits.stop(); plan() }
     /// Call it when the settings or the rules change.
@@ -88,7 +97,7 @@ struct Waits {
     }
 
     private func play() {
-        if let one = waits.due(at: Date()) { Rules.shared.happened(.signal, one.rule.when.value, hue: one.hue) }
+        if let one = waits.due(at: Date()) { Rules.shared.happened(one.rule.when.kind, one.rule.when.value, hue: one.hue, only: one.rule.when.kind == .signal ? nil : one.rule.id) }
         plan()
     }
 

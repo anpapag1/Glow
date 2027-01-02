@@ -139,7 +139,7 @@ struct RulesPage: View {
                     if let r = tr.rule {
                         Button(t("Πότε παίζει", "When it plays")) { if r.steps == nil { text = nil; draft = r } else { draft = nil; text = (r.id, r) } }
                         ForEach(r.steps?.cleared ?? [], id: \.self) { s in Button(t("Αντιγραφή εντολής για το τέλος: \(s)", "Copy the command that clears \(s)")) { copyText(MCP.clearCommand(s)) } }
-                        if r.untilAnswered { Button(t("Αντιγραφή εντολής για το τέλος", "Copy the command that clears it")) { copyText(MCP.clearCommand(r.when.value)) } }
+                        if r.untilAnswered, r.when.kind == .signal { Button(t("Αντιγραφή εντολής για το τέλος", "Copy the command that clears it")) { copyText(MCP.clearCommand(r.when.value)) } }
                     }
                     if tab != nil { Button(t("Αφαίρεση από το tab και σβήσιμο", "Remove from tab and turn off")) { board.takeOut(tr.id) } }
                     if let r = tr.rule { Divider(); Button(t("Διαγραφή", "Delete")) { delete(r) } }
@@ -181,7 +181,7 @@ struct RuleForm: View {
 
     /// In groups, each with a line after it.
     nonisolated private static let names: [[(When.Kind, String)]] = [
-        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock")],
+        [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.plays, t("Εφαρμογή παίζει ήχο", "App plays sound")), (.awake, t("Εφαρμογή κρατάει ξύπνιο το Mac", "App keeps the Mac awake")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock")],
         [(.device, t("Συγκεκριμένη συσκευή", "One device")), (.sound, t("Έξοδος ήχου", "Sound output")), (.camera, t("Κάμερα", "Camera")), (.microphone, t("Μικρόφωνο", "Microphone"))],
         [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Λειτουργία χαμηλής ενέργειας", "Low Power Mode")), (.heat, t("Ζέστη", "Heat"))],
         [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Συντομεύσεις", "Signal or Shortcuts"))],
@@ -210,6 +210,10 @@ struct RuleForm: View {
                         Text(Self.starts(rule.when.kind)).tag(0); Text(Self.ends(rule.when.kind)).tag(1); Text(t("Και τα δύο", "Both")).tag(2)
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
+            }
+            if rule.when.kind == .plays, rule.when.repeats {
+                PanelLine()
+                SwitchRow(title: t("Μέχρι να σταματήσει", "Until it stops"), note: t("Ξανά κάθε 30 δευτερόλεπτα όσο κρατάει ο ήχος, έως 10 λεπτά. Για χρονόμετρο ή ξυπνητήρι", "Again every 30 seconds while the sound goes on, for up to 10 minutes. For a timer or an alarm"), on: $rule.untilAnswered)
             }
             if rule.when.kind == .signal {
                 PanelLine()
@@ -262,6 +266,8 @@ struct RuleForm: View {
         case .shortcut: t("Αν τη χρησιμοποιεί και άλλη εφαρμογή, συνεχίζει να δουλεύει κι εκεί. Αλλιώς την κρατάει το Glow.", "If another app has the same global shortcut, it keeps working there. Otherwise Glow keeps the keys to itself.")
         case .signal: t("Το στέλνει η εφαρμογή Συντομεύσεις, με την ενέργεια «Στείλε ένα σήμα», ή οποιαδήποτε εντολή. Την εντολή την αντιγράφεις από τη λίστα.", "Send it from Apple's Shortcuts, with the action “Send a signal”, or by running a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
+        case .plays: t("Το Glow μαθαίνει ότι παίζει, όχι τι παίζει. Ένας ήχος που έρχεται με ειδοποίηση δεν μετράει, γιατί τον παίζει το macOS.", "Glow learns that it plays, not what. A sound that comes with a notification doesn't count, because macOS plays that one.")
+        case .awake: t("Για ό,τι δεν αφήνει το Mac ή την οθόνη να κοιμηθεί. Το τέλος φαίνεται μετά από 4 δευτερόλεπτα.", "For tools that keep a Mac awake, and anything else that doesn't let the Mac or its display sleep. The end is noticed after 4 seconds.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
         default: nil
         }
@@ -270,6 +276,7 @@ struct RuleForm: View {
     nonisolated static func starts(_ kind: When.Kind) -> String {
         switch kind {
         case .window: t("Όταν εμφανίζεται", "When it shows")
+        case .plays, .awake: t("Όταν αρχίζει", "When it starts")
         case .front: t("Όταν έρχεται", "When it comes")
         case .device, .wifi, .vpn: t("Στη σύνδεση", "On connecting")
         case .internet: t("Όταν επανέρχεται", "When it is back")
@@ -281,6 +288,7 @@ struct RuleForm: View {
     nonisolated static func ends(_ kind: When.Kind) -> String {
         switch kind {
         case .window: t("Όταν κρύβεται", "When it hides")
+        case .plays, .awake: t("Όταν σταματά", "When it stops")
         case .front: t("Όταν φεύγει", "When it leaves")
         case .device, .wifi, .vpn: t("Στην αποσύνδεση", "On disconnecting")
         case .internet: t("Όταν χάνεται", "When it drops")
@@ -295,7 +303,7 @@ struct RuleForm: View {
         case .signal: t("Όνομα σήματος", "Signal name")
         case .device: t("Συσκευή", "Device")
         case .sound: t("Προς", "To")
-        case .app, .window, .front: t("Εφαρμογή", "App")
+        case .app, .window, .front, .plays, .awake: t("Εφαρμογή", "App")
         case .shortcut: t("Πλήκτρα", "Keys")
         case .time: t("Ώρα", "Time")
         default: t("Λεπτά", "Minutes")
@@ -329,7 +337,7 @@ struct RuleForm: View {
                     .toggleStyle(.button).accessibilityLabel(m.name)
             }
             Picker(t("Πλήκτρο", "Key"), selection: Binding(get: { now.key }, set: { rule.when.value = Shortcut(now.held, $0).value })) { ForEach(Shortcut.keys, id: \.name) { Text($0.sign).tag($0.name) } }.labelsHidden().fixedSize()
-        case .app, .window, .front:
+        case .app, .window, .front, .plays, .awake:
             Menu(rule.when.label ?? (rule.when.value.isEmpty ? t("Διάλεξε…", "Choose…") : rule.when.value)) {
                 ForEach(Self.running, id: \.id) { a in Button(a.name) { rule.when.value = a.id; rule.when.label = a.name } }
                 Divider()

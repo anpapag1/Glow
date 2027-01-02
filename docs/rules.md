@@ -9,6 +9,8 @@ For conditions, several triggers in one rule or states of your own, there are [r
 | App | One app opens or closes, one that lives in the menu bar too |
 | App's window | An app shows its window after having none, or hides it. For apps that are always running and come when you call them, such as a launcher. A window has to be at least 240 × 50 points, so small signs and menus don't count |
 | App in front | An app comes to the front or leaves it |
+| App plays sound | An app starts playing sound, or has been silent for two seconds. See [An app's sound](#an-apps-sound) |
+| App keeps the Mac awake | An app doesn't let the Mac or its display sleep, as tools for that do, or lets go of it. Glow has to keep asking for this one, once a second, and only while you have such a rule. Letting go is noticed after about four seconds |
 | Keyboard shortcut | You press it, in any app. It needs ⌃ or ⌥, or a function key |
 | One device | A certain USB device or Bluetooth headphones, connected or disconnected. It takes the place of the usual effect for that device |
 | Sound output | Sound moves to another device: any, or the one you choose |
@@ -25,6 +27,16 @@ For conditions, several triggers in one rule or states of your own, there are [r
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
 what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused. In a call or in the
 quiet hours, if you turned those on, [some still play and some wait](quiet.md).
+
+## An app's sound
+
+Good for apps that seldom make a sound, such as a timer. Glow can tell that an app plays and not what, so with a music player every song
+after a pause would count.
+
+- **Until it stops** plays the effect again every 30 seconds for as long as the sound goes on, up to ten minutes. Stop the timer, and
+  the light ends with it.
+- The sound of a notification doesn't count, because macOS plays it and not the app.
+- What a program in Terminal plays counts as Terminal's.
 
 ## Breaks
 

@@ -249,6 +249,8 @@ extension When.Kind {
         case .app: "app"
         case .window: "macwindow"
         case .front: "square.stack.3d.up"
+        case .plays: "speaker.wave.2"
+        case .awake: "cup.and.saucer"
         case .shortcut: "command"
         case .camera: "video"
         case .microphone: "mic"
