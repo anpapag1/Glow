@@ -1073,7 +1073,7 @@ final class LivingLight: NSObject {
 
     /// Something a rule was waiting for. False while another effect is on; a device's own rule replaces what other cables show.
     func play(_ r: Rule, side: Float, tones: [Tone]? = nil, out: Bool = false) -> Bool {
-        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, out ? .glow(warm: true) : r.effect.into, out: out, side: side, tones: tones)
+        (isIdle || (r.when.kind == .device && cableShown != nil)) && show(r.key, out ? Rule.goodbye : r.effect.into, out: out, side: side, tones: tones)
     }
 
     /// Where the USB-C charger is.

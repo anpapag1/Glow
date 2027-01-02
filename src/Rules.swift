@@ -110,11 +110,14 @@ struct Rule: Codable, Equatable, Identifiable {
     /// One that is written as text.
     init(id: String, name: String, on: Bool = true, steps: Steps) { self.init(id: id, name: name, on: on, when: When(.steps)); self.steps = steps }
     var key: String { "rule:" + id }
+    /// What a rule plays until it is given a light of its own: the string, in turquoise, and its way out at the end of what it waited for.
+    static let light = LightScore.Reaction.usb(kind: .audio, out: false), goodbye = LightScore.Reaction.usb(kind: .audio, out: true)
+    static let colours = [Tone(0.05, 0.85, 0.80), Tone(0.30, 0.95, 0.90)]
     /// What it waits for, in words.
     var says: String { steps.map { s in s.states.count == 1 ? s.states[0].when.map(\.text).joined(separator: "  ·  ") : t("\(s.states.count) καταστάσεις, με κείμενο", "\(s.states.count) states, written as text") } ?? plain }
     private var plain: String { both && when.hasEnd ? "\(when.label ?? RuleForm.title(when.kind)): \(RuleForm.starts(when.kind)) + \(RuleForm.ends(when.kind))" : when.text }
     var effect: Effect {
-        Effect(id: key, title: name.isEmpty ? when.text : name, note: steps == nil ? when.text : says, tint: Skin.accent, poster: 0.35, into: .glow(warm: false), out: nil)
+        Effect(id: key, title: name.isEmpty ? when.text : name, note: steps == nil ? when.text : says, tint: Skin.accent, poster: 1.10, into: Self.light, out: nil)
     }
 }
 

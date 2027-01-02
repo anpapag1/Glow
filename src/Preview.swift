@@ -206,7 +206,7 @@ struct EffectPreview: View {
     @AppStorage("intensity") private var intensity = 1.0          // redraws the still picture as the slider moves
 
     var body: some View {
-        let e = scene?.effect ?? (plain ? effect : effect.shown), look = scene?.look ?? (plain ? Look() : looks[effect.id])
+        let e = scene?.effect ?? (plain ? effect : effect.shown), look = scene?.look ?? (plain ? Look() : looks[effect.id].worn(by: effect.id))
         let from: Float = scene?.from ?? (effect.id == Displays.key ? 1 : e.into.isWake || effect.id.hasPrefix("rule:") || (Effect.card(effect.id) != nil && !LightScore.hasCable(effect.id)) ? 2 : 0)
         return ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.23), Color(red: 0.17, green: 0.11, blue: 0.24), Color(red: 0.08, green: 0.06, blue: 0.13)],
