@@ -101,6 +101,15 @@ extension Tests {
         var ask = Rule(id: "ask", name: "", when: When(.signal, "ask")); ask.untilAnswered = true
         check(Busy.shared.keeps(Rule(id: "x", name: "", when: ask.when)) && !Busy.shared.keeps(ask), "a question is kept for after the call as well")
         Busy.shared.clear("ask", hue: nil)
+        // An app's sound waits the same way, and silence is its answer. Another app's silence isn't.
+        var rings = Rule(id: "rings", name: "", when: When(.plays, "a.timer")); rings.untilAnswered = true
+        try! rules.set(rings)
+        Senses.shared.app(.plays, "a.timer", true); check(Answers.shared.waiting, "a sound that goes on doesn't wait")
+        Senses.shared.app(.plays, "b.timer", false); Answers.shared.clear("a.timer", hue: nil); check(Answers.shared.waiting, "something else ends a sound")
+        Senses.shared.app(.plays, "a.timer", false); check(!Answers.shared.waiting, "a sound that stopped still waits")
+        rings.untilAnswered = false; try! rules.set(rings)
+        Senses.shared.app(.plays, "a.timer", true); check(!Answers.shared.waiting, "a sound that plays once waits")
+        rules.remove("rings")
 
         // In the quiet hours, in a call or not, nothing waits and the battery's news counts as shown.
         let hour = { (d: Double) -> String in let c = Calendar.current.dateComponents([.hour, .minute], from: Date() + d * 3600); return String(format: "%02d:%02d", c.hour!, c.minute!) }

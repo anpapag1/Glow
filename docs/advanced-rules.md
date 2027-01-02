@@ -29,7 +29,7 @@ From 1 to 8, each under a name you choose. Their order gives them their numbers.
 |---|---|
 | `when` | What brings it in. Several, where any will do, go in a list: `[ { … }, { … } ]` |
 | `out` | `true`: it has a way out, when what brought it in ends. Or something else that takes it out: `{ "signal": "…" }` |
-| `repeat` | `true`, for signals: again every 30 seconds, for up to ten minutes, until the signal is [cleared](rules.md#signals) |
+| `repeat` | `true`, for signals and `plays`: again every 30 seconds, for up to ten minutes, until the signal is [cleared](rules.md#signals) or the sound stops |
 | `only_if` | Conditions for this state only |
 
 ## What it can wait for
@@ -37,7 +37,7 @@ From 1 to 8, each under a name you choose. Their order gives them their numbers.
 The same things as [any rule](rules.md), one in each `{ }`:
 
 - `"signal": "build-ok"`
-- `"app"`, `"window"` or `"front"`, with an app's name or its bundle id
+- `"app"`, `"window"`, `"front"`, `"plays"` (it plays sound) or `"awake"` (it keeps the Mac awake), with an app's name or its bundle id
 - `"device": "My disk"`, which has to be connected when you first write it
 - `"shortcut": "option+k"`, `"time": "18:00"`, `"every": 50` in minutes
 - `"sound": "AirPods"`, or `true` for any output

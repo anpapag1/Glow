@@ -66,6 +66,11 @@ What Glow does today, and where it's going. No dates: things ship when they're g
 - [x] A line in the menu when [there is a new version](README.md#new-versions), off until you turn it on
 - [x] An AI can arrange the tabs, set each state apart and write the same text rules
 
+**0.2.1**
+
+- [x] Rules for an app that [plays sound](docs/rules.md#an-apps-sound), until it stops if you like, and for one that keeps the Mac awake.
+      With the first, any timer that rings can set off a light
+
 ## What we want
 
 ### Next, for 0.3.0: a chat inside Glow

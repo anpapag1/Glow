@@ -12,6 +12,7 @@ import SystemConfiguration
     private var apps: Apps?, windows: Windows?, front: Front?, shortcuts: Shortcuts?
     private var camera: Camera?, microphone: Microphone?, wifi: Reach?, internet: Reach?, vpn: VPN?
     private var sound: Sound?, lowPower: MacState?, heat: MacState?, capsLock: CapsLock?
+    private var players: Players?, wakers: Wakers?
     private var timer: Timer?, since = Date()
     private(set) var forCalls = false
     /// Some app is using the camera or the microphone, as far as anyone here is listening.
@@ -55,6 +56,9 @@ import SystemConfiguration
             windows?.listen(Set(Rules.shared.parts.filter { $0.on && $0.when.kind == .window }.map(\.when.value)))
         } else { windows = nil }
         if kinds.contains(.front) { front = front ?? Front { Rules.shared.happened(.front, $0, ends: $1) } } else { front = nil }
+        func ids(_ kind: When.Kind) -> Set<String> { Set(Rules.shared.parts.filter { $0.on && $0.when.kind == kind }.map(\.when.value)) }
+        if kinds.contains(.plays) { players = players ?? Players { Senses.shared.app(.plays, $0, $1) }; players?.listen(ids(.plays)) } else { players = nil }
+        if kinds.contains(.awake) { wakers = wakers ?? Wakers { Senses.shared.app(.awake, $0, $1) }; wakers?.listen(ids(.awake)) } else { wakers = nil }
         if kinds.contains(.shortcut) {
             shortcuts = shortcuts ?? Shortcuts { Rules.shared.happened(.shortcut, $0) }
             shortcuts?.listen(Set(Rules.shared.parts.filter { $0.on && $0.when.kind == .shortcut }.map(\.when.value)))
@@ -104,18 +108,22 @@ import SystemConfiguration
 }
 
 /// Calls back when an answer changes, once it has held still for a moment. What already holds at the start is not news.
-@MainActor private final class Settled {
-    private var known: Bool?, waiting: DispatchWorkItem?
-    private let delay: Double, changed: @MainActor (Bool) -> Void
-    init(_ delay: Double, _ changed: @escaping @MainActor (Bool) -> Void) { self.delay = delay; self.changed = changed }
+@MainActor final class Settled {
+    private var known: Bool?, next: Bool?, waiting: DispatchWorkItem?
+    private let delay: Double, off: Double, changed: @MainActor (Bool) -> Void
+    /// With `off`, going off has to hold still for that long instead.
+    init(_ delay: Double, off: Double? = nil, _ changed: @escaping @MainActor (Bool) -> Void) { self.delay = delay; self.off = off ?? delay; self.changed = changed }
+    var current: Bool? { known }
 
     func now(_ on: Bool) {
         guard let was = known else { known = on; return }
-        waiting?.cancel(); waiting = nil
+        guard next != on else { return }                     // heard already, and it's being given time
+        waiting?.cancel(); waiting = nil; next = nil
         guard on != was else { return }
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.known = on; self?.changed(on) } }
+        next = on
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.known = on; self?.next = nil; self?.changed(on) } }
         waiting = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (on ? delay : off), execute: work)
     }
     deinit { waiting?.cancel() }
 }
@@ -353,7 +361,6 @@ private func soundMoved(_: AudioObjectID, _: UInt32, _: UnsafePointer<AudioObjec
     deinit { for var h in heard { AudioObjectRemovePropertyListener(h.id, &h.address, microphoneChanged, nil) } }
 }
 
-extension Settled { var current: Bool? { known } }
 extension Camera { var on: Bool? { state.current } }
 extension Microphone { fileprivate var on: Bool? { state.current } }
 
@@ -375,6 +382,8 @@ extension Senses {
         case .heat: heat?.on
         case .capslock: capsLock?.on
         case .app: NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == w.value }
+        case .plays: players?.on(w.value)
+        case .awake: wakers?.on(w.value)
         case .front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == w.value
         default: nil
         }

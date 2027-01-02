@@ -40,6 +40,7 @@ import Metal
         if arguments.contains("--weight") { weight() }
         if arguments.contains("--cost") { cost() }
         if arguments.contains("--idle") { idle() }
+        if let s = value("--hear") { Senses.hear(Double(s) ?? 10, Set(arguments.drop { $0 != "--hear" }.dropFirst(2).prefix { !$0.hasPrefix("-") })); exit(0) }
         if arguments.contains("--away") { Breaks.list(); exit(0) }
         if arguments.contains("--list") { list(); exit(0) }
     }

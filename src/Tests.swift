@@ -342,6 +342,14 @@ import Metal
         check(rules.matching(.sound, "AirPods").map(\.id) == ["pods", "any"] && rules.matching(.sound, "Speakers").map(\.id) == ["any"], "rules for where sound goes")
         check(rules.matching(.internet, ends: true).map(\.id) == ["net"] && rules.matching(.internet).isEmpty, "rules for the internet")
         for id in ["pods", "any", "net"] { rules.remove(id) }
+        // An app's sound can play until it stops, its end can't, and a sound has no project.
+        var rings = Rule(id: "rings", name: "", when: When(.plays, "a.timer")); rings.untilAnswered = true; rings.byProject = true; rings.both = true
+        try! rules.set(rings)
+        check(rules.rule("rings")?.untilAnswered == true && rules.rule("rings")?.byProject == false, "what a rule for a sound keeps")
+        check(rules.matching(.plays, "a.timer").map(\.id) == ["rings"] && rules.matching(.plays, "a.timer", ends: true).map(\.id) == ["rings"] && rules.matching(.plays, "b.timer").isEmpty && rules.matching(.awake, "a.timer").isEmpty, "rules for an app's sound")
+        rings.both = false; rings.when.ends = true; try! rules.set(rings)
+        check(rules.rule("rings")?.untilAnswered == false, "the end of a sound waits for its end")
+        rules.remove("rings")
         check(rules.matching(.app, "us.zoom.xos").isEmpty && rules.matching(.app, "us.zoom.xos", ends: true).map(\.id) == ["zoom"], "rules for an app")
         let drive = rules.rule("mine")!, zoom = rules.rule("zoom")!, now = Date()
         rules.remove("zoom"); try! rules.set(zoom, at: 1)

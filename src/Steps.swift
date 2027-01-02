@@ -40,7 +40,7 @@ struct Steps: Codable, Equatable {
     var signals: [String] { states.flatMap { $0.when + $0.out }.filter { $0.kind == .signal }.map(\.value).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
     /// The ones that play until they are cleared.
     var cleared: [String] { states.filter(\.again).flatMap(\.when).filter { $0.kind == .signal }.map(\.value) }
-    var apps: [App] { ([only] + states.map(\.only)).flatMap { ($0?.front ?? []) + ($0?.notFront ?? []) } + whens.filter { [.app, .window, .front].contains($0.kind) }.map { App(id: $0.value, name: $0.label ?? $0.value) } }
+    var apps: [App] { ([only] + states.map(\.only)).flatMap { ($0?.front ?? []) + ($0?.notFront ?? []) } + whens.filter(\.kind.isApp).map { App(id: $0.value, name: $0.label ?? $0.value) } }
     var whens: [When] { states.flatMap { $0.when + $0.out } }
 }
 
@@ -51,7 +51,7 @@ extension Rule {
         return steps.states.enumerated().flatMap { n, s in
             (s.when.map { ($0, false) } + s.out.map { ($0, true) }).map { w, out in
                 var r = Rule(id: id + "#" + s.id, name: name + " · " + s.id, on: on, when: w)
-                r.untilAnswered = s.again && !out && w.kind == .signal
+                r.untilAnswered = s.again && !out && w.repeats
                 r.both = s.leaves && !out && w.hasEnd && !w.ends
                 r.leaves = out; r.number = n; r.only = [steps.only, s.only].compactMap { $0 }
                 return r
@@ -308,7 +308,7 @@ extension Steps {
         }
         if let a = f["repeat"], flag(a) == true {
             step.again = true
-            if !step.when.isEmpty, !step.when.contains(where: { $0.kind == .signal }) { wrong(a.line, "Το «repeat» πάει μόνο με σήμα, γιατί σταματάει με εντολή.", "“repeat” only goes with a signal, because a command stops it.") }
+            if !step.when.isEmpty, !step.when.contains(where: \.repeats) { wrong(a.line, "Το «repeat» πάει μόνο με «signal», που σταματάει με εντολή, ή με «plays», που σταματάει με τον ήχο.", "“repeat” only goes with “signal”, which a command stops, or “plays”, which ends with the sound.") }
         }
         if step.when.filter({ $0.kind == .every }).count + step.out.filter({ $0.kind == .every }).count > 1 { wrong(s.line, "Ένα «every» σε κάθε κατάσταση.", "One “every” in each state.") }
         step.only = f["only_if"].flatMap { self.only($0) }
@@ -330,7 +330,7 @@ extension Steps {
         else if kind == .sound, case .flag(true) = f.node.value { }                              // any output
         else if let v = text(f) {
             switch kind {
-            case .app, .window, .front:
+            case _ where kind.isApp:
                 if let a = names.app(v) { w.value = a.id; w.label = a.name } else { wrong(f.line, "Δεν βρίσκω εφαρμογή «\(v)» σε αυτό το Mac.", "There is no app “\(v)” on this Mac.") }
             case .device:
                 if let d = names.device(v) { w.value = d.id; w.label = d.name } else { wrong(f.line, "Δεν βρίσκω συσκευή «\(v)». Σύνδεσέ την πρώτα.", "There is no device “\(v)”. Connect it first.") }

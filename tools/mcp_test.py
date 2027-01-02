@@ -172,6 +172,13 @@ refused("a card nobody knows", "no card", "place_card", card="toaster", tab="cus
 check("wake_effect: silk,neon" in call("change_settings", wake_effect="silk, neon")[1], "two ways to wake up, in turn")
 call("change_settings", wake_effect="rotate")
 refused("an answer to a camera", "signals only", "set_rule", kind="camera", until_answered=True)
+refused("a sound that waits for its end after the end", "signals only", "set_rule", kind="plays", value="com.apple.finder", ends=True, until_answered=True)
+refused("a colour for each project from a sound", "signals only", "set_rule", kind="plays", value="com.apple.finder", by_project=True)
+rings = call("set_rule", kind="plays", value="com.apple.finder", until_answered=True)[1].split("rule:")[1].split()[0]
+check("until answered" in call("get_settings")[1].split("rule:" + rings)[1].split("\n")[0], "a sound until it stops")
+check("until" not in call("set_rule", id=rings, ends=True)[1].split("\n")[0], "the end of a sound can't wait for its end")
+check("com.apple.finder" in call("set_rule", id=rings, kind="awake", value="com.apple.finder")[1], "an app that keeps the Mac awake")
+call("remove_rule", id=rings)
 check("until" not in call("set_rule", id=rule, kind="camera")[1].split("\n")[0], "a camera that waits for an answer")
 call("set_rule", id=rule, kind="signal", value="build-done")
 check("(off)" in call("set_rule", id=rule, on=False)[1], "turning a rule off")

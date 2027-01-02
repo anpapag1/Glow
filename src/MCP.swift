@@ -143,7 +143,7 @@ import AppKit
     Glow plays short light effects at the edge of a Mac's screen when something is plugged in, the battery changes or the Mac wakes up. \
     To design an effect: call effect_guide first, write effect.json and effect.metal, call check_effect and LOOK at the picture it returns, improve it until it is good, then save_effect. \
     Use customise to give it to a card. Good effects are calm, stay close to the edge and are over in about two seconds. \
-    To play something when an app opens or shows its window, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. With conditions, several triggers or states with names: write it as text, as rule_options explains, and give it to set_rule. \
+    To play something when an app opens, shows its window, plays sound or keeps the Mac awake, a shortcut is pressed, a certain device is connected, at a time of day or when a script says so: rule_options, then set_rule. With conditions, several triggers or states with names: write it as text, as rule_options explains, and give it to set_rule. \
     Cards live in tabs: set_tab and place_card. Many have states, such as left, right and both (when the side is not known), or magsafe and usb for a full battery, each with a way in (left) and a way out (left-out); customise with a state gives one of them a light of its own. \
     Whatever isn't read-only changes the person's Mac: do what they asked for and say what you changed.
     """
@@ -212,7 +212,7 @@ import AppKit
         Tool(name: "set_rule", title: "Add or change a rule", about: "A rule plays an effect when something happens. Without an id it adds one; with the id of a rule it changes only what you give. Choose its effect and colours afterwards with customise, card “rule:<id>”.",
              input: object(["id": string("Of the rule to change, without “rule:”"), "text": string("In place of everything else but id, on and tab: a whole rule written as text, for conditions, several triggers and states with names. rule_options has the format. Anything wrong comes back with its line, and then nothing is saved"), "kind": string("What to wait for", When.Kind.allCases.map(\.rawValue)), "value": string("Which one; see rule_options"),
                             "ends": flag("When it closes, stops or is disconnected, not when it starts"), "both": flag("When it starts and when it ends, as a way in and a way out that can have different lights"), "tab": string("The tab to show it in, by id or title; a new rule goes to custom otherwise"), "start_again_after_away": flag("Kind every only, and on for a new one: counts from zero once the person has been away for 5 minutes"), "name": string("What the person will see; up to 60 characters"), "on": flag("Turn it on or off"),
-                            "until_answered": flag("Signals only: play again every \(Int(Waits.gap)) seconds, for up to \(Int(Waits.most / 60)) minutes, until the signal is cleared"),
+                            "until_answered": flag("Signals and plays only: play again every \(Int(Waits.gap)) seconds, for up to \(Int(Waits.most / 60)) minutes, until the signal is cleared or the sound stops"),
                             "by_project": flag("Signals only: when the signal says which project it is from, use that project's colour and not the rule's")]), reads: false, run: setRule),
         Tool(name: "read_rule", title: "Read a rule's text", about: "The text of a rule that was written as text, to change it and give it back to set_rule whole.", input: object(["id": string("Of the rule, without “rule:”")], ["id"]), reads: true) { a in
             Rules.shared.reload()
@@ -294,7 +294,7 @@ import AppKit
         let devices = USB.devices().map { "- \($0.id): \($0.name)" } + Headphones.current().sorted().map { "- bt:\($0): \($0), Bluetooth" }
         let now = Headphones.output(), outputs = [now].compactMap { $0 } + Set(Headphones.outputs().map(\.name)).subtracting([now ?? ""]).sorted()
         let apps = RuleForm.running.map { "- \($0.id): \($0.name)" }
-        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>")). With until_answered it plays again until the same with --clear and not --signal. For Claude Code use claude-done and claude-waiting\n\n\(asText)\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
+        return Answer(text: "Kinds:\n- app: a program starts or quits; value is a bundle id\n- window: an app shows a window after having none, or hides it; value is a bundle id. Use this for apps that are always running and are called up with a shortcut, such as launchers\n- front: an app comes to the front or leaves it; value is a bundle id\n- plays: an app plays sound, or with ends true stops; value is a bundle id. Glow can't tell one sound from another, so it's for apps that seldom make one, such as a timer. With until_answered it plays again until the sound stops. Sounds that come with a notification don't count\n- awake: an app keeps the Mac or its display awake, or with ends true no longer does; value is a bundle id\n- shortcut: a global shortcut is pressed; value like option+space or control+shift+k, with control or option in it. Another app with the same shortcut still gets it\n- device: value is an id from the list below\n- sound: sound moves to another output; value is a name from the list below, or nothing for any\n- camera, microphone, internet, wifi, vpn, lowpower (Low Power Mode), heat (the Mac gets very warm), capslock: no value. With ends true: when it goes off, drops or cools down\n- time: value like 18:00, every day\n- every: value in minutes, \(When.minutes.lowerBound) to \(When.minutes.upperBound), counted from when the Mac was last woken or unlocked, and with start_again_after_away also from when the person came back after 5 minutes without touching it\n- signal: value is a name you choose; anything sets it off by running: \(signalCommand("<name>")). With until_answered it plays again until the same with --clear and not --signal. For Claude Code use claude-done and claude-waiting\n\n\(asText)\n\nConnected now:\n\(devices.isEmpty ? "- nothing" : devices.joined(separator: "\n"))\n\nSound outputs, the one in use first:\n\(outputs.map { "- " + $0 }.joined(separator: "\n"))\n\nOpen apps:\n\(apps.joined(separator: "\n"))")
     }
 
     private static let asText = """
@@ -304,7 +304,7 @@ import AppKit
     - when: one kind from above with its value, or a list of them where any will do. An app or a device by its name or id. every takes a number; kinds without a value take true
     - with a kind: “ends”: true for when it ends, and “for_minutes”: 1 to 1440 to wait until it has lasted that long (not for devices)
     - out: true for a way out when what brought it in ends, or another { kind: value } that takes it out
-    - repeat: true, for signals: again every \(Int(Waits.gap)) seconds until the signal is cleared
+    - repeat: true, for signals and plays: again every \(Int(Waits.gap)) seconds until the signal is cleared or the sound stops
     - only_if, for the whole rule or in one state: time “09:00-18:00”, past midnight too; days “mon-fri” or a list; power “battery” or “charger”; in_front and not_in_front, an app or a list
     """
 
@@ -333,7 +333,7 @@ import AppKit
             if r.when.kind == .shortcut { v = Shortcut(v)?.value ?? v }
             r.when.value = v
             r.when.label = r.when.kind == .device ? USB.devices().first { $0.id == v }?.name ?? (v.hasPrefix("bt:") ? String(v.dropFirst(3)) : nil)
-                : [.app, .window, .front].contains(r.when.kind) ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: v).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } : nil
+                : r.when.kind.isApp ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: v).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } : nil
         }
         if let e = try a.flag("ends") {
             guard !e || r.when.hasEnd else { throw wrong("“ends” doesn't go with \(r.when.kind.rawValue).") }
@@ -347,7 +347,7 @@ import AppKit
         if let on = try a.flag("on") { r.on = on }
         for (k, path) in [("until_answered", \Rule.untilAnswered), ("by_project", \.byProject)] {
             guard let v = try a.flag(k) else { continue }
-            guard !v || r.when.kind == .signal else { throw wrong("“\(k)” goes with signals only.") }
+            guard !v || (k == "by_project" ? r.when.kind == .signal : r.when.repeats) else { throw wrong("“\(k)” goes with signals only\(k == "by_project" ? "" : ", and with the start of plays").") }
             r[keyPath: path] = v
         }
         if let both = try a.flag("both") {
@@ -685,7 +685,7 @@ import AppKit
            To keep Glow connected from now on: \(claudeCode)
         3. If you can do neither, write the two files, effect.json and effect.metal, each in full in its own code block. I'll press New effect in Glow's settings and paste them in.
 
-        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. To play it when something else happens (an app opens or shows its window, a shortcut, one certain device, sound moving to other headphones, the internet dropping, a time of day, a script that finishes), use rule_options and set_rule. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
+        For a new effect: read the guide below, write it, try it with check_effect and look at the picture, and improve it until it looks good. Then add it with save_effect and give it to the right card with customise. Keep it calm, close to the edge, and about two seconds long. To play it when something else happens (an app opens, shows its window, plays sound or keeps the Mac awake, a shortcut, one certain device, sound moving to other headphones, the internet dropping, a time of day, a script that finishes), use rule_options and set_rule. For anything else, get_settings and change_settings read and change my settings. Change only what I asked for, and tell me what you changed.
 
         ----- The guide -----
 

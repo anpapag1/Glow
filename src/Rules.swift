@@ -3,11 +3,13 @@
 import AppKit
 
 struct When: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
+    enum Kind: String, Codable, CaseIterable { case signal, device, app, window, front, plays, awake, shortcut, camera, microphone, sound, internet, wifi, vpn, lowpower, heat, capslock, time, every
         case steps                       // written as text, and in Rule.steps. An older Glow can't read it, and so leaves it as it is
-        static let allCases: [Kind] = [.signal, .device, .app, .window, .front, .shortcut, .camera, .microphone, .sound, .internet, .wifi, .vpn, .lowpower, .heat, .capslock, .time, .every]
+        static let allCases: [Kind] = [.signal, .device, .app, .window, .front, .plays, .awake, .shortcut, .camera, .microphone, .sound, .internet, .wifi, .vpn, .lowpower, .heat, .capslock, .time, .every]
         /// The rest only happen or don't; there is nothing to pick.
-        var takesValue: Bool { [.signal, .device, .app, .window, .front, .shortcut, .sound, .time, .every].contains(self) }
+        var takesValue: Bool { isApp || [.signal, .device, .shortcut, .sound, .time, .every].contains(self) }
+        /// The value is an app's bundle id.
+        var isApp: Bool { [.app, .window, .front, .plays, .awake].contains(self) }
     }
     var kind: Kind
     var value = ""                       // a signal's name, a device's or an app's id, where the sound goes, "option+space", "18:00", or minutes
@@ -25,6 +27,8 @@ struct When: Codable, Equatable {
     }
 
     static let minutes = 5...480
+    /// It can play again until something says it's over: a command for a signal, silence for an app's sound.
+    var repeats: Bool { kind == .signal || (kind == .plays && !ends && lasts == nil) }
     var hasEnd: Bool { ![.signal, .shortcut, .sound, .time, .every, .steps].contains(kind) }
     /// Minutes after midnight.
     var clock: Int? {
@@ -41,7 +45,7 @@ struct When: Codable, Equatable {
         case .device: value.isEmpty || value.count > 200 ? Problem("Διάλεξε συσκευή.", "Pick a device.") : nil
         case .shortcut: Shortcut(value).map { $0.value == value ? $0.problem : Problem("Η συντόμευση γράφεται σαν \($0.value).", "The shortcut is written like \($0.value).") }
             ?? Problem("Η συντόμευση γράφεται σαν option+space.", "A shortcut is written like option+space.")
-        case .app, .window, .front: value.isEmpty || value.count > 200 ? Problem("Διάλεξε εφαρμογή.", "Pick an app.") : nil
+        case .app, .window, .front, .plays, .awake: value.isEmpty || value.count > 200 ? Problem("Διάλεξε εφαρμογή.", "Pick an app.") : nil
         case .time: clock == nil ? Problem("Η ώρα γράφεται σαν 18:00.", "A time is written like 18:00.") : nil
         case .every: Int(value).map(Self.minutes.contains) == true ? nil : Problem("Από \(Self.minutes.lowerBound) έως \(Self.minutes.upperBound) λεπτά.", "From \(Self.minutes.lowerBound) to \(Self.minutes.upperBound) minutes.")
         case .sound: value.count > 200 ? Problem("Διάλεξε έξοδο ήχου.", "Pick a sound output.") : nil
@@ -61,6 +65,8 @@ struct When: Codable, Equatable {
         case .app: ends ? t("Όταν κλείσει: \(what)", "When \(what) closes") : t("Όταν ανοίξει: \(what)", "When \(what) opens")
         case .window: ends ? t("Όταν κρύβεται το παράθυρο: \(what)", "When \(what) hides its window") : t("Όταν εμφανίζεται το παράθυρο: \(what)", "When \(what) shows its window")
         case .front: ends ? t("Όταν φεύγει από μπροστά: \(what)", "When \(what) leaves the front") : t("Όταν έρχεται μπροστά: \(what)", "When \(what) comes to the front")
+        case .plays: ends ? t("Όταν σταματήσει ο ήχος: \(what)", "When \(what) stops playing sound") : t("Όταν παίζει ήχο: \(what)", "When \(what) plays sound")
+        case .awake: ends ? t("Όταν αφήνει το Mac να κοιμηθεί: \(what)", "When \(what) lets the Mac sleep again") : t("Όταν κρατάει ξύπνιο το Mac: \(what)", "When \(what) keeps the Mac awake")
         case .shortcut: t("Όταν πατάς \(Shortcut(value)?.text ?? value)", "When you press \(Shortcut(value)?.text ?? value)")
         case .camera: ends ? t("Όταν σβήσει η κάμερα", "When the camera goes off") : t("Όταν ανάψει η κάμερα", "When the camera comes on")
         case .microphone: ends ? t("Όταν κλείσει το μικρόφωνο", "When the microphone goes off") : t("Όταν ανοίξει το μικρόφωνο", "When the microphone comes on")
@@ -80,7 +86,7 @@ struct When: Codable, Equatable {
 
 struct Rule: Codable, Equatable, Identifiable {
     var id: String, name: String, on = true, when: When
-    var untilAnswered = false            // for signals: plays again until it is cleared; see Answers
+    var untilAnswered = false            // for signals and an app's sound: plays again until it is cleared or over; see Answers
     var both = false                     // when it starts and when it ends, each a state of its own
     var byProject = false                // for signals: in the project's colour, if it came with one, and not the rule's own
     var steps: Steps?                    // for one that is written as text
@@ -144,7 +150,8 @@ struct Rule: Codable, Equatable, Identifiable {
     func set(_ r: Rule, at place: Int? = nil) throws {
         if let p = r.when.problem { throw p }
         var r = r
-        if r.when.kind != .signal { r.untilAnswered = false; r.byProject = false }
+        if !r.when.repeats { r.untilAnswered = false }
+        if r.when.kind != .signal { r.byProject = false }
         if !r.when.hasEnd { r.both = false }
         reload()                         // an AI may have changed them a moment ago
         if let i = all.firstIndex(where: { $0.id == r.id }) { var n = all; n[i] = r; keep(n); return }
@@ -198,7 +205,7 @@ struct Rule: Codable, Equatable, Identifiable {
     func every(_ id: String) -> Rule? { parts.first { $0.id == id && $0.when.kind == .every } }
 
     /// For the ones that wait until it has gone on for a while. Time asleep doesn't count.
-    private func count(_ kind: When.Kind, _ value: String, ends: Bool) {
+    func count(_ kind: When.Kind, _ value: String, ends: Bool) {
         for r in parts where r.on && Self.fits(r, kind, value) {
             guard let minutes = r.when.lasts, case let id = r.id + " \(kind) \(r.when.value) \(r.when.ends) \(minutes) \(r.leaves)" else { continue }
             lasting.removeValue(forKey: id)?.cancel()
