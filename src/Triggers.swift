@@ -245,6 +245,7 @@ extension When.Kind {
     var symbol: String {
         switch self {
         case .signal: "terminal"
+        case .script: "scroll"
         case .device: "cable.connector"
         case .app: "app"
         case .window: "macwindow"

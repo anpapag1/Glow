@@ -55,6 +55,7 @@ struct RulesPage: View {
                 offers
                 list(t("Σε άλλο tab", "In another tab"), all.filter { board.tab(of: $0.id) != nil })
             } else {
+                if draft == nil, text == nil { ScriptCards { s in draft = Rule(id: rules.newID(), name: "", when: When(.script, s.id, label: s.name)) }.disabled(rules.all.count >= Rules.most) }
                 list(t("Δικά σου", "Yours"), all.filter { $0.rule != nil })
                 list(t("Του Glow", "Glow's own"), all.filter { $0.rule == nil })
                 offers
@@ -79,6 +80,13 @@ struct RulesPage: View {
                 }
             }
         }
+    }
+
+    /// Why a rule that waits for a script doesn't play.
+    private static func held(_ r: Rule) -> String? {
+        let ids = r.parts.filter { $0.when.kind == .script }.map(\.when.value)
+        if ids.contains(where: { Scripts.shared.script($0) == nil }) { return t("Το script του έχει σβηστεί.", "Its script has been deleted.") }
+        return ids.allSatisfy(Scripts.shared.isAllowed) ? nil : t("Δεν παίζει: περιμένει να επιτρέψεις το script.", "Doesn't play: waiting for you to allow the script.")
     }
 
     private var ideas: [Idea] { Idea.all.filter { $0.rule == nil } }
@@ -110,6 +118,7 @@ struct RulesPage: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(tr.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if tr.note != tr.title { Text(tr.note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                if let why = tr.rule.flatMap(Self.held) { Text(why).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(1) }
                 if tr.halves.count > 1 {
                     Text(tr.id == Trigger.wake ? t("\(tr.states.count) εφέ εναλλάξ", "\(tr.states.count) effects in turn") : (tr.states.count > 1 ? tr.states.enumerated().map { "\($0.offset + 1) \($0.element.name)" } : []).joined(separator: "  ·  ") + (tr.halves.count > tr.states.count ? (tr.states.count > 1 ? "  ·  " : "") + t("μέσα και έξω", "in and out") : ""))
                         .font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -184,7 +193,7 @@ struct RuleForm: View {
         [(.app, t("Εφαρμογή ανοίγει ή κλείνει", "App opens or closes")), (.window, t("Παράθυρο εφαρμογής", "App's window")), (.front, t("Εφαρμογή μπροστά", "App in front")), (.plays, t("Εφαρμογή παίζει ήχο", "App plays sound")), (.awake, t("Εφαρμογή κρατάει ξύπνιο το Mac", "App keeps the Mac awake")), (.shortcut, t("Συντόμευση πληκτρολογίου", "Keyboard shortcut")), (.capslock, "Caps Lock")],
         [(.device, t("Συγκεκριμένη συσκευή", "One device")), (.sound, t("Έξοδος ήχου", "Sound output")), (.camera, t("Κάμερα", "Camera")), (.microphone, t("Μικρόφωνο", "Microphone"))],
         [(.internet, t("Ίντερνετ", "Internet")), (.wifi, "Wi‑Fi"), (.vpn, "VPN"), (.lowpower, t("Λειτουργία χαμηλής ενέργειας", "Low Power Mode")), (.heat, t("Ζέστη", "Heat"))],
-        [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Συντομεύσεις", "Signal or Shortcuts"))],
+        [(.time, t("Ώρα της ημέρας", "Time of day")), (.every, t("Κάθε λίγα λεπτά", "Every so often")), (.signal, t("Σήμα ή Συντομεύσεις", "Signal or Shortcuts")), (.script, t("Το λέει ένα script", "A script says so"))],
     ]
 
     nonisolated static func title(_ kind: When.Kind) -> String { names.joined().first { $0.0 == kind }?.1 ?? kind.rawValue }
@@ -211,9 +220,10 @@ struct RuleForm: View {
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            if rule.when.kind == .plays, rule.when.repeats {
+            if rule.when.kind == .plays || rule.when.kind == .script, rule.when.repeats {
                 PanelLine()
-                SwitchRow(title: t("Μέχρι να σταματήσει", "Until it stops"), note: t("Ξανά κάθε 30 δευτερόλεπτα όσο κρατάει ο ήχος, έως 10 λεπτά. Για χρονόμετρο ή ξυπνητήρι", "Again every 30 seconds while the sound goes on, for up to 10 minutes. For a timer or an alarm"), on: $rule.untilAnswered)
+                SwitchRow(title: t("Μέχρι να σταματήσει", "Until it stops"), note: rule.when.kind == .script ? t("Ξανά κάθε 30 δευτερόλεπτα ώσπου το script να πει off, έως 10 λεπτά", "Again every 30 seconds until the script says off, for up to 10 minutes")
+                          : t("Ξανά κάθε 30 δευτερόλεπτα όσο κρατάει ο ήχος, έως 10 λεπτά. Για χρονόμετρο ή ξυπνητήρι", "Again every 30 seconds while the sound goes on, for up to 10 minutes. For a timer or an alarm"), on: $rule.untilAnswered)
             }
             if rule.when.kind == .signal {
                 PanelLine()
@@ -242,6 +252,7 @@ struct RuleForm: View {
         case .time: When(k, "18:00")
         case .every: When(k, "50")
         case .shortcut: When(k, "option+space")
+        case .script: Scripts.shared.all.first.map { When(k, $0.id, label: $0.name) } ?? When(k)
         default: When(k)
         }
     }
@@ -267,6 +278,8 @@ struct RuleForm: View {
         case .signal: t("Το στέλνει η εφαρμογή Συντομεύσεις, με την ενέργεια «Στείλε ένα σήμα», ή οποιαδήποτε εντολή. Την εντολή την αντιγράφεις από τη λίστα.", "Send it from Apple's Shortcuts, with the action “Send a signal”, or by running a command. You can copy the command from the list.")
         case .capslock: t("Αν το Caps Lock αλλάζει γλώσσα στο Mac σου, παίζει μόνο όταν το κρατάς πατημένο και ανάβουν τα κεφαλαία.", "If Caps Lock switches languages on your Mac, this plays only when you hold it down and capitals come on.")
         case .plays: t("Το Glow μαθαίνει ότι παίζει, όχι τι παίζει. Ένας ήχος που έρχεται με ειδοποίηση δεν μετράει, γιατί τον παίζει το macOS.", "Glow learns that it plays, not what. A sound that comes with a notification doesn't count, because macOS plays that one.")
+        case .script: Scripts.shared.all.isEmpty ? t("Για ό,τι δεν πιάνει αλλιώς το Glow. Τα script τα γράφει το AI σου (σελίδα AI), και τρέχουν μόνο αφού τα επιτρέψεις.", "For what Glow can't wait for otherwise. Your AI writes the scripts (see the AI page), and they run only once you allow them.")
+            : Scripts.shared.isAllowed(rule.when.value) ? nil : t("Δεν το έχεις επιτρέψει ακόμα, οπότε ο κανόνας δεν θα παίξει. Το κουμπί είναι στη λίστα των κανόνων.", "You haven't allowed it yet, so the rule won't play. The button is in the list of rules.")
         case .awake: t("Για ό,τι δεν αφήνει το Mac ή την οθόνη να κοιμηθεί. Το τέλος φαίνεται μετά από 4 δευτερόλεπτα.", "For tools that keep a Mac awake, and anything else that doesn't let the Mac or its display sleep. The end is noticed after 4 seconds.")
         case .heat: t("Όταν το macOS αρχίζει να κόβει ταχύτητα για να κρυώσει.", "When macOS starts to slow things down to cool off.")
         default: nil
@@ -276,7 +289,7 @@ struct RuleForm: View {
     nonisolated static func starts(_ kind: When.Kind) -> String {
         switch kind {
         case .window: t("Όταν εμφανίζεται", "When it shows")
-        case .plays, .awake: t("Όταν αρχίζει", "When it starts")
+        case .plays, .awake, .script: t("Όταν αρχίζει", "When it starts")
         case .front: t("Όταν έρχεται", "When it comes")
         case .device, .wifi, .vpn: t("Στη σύνδεση", "On connecting")
         case .internet: t("Όταν επανέρχεται", "When it is back")
@@ -288,7 +301,7 @@ struct RuleForm: View {
     nonisolated static func ends(_ kind: When.Kind) -> String {
         switch kind {
         case .window: t("Όταν κρύβεται", "When it hides")
-        case .plays, .awake: t("Όταν σταματά", "When it stops")
+        case .plays, .awake, .script: t("Όταν σταματά", "When it stops")
         case .front: t("Όταν φεύγει", "When it leaves")
         case .device, .wifi, .vpn: t("Στην αποσύνδεση", "On disconnecting")
         case .internet: t("Όταν χάνεται", "When it drops")
@@ -301,6 +314,7 @@ struct RuleForm: View {
     private var valueTitle: String {
         switch rule.when.kind {
         case .signal: t("Όνομα σήματος", "Signal name")
+        case .script: "Script"
         case .device: t("Συσκευή", "Device")
         case .sound: t("Προς", "To")
         case .app, .window, .front, .plays, .awake: t("Εφαρμογή", "App")
@@ -313,6 +327,15 @@ struct RuleForm: View {
     @ViewBuilder private var value: some View {
         switch rule.when.kind {
         case .signal: TextField("build-done", text: $rule.when.value).textFieldStyle(.roundedBorder).frame(width: 200)
+        case .script:
+            if Scripts.shared.all.isEmpty { Text(t("Δεν υπάρχει ακόμα κανένα.", "There is none yet.")).foregroundStyle(.secondary) }
+            else {
+                Picker("Script", selection: Binding(get: { rule.when.value }, set: { v in rule.when.value = v; rule.when.label = Scripts.shared.script(v)?.name })) {
+                    if rule.when.value.isEmpty { Text(t("Διάλεξε…", "Choose…")).tag("") }
+                    else if Scripts.shared.script(rule.when.value) == nil { Text(rule.when.label ?? rule.when.value).tag(rule.when.value) }
+                    ForEach(Scripts.shared.all) { Text($0.name).tag($0.id) }
+                }.labelsHidden().fixedSize()
+            }
         case .device:
             let known = devices.contains { $0.id == rule.when.value } || rule.when.value.isEmpty
             if devices.isEmpty, known { Text(t("Σύνδεσε πρώτα τη συσκευή.", "Connect the device first.")).foregroundStyle(.secondary) }

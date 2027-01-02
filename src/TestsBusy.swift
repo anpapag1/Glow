@@ -35,7 +35,7 @@ extension Tests {
             check(Quiet.answer(who, call: false, hours: nil, now: at(1, 23), calendar: cal) == .play, "\(who) is held back with both switches off")
         }
         for k in When.Kind.allCases {
-            let wanted: Quiet.Asker = switch k { case .shortcut, .camera, .microphone: .wanted; case .time, .every, .signal: .lasting; default: .passing }
+            let wanted: Quiet.Asker = switch k { case .shortcut, .camera, .microphone: .wanted; case .time, .every, .signal, .script: .lasting; default: .passing }
             check(k.asker == wanted, "a rule about \(k) asks as \(k.asker)")
         }
 

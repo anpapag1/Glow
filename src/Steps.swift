@@ -197,6 +197,7 @@ struct Node {
 @MainActor struct Names {
     var app: (String) -> (id: String, name: String)?
     var device: (String) -> (id: String, name: String)?
+    var script: (String) -> (id: String, name: String)? = { _ in nil }
 
     /// Of this Mac. What the rule knew before still counts: a device may not be connected now.
     static func here(_ old: Steps?) -> Names {
@@ -216,6 +217,11 @@ struct Node {
             if let d = now.first(where: { $0.id == said || same($0.name, said) }) { return d }
             if let w = old?.whens.first(where: { $0.kind == .device && ($0.value == said || same($0.label ?? "", said)) }) { return (w.value, w.label ?? w.value) }
             return said.hasPrefix("bt:") || said.range(of: "^[0-9a-f]{4}:[0-9a-f]{4}", options: .regularExpression) != nil ? (said, said.hasPrefix("bt:") ? String(said.dropFirst(3)) : said) : nil
+        }, script: { said in
+            Scripts.shared.reload()
+            if let s = Scripts.shared.script(said) ?? Scripts.shared.all.first(where: { same($0.name, said) }) { return (s.id, s.name) }
+            // One that was deleted keeps its place in the text, and does nothing.
+            return old?.whens.first { $0.kind == .script && ($0.value == said || same($0.label ?? "", said)) }.map { ($0.value, $0.label ?? $0.value) }
         })
     }
 }
@@ -308,7 +314,7 @@ extension Steps {
         }
         if let a = f["repeat"], flag(a) == true {
             step.again = true
-            if !step.when.isEmpty, !step.when.contains(where: \.repeats) { wrong(a.line, "Το «repeat» πάει μόνο με «signal», που σταματάει με εντολή, ή με «plays», που σταματάει με τον ήχο.", "“repeat” only goes with “signal”, which a command stops, or “plays”, which ends with the sound.") }
+            if !step.when.isEmpty, !step.when.contains(where: \.repeats) { wrong(a.line, "Το «repeat» πάει μόνο με «signal», «script» ή «plays», που έχουν τρόπο να σταματήσουν.", "“repeat” only goes with “signal”, “script” or “plays”, which have a way to stop.") }
         }
         if step.when.filter({ $0.kind == .every }).count + step.out.filter({ $0.kind == .every }).count > 1 { wrong(s.line, "Ένα «every» σε κάθε κατάσταση.", "One “every” in each state.") }
         step.only = f["only_if"].flatMap { self.only($0) }
@@ -334,6 +340,8 @@ extension Steps {
                 if let a = names.app(v) { w.value = a.id; w.label = a.name } else { wrong(f.line, "Δεν βρίσκω εφαρμογή «\(v)» σε αυτό το Mac.", "There is no app “\(v)” on this Mac.") }
             case .device:
                 if let d = names.device(v) { w.value = d.id; w.label = d.name } else { wrong(f.line, "Δεν βρίσκω συσκευή «\(v)». Σύνδεσέ την πρώτα.", "There is no device “\(v)”. Connect it first.") }
+            case .script:
+                if let s = names.script(v) { w.value = s.id; w.label = s.name } else { wrong(f.line, "Δεν υπάρχει script «\(v)».", "There is no script “\(v)”.") }
             case .shortcut: w.value = Shortcut(v)?.value ?? v
             default: w.value = v
             }

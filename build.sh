@@ -20,7 +20,7 @@ parts=(); for a in $archs; do parts+=(build/obj/$a${1:+-$1}); done
 lipo -create -output $app/Contents/MacOS/Glow $parts
 [[ $1 == tools ]] || strip -x $app/Contents/MacOS/Glow          # names only a debugger reads; build/obj keeps them
 
-cp LICENSE docs/making-effects.md assets/Glow.icns $app/Contents/Resources/
+cp LICENSE docs/making-effects.md docs/scripts.md assets/Glow.icns $app/Contents/Resources/
 cp -R effects $app/Contents/Resources/Effects
 mkdir -p $app/Contents/Resources/{en,el}.lproj          # tells macOS which languages there are
 tools/actions.sh $app $archs

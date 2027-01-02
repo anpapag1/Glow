@@ -23,6 +23,7 @@ For conditions, several triggers in one rule or states of your own, there are [r
 | Time of day | Every day at that time |
 | Every so often | Every 5 to 480 minutes, counted from when you last woke or unlocked your Mac, came back to it, or ended a pause. Good for [breaks](#breaks) |
 | Signal or Shortcuts | Anything that can run a command, Apple's Shortcuts too |
+| A script says so | A [script](scripts.md) that Glow runs, for what no other row covers. It runs only once you have allowed it |
 
 Glow asks for no permission for any of this. It learns that a camera or a network is in use, not what is in it, and it listens only for
 what your rules need. Rules stay quiet when the rest of Glow does: while the Mac is locked, in full screen, or paused. In a call or in the

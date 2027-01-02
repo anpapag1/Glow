@@ -1,5 +1,5 @@
 """Talks to `Glow --mcp` the way an AI's app does. Run by test.sh, with GLOW_EFFECTS set to a throwaway folder."""
-import base64, datetime, json, os, subprocess, sys, tempfile
+import base64, datetime, json, os, subprocess, sys, tempfile, time
 
 if not os.environ.get("GLOW_EFFECTS"): sys.exit("Set GLOW_EFFECTS to a throwaway folder, or this writes among your own effects.")
 glow = sys.argv[1]
@@ -41,7 +41,8 @@ refused("an argument that doesn't exist", "colours", "customise", card="usb-stic
 server.stdin.write("not json\n"); server.stdin.flush()
 check(json.loads(server.stdout.readline())["error"]["code"] == -32700, "a broken message")
 tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
-check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 17, "the list of tools")
+check(all(t["description"] and t["inputSchema"]["type"] == "object" for t in tools.values()) and len(tools) == 20, "the list of tools")
+check(not [n for n in tools if "allow" in n or "approve" in n], "a tool that allows a script")
 check("float4 effect(" in call("effect_guide")[1], "the guide")
 
 about = {"format": 1, "id": "test.rain", "name": "Rain", "kind": "edge", "duration": 1.8, "controls": [{"id": "hue", "name": "Colour", "color": "#5A7BFF"}, {"id": "width", "name": "Width", "min": 4, "max": 40, "value": 14}]}
@@ -206,6 +207,38 @@ if ok:
     check(call("remove_rule", id=steps)[0], "removing it")
 refused("the text of a simple rule", "simple", "read_rule", id=rule)
 check(call("remove_rule", id=rule)[0] and "Rules:" not in call("get_settings")[1], "removing a rule")
+# Scripts: an AI writes and reads them, and nothing it can do makes one run.
+bundle = subprocess.check_output(["plutil", "-extract", "CFBundleIdentifier", "raw", os.path.join(os.path.dirname(glow), "..", "Info.plist")], text=True).strip()
+def forget():
+    # Only ever of a copy built for checking, never of the Glow someone uses.
+    if bundle.startswith("local.glow."):
+        for key in ("scripts", "scriptsAllowed", "scriptStatus"): subprocess.run(["defaults", "delete", bundle, key], capture_output=True)
+forget()
+marker = os.path.join(tempfile.gettempdir(), f"glow-mcp-ran-{os.getpid()}")
+source = f"#!/bin/zsh\ntouch '{marker}'\necho on\nsleep 60\n"
+check("on" in call("script_guide")[1] and "Allow" in call("script_guide")[1], "the guide to scripts")
+refused("a script with something unseen", "seen", "save_script", id="t", name="T", about="a", code="echo \u202e")
+refused("a script with a bad id", "id", "save_script", id="../t", name="T", about="a", code=source)
+refused("a rule for a script that isn't there", "save_script", "set_rule", kind="script", value="nobody")
+ok, text, _ = call("save_script", id="t", name="Test drive", about="a test", code=source)
+check(ok and "does not run yet" in text and "Allow" in text, f"saving a script: {text}")
+refused("the same script id again", "already", "save_script", id="t", name="T", about="a", code=source)
+ok, text, _ = call("set_rule", kind="script", value="t", until_answered=True)
+check(ok and "hasn't been allowed" in text and "until answered" in text, f"a rule for a script: {text}")
+scripted = text.split("rule:")[1].split()[0] if ok else ""
+ok, text, _ = call("read_script", id="t")
+check(ok and "waiting for the person to allow it" in text and "touch" in text, f"reading a script: {text}")
+check("Test drive" in call("get_settings")[1] and "waiting for the person" in call("get_settings")[1], "scripts in the settings")
+refused("allowing through the settings", "doesn't take", "change_settings", scriptsAllowed={"t": "x"})
+as_text = '{ "name": "D", "states": { "a": { "when": { "script": "Test drive" } } } }'
+ok, text, _ = call("set_rule", text=as_text)
+check(ok and "hasn't been allowed" in text, f"a script in a rule written as text: {text}")
+if ok: call("remove_rule", id=text.split("rule:")[1].split()[0])
+time.sleep(1)
+check(not os.path.exists(marker), "an AI's tools ran a script")
+if scripted: call("remove_rule", id=scripted)
+forget()
+
 r = subprocess.run([glow, "--signal", "nothing"], capture_output=True, text=True)
 check(r.returncode == 1 and r.stderr and not r.stdout, "a signal nobody waits for, from the command line")
 for arguments, wanted in ((["--clear", "nothing"], 0), (["--clear", "a b"], 1), (["--clear"], 1), (["--signal", "nothing", "--clear", "nothing", "--project", "/tmp"], 1)):

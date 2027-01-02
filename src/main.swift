@@ -85,6 +85,7 @@ func onACPower() -> Bool? {
             // A rule for this very device goes before what every device gets.
             if !Rules.shared.happened(.device, model, ends: out, side: side) { LivingLight.shared.cable(kind, out: out, side: side) }
         }
+        Scripts.shared.live = true
         Senses.shared.listen()
         LivingLight.shared.cableSide = USB.networkSide()       // a cable may already be in at launch
         Displays.shared.watch()
@@ -97,7 +98,7 @@ func onACPower() -> Bool? {
         item.button?.appearsDisabled = !P.livingLight
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                Pause.shared.check(); Answers.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                Pause.shared.check(); Answers.shared.check(); Scripts.shared.sync(); self.item.button?.appearsDisabled = !P.livingLight
                 if Senses.shared.forCalls != P.quietCalls { Senses.shared.listen() }
                 if Breaks.shared.isStale { Breaks.shared.listen() }
             }
@@ -143,7 +144,7 @@ func onACPower() -> Bool? {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 MainActor.assumeIsolated {
                     self.told = false
-                    Looks.shared.reload(); Rules.shared.reload(); Board.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
+                    Looks.shared.reload(); Scripts.shared.reload(); Rules.shared.reload(); Board.shared.reload(); Answers.shared.check(); Senses.shared.listen(); Plugins.shared.load(); Pause.shared.check(); self.item.button?.appearsDisabled = !P.livingLight
                 }
             }
         }
@@ -194,6 +195,7 @@ func onACPower() -> Bool? {
         if Answers.shared.waiting { add(t("Σταμάτα τις υπενθυμίσεις", "Stop reminding me"), #selector(answered)) }
         if let r = Breaks.shared.offer { add(t("\(r.effect.title): ξανά σε 5 λεπτά", "\(r.effect.title): remind me again in 5 minutes"), #selector(remindLater)) }
         if let v = Updates.shared.news { add(Updates.fromHomebrew() ? t("Νέα έκδοση \(v): αντιγραφή εντολής", "New version \(v): copy the command") : t("Νέα έκδοση \(v)…", "New version \(v)…"), #selector(update)) }
+        if let s = Scripts.shared.waiting.first { add(t("Περιμένει να το δεις: script «\(s.name)»…", "Waiting for you: script “\(s.name)”…"), #selector(scripts)) }
         add(t("Ρυθμίσεις…", "Settings…"), #selector(settings), ",")
         if P.livingLight {
             if let why = Busy.shared.reason { menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false }
@@ -211,6 +213,9 @@ func onACPower() -> Bool? {
         add(t("Έξοδος", "Quit"), #selector(quit), "q")
     }
 
+    /// Scripts end with Glow. Should it end without getting here, they notice by themselves.
+    func applicationWillTerminate(_ note: Notification) { Scripts.shared.stopAll() }
+
     /// Opening Glow again while it runs brings up its settings.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { settings(); return false }
 
@@ -221,6 +226,7 @@ func onACPower() -> Bool? {
     }
 
     @objc func settings() { SettingsWindow.shared.show() }
+    @objc func scripts() { SettingsWindow.shared.show(page: "rules") }
     @objc func customizeLast() { if let id = LivingLight.last?.id { SettingsWindow.shared.show(card: id) } }
     @objc func pause(_ i: NSMenuItem) { Pause.shared.start(until: i.tag == 1 ? Date().addingTimeInterval(3600) : i.tag == 2 ? Pause.morning(after: Date()) : nil) }
     @objc func update() { if let v = Updates.shared.news { Updates.get(v) } }
