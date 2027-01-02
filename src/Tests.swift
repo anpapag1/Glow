@@ -358,8 +358,15 @@ import Metal
         rules.note("zoom", at: now); rules.note("mine", at: now)
         check(rules.rests(zoom, at: now + 4.9) && !rules.rests(zoom, at: now + 5) && !rules.rests(zoom, at: now - 60) && !rules.rests(drive, at: now + 1), "the pause between two plays")
         check(rules.matching(.camera).isEmpty, "a rule that is off is woken")
+        let plain = Shown.of("rule:mine", Rule.light)
+        check(rules.rule("mine")?.effect.into == Rule.light && plain.reaction == Rule.light && plain.look.colours == Rule.colours, "a rule with no light of its own doesn't play the string in turquoise")
+        Looks.shared["rule:mine"].strength = 0.8
+        check(Shown.of("rule:mine", Rule.goodbye, out: true).look.colours == Rule.colours && Looks.shared["rule:mine"].colours.isEmpty, "the turquoise is lost on the way out, or is saved as if it had been picked")
+        Looks.shared["rule:mine"].effect = "pairLight"
+        check(Shown.of("rule:mine", Rule.light).look.colours.isEmpty, "a rule given another effect stays turquoise")
+        Looks.shared["rule:mine"] = Look()
         Looks.shared["rule:mine"].effect = "plugin:glow.tide"
-        check(Effect.any("rule:mine")?.shown.into != LightScore.Reaction.glow(warm: false), "a rule doesn't play what it was given")
+        check(Effect.any("rule:mine")?.shown.into != Rule.light, "a rule doesn't play what it was given")
         rules.remove("mine")
         check(rules.rule("mine") == nil && !Looks.shared.isChanged("rule:mine"), "removing a rule")
         P.defaults.set(#"[{"id":"new","name":"","on":true,"when":{"kind":"telepathy"}},{"id":"ok","name":"","on":true,"when":{"kind":"wifi"}}]"#, forKey: "rules"); rules.reload()

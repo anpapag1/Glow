@@ -37,6 +37,14 @@ struct Look: Codable, Equatable {
         controls = try c.decodeIfPresent([String: [String: [Double]]].self, forKey: .controls) ?? [:]
     }
 
+    /// As a card wears it. A rule that has no effect and no colours of its own plays in the ones a rule starts with, which are never saved.
+    func worn(by card: String) -> Look {
+        guard card.hasPrefix("rule:"), effect == nil, colours.isEmpty else { return self }
+        var look = self
+        look.colours = Rule.colours
+        return look
+    }
+
     func apply(to u: inout LightUniforms) {
         u.gain = Float(P.intensity * strength)
         guard let a = colours.first else { u.tint = 0; return }
@@ -116,7 +124,7 @@ extension Comparable {
 
     /// `own` is what the card plays when nobody has picked something else, or when that is gone.
     static func of(_ id: String, _ own: LightScore.Reaction, out: Bool = false, side: Float = 2) -> Shown {
-        let look = Looks.shared.look(id, out: out, side: side)
+        let look = Looks.shared.look(id, out: out, side: side).worn(by: id)
         guard let pick = look.effect else { return Shown(reaction: own, look: look) }
         // In a rule with several states, each plays the effect's state with the same number.
         if side == 2, let f = Form.named(look.form ?? Rules.shared.number(id).flatMap { Form.at($0, of: pick) }, of: pick, out: out) { return Shown(reaction: f.reaction, look: look, form: f) }

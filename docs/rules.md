@@ -1,7 +1,8 @@
 # Rules
 
 A rule plays an effect when something happens. Make one in **Settings › Rules › New rule**; after **Next** you choose its
-effect and colours, and the sliders button brings you back to them later. Under **Ideas** there are a few ready to add.
+effect and colours, and the sliders button brings you back to them later. Until you choose, a rule plays the string in turquoise
+along the bottom of the screen. Under **Ideas** there are a few ready to add.
 For conditions, several triggers in one rule or states of your own, there are [rules written as text](advanced-rules.md).
 
 | When | |

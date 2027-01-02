@@ -86,7 +86,7 @@ struct Trigger: Identifiable {
         if let steps = r.steps {
             self.init(id: k, title: e.title, note: r.says, symbol: kind.symbol, tint: Skin.accent, gates: [], states: steps.states.map { s in
                 let card = k + "#" + s.id
-                return State(id: s.id, title: s.id, event: card, key: card, own: e.into, name: s.id, poster: 0.35, bye: s.hasOut ? State.Bye(title: t("\(s.id), έξοδος", "\(s.id), out"), key: card + "#out", own: .glow(warm: true)) : nil)
+                return State(id: s.id, title: s.id, event: card, key: card, own: e.into, name: s.id, poster: e.poster, bye: s.hasOut ? State.Bye(title: t("\(s.id), έξοδος", "\(s.id), out"), key: card + "#out", own: Rule.goodbye) : nil)
             })
             rule = r
             return
@@ -94,7 +94,7 @@ struct Trigger: Identifiable {
         let first = r.when.ends && !r.both
         let bye = r.both && r.when.hasEnd
         func state(_ id: String, _ title: String, _ name: String, side: Float = 2, _ end: String, _ key: String) -> State {
-            State(id: id, title: title, event: k, key: k + "#" + id, own: e.into, name: name, side: side, poster: 0.35, bye: bye ? State.Bye(title: end, key: k + key, own: .glow(warm: true)) : nil)
+            State(id: id, title: title, event: k, key: k + "#" + id, own: e.into, name: name, side: side, poster: e.poster, bye: bye ? State.Bye(title: end, key: k + key, own: Rule.goodbye) : nil)
         }
         let all = kind == .device && !first
             ? [state("left", t("Μπήκε αριστερά", "In on the left"), t("Αριστερά", "Left"), side: 0, t("Βγήκε από αριστερά", "Out on the left"), "#left-out"),

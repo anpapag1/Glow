@@ -332,7 +332,7 @@ import AppKit
             tell()
             let held = r.steps!.whens.contains { $0.kind == .script && !Scripts.shared.isAllowed($0.value) }
             return Answer(text: "Done. " + line(r) + (held ? "\nIt waits for a script that hasn't been allowed, so that part doesn't play. Ask the person to open Glow's settings, Rules, and press Allow." : "") + r.steps!.signals.map { "\nTo send \($0): " + signalCommand($0) }.joined() + r.steps!.cleared.map { "\nTo clear \($0): " + clearCommand($0) }.joined()
-                + (old == nil ? "\nEvery state plays a soft glow at the notch. Customise with card \"\(r.key)\" gives all of them an effect, and each state plays the effect's state with the same number; with “state” one of them gets an effect of its own." : ""))
+                + (old == nil ? "\nEvery state plays the string in turquoise along the bottom of the screen. Customise with card \"\(r.key)\" gives all of them an effect, and each state plays the effect's state with the same number; with “state” one of them gets an effect of its own." : ""))
         }
         if let old, old.steps != nil, let k = ["kind", "value", "ends", "both", "name", "until_answered", "by_project", "start_again_after_away"].first(where: a.has) { throw wrong("This rule is written as text, so “\(k)” can't be changed by itself: read_rule, then set_rule with the whole “text”.") }
         guard var r = try old ?? a.text("kind").flatMap(When.Kind.init(rawValue:)).map({ Rule(id: Rules.shared.newID(), name: "", when: When($0)) }) else { throw wrong("“kind” has to be one of \(When.Kind.allCases.map(\.rawValue).joined(separator: ", ")).") }
@@ -375,7 +375,7 @@ import AppKit
         r = Rules.shared.rule(r.id) ?? r                 // without what doesn't go with the kind it now is
         if let home { Board.shared.place(r.key, in: home.id) }
         tell()
-        return Answer(text: "Done. " + line(r) + (r.when.kind == .script && !Scripts.shared.isAllowed(r.when.value) ? "\nThe script hasn't been allowed, so it doesn't run. Ask the person to open Glow's settings, Rules, read it and press Allow." : "") + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) + (r.untilAnswered ? "\nTo clear it: " + clearCommand(r.when.value) : "") + "\nWith --project <folder> it says which project it is about." + (r.when.value.hasPrefix("claude-") ? "\nThe hook for ~/.claude/settings.json, to add only if the person wants it:\n" + hook(r.when.value, waits: r.untilAnswered) : "") : "") + (old == nil ? "\nIt plays a soft glow at the notch. For another effect: customise with card \"\(r.key)\"." : ""))
+        return Answer(text: "Done. " + line(r) + (r.when.kind == .script && !Scripts.shared.isAllowed(r.when.value) ? "\nThe script hasn't been allowed, so it doesn't run. Ask the person to open Glow's settings, Rules, read it and press Allow." : "") + (r.when.kind == .signal ? "\nTo set it off: " + signalCommand(r.when.value) + (r.untilAnswered ? "\nTo clear it: " + clearCommand(r.when.value) : "") + "\nWith --project <folder> it says which project it is about." + (r.when.value.hasPrefix("claude-") ? "\nThe hook for ~/.claude/settings.json, to add only if the person wants it:\n" + hook(r.when.value, waits: r.untilAnswered) : "") : "") + (old == nil ? "\nIt plays the string in turquoise along the bottom of the screen. For another effect or colour: customise with card \"\(r.key)\"." : ""))
     }
 
     // MARK: scripts
